@@ -2,8 +2,10 @@ class_name KatamariBall
 extends CharacterBody3D
 ## Weighted Katamari sphere controller synced with docs/game.js:
 ## - 18 cm tiny starting diameter (start_radius = 0.09) with cubic volume growth.
-## - Mass-scaled acceleration ramp, natural rolling coast, carving inertia,
-##   pow(mag, 1.35) analog steering curve, and DASH boost (Space/Shift/ui_accept).
+## - Slower, weightier mass-scaled acceleration ramp (2.05 -> 1.48 m/s^2),
+##   progressive build-up from standstill, silky rolling coast (decel = 1.45),
+##   crisp counter-steer braking (brake_decel = 4.6), pow(mag, 1.55) analog curve,
+##   and DASH boost (Space/Shift/ui_accept).
 ## - Smart normal-velocity impact tiers: slow brush slides (0 loss), medium bump
 ##   bounces cleanly (0 loss), high-speed head-on slam triggers 45ms hitstop + scatter!
 ## - Smooth gravity (-18 m/s^2) for rolling up ramps onto climbable furniture tops.
@@ -13,13 +15,14 @@ signal item_picked_up(prop: PickupProp, new_diameter_m: float)
 signal items_knocked_loose(count: int, impact_strength: float)
 signal bumped_obstacle(impact_strength: float)
 
-const SPAWN_XZ := Vector2(-6.0, 8.6)
+const SPAWN_XZ := Vector2(-6.0, 8.8)
 
 @export var start_radius: float = 0.09       # 18 cm tiny starting diameter
 @export var max_radius: float = 1.65         # 330 cm cap
 @export var base_max_speed: float = 4.65
-@export var base_accel: float = 4.55
-@export var deceleration: float = 2.6
+@export var base_accel: float = 2.05
+@export var deceleration: float = 1.45
+@export var brake_decel: float = 4.6
 @export var gravity: float = 18.0
 @export var brush_impact_max: float = 2.2
 @export var slam_impact_min: float = 3.8
@@ -189,7 +192,7 @@ func _physics_process(delta: float) -> void:
 	var cur_spd := _horiz_vel.length()
 
 	if raw_mag > 0.02:
-		var curved_mag := pow(raw_mag, 1.35)
+		var curved_mag := pow(raw_mag, 1.55)
 		var cam_yaw := camera_rig.global_rotation.y if camera_rig != null else 0.0
 		var forward := Vector3(-sin(cam_yaw), 0.0, -cos(cam_yaw))
 		var right := Vector3(cos(cam_yaw), 0.0, -sin(cam_yaw))
@@ -199,14 +202,15 @@ func _physics_process(delta: float) -> void:
 		var v_along := _horiz_vel.dot(wish_dir)
 		var perp_vel := _horiz_vel - wish_dir * v_along
 
-		# Weighty acceleration ramp scaling down slightly with mass (4.85 -> 4.20 m/s^2)
+		# Slower, weightier acceleration ramp scaling down smoothly with size (2.05 -> 1.48 m/s^2)
+		# Progressive build-up from standstill reaches cruising speed in ~2.4-2.8s of sustained pushing
 		var speed_ratio := clampf(v_along / maxf(0.01, max_spd), 0.0, 1.0)
-		var mass_accel := base_accel - size_t * 0.65
-		var eff_accel := mass_accel * (0.64 + 0.36 * (1.0 - speed_ratio))
+		var mass_accel := base_accel - size_t * 0.57
+		var eff_accel := mass_accel * (0.68 + 0.32 * speed_ratio)
 
 		var next_along := v_along
 		if v_along < target_spd:
-			var rate := mass_accel * 1.45 if v_along < 0.0 else eff_accel
+			var rate := brake_decel if v_along < 0.0 else eff_accel
 			next_along = minf(target_spd, v_along + rate * delta)
 		elif v_along > target_spd and dash_active_timer <= 0.0:
 			next_along = maxf(target_spd, v_along - deceleration * delta)
@@ -222,8 +226,8 @@ func _physics_process(delta: float) -> void:
 
 		_horiz_vel = perp_vel + wish_dir * next_along
 	elif cur_spd > 0.001:
-		# Natural rolling coast / friction when steering is released
-		var coast_loss := (deceleration + cur_spd * 0.14) * delta
+		# Silky natural rolling coast when steering is released
+		var coast_loss := (deceleration + cur_spd * 0.09) * delta
 		if cur_spd <= coast_loss:
 			_horiz_vel = Vector3.ZERO
 		else:

@@ -4,25 +4,42 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1d182b" />
-  <title>Late-Stage Katamari '95 — 3 Maps, 39 Neo-PS1 Models</title>
+  <title>Late-Stage Katamari '95 — 3 Maps, 53 Sculpted Neo-PS1 Models</title>
   <style>
+    :root {
+      --ink-dark: #150f29;
+      --glass-plum: rgba(24, 17, 48, 0.88);
+      --glass-deep: rgba(16, 12, 34, 0.92);
+      --sticker-cream: #fff9ec;
+      --gold: #ffeb40;
+      --pink: #ff3b9a;
+      --hot-pink: #ff2e88;
+      --teal: #00f2e0;
+      --emerald: #52ff8f;
+      --coral: #ff4757;
+      --font-ui: "Trebuchet MS", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "Courier New", ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
       user-select: none;
       -webkit-user-select: none;
     }
+
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100dvh;
       overflow: hidden;
-      background: #141020;
-      font-family: "Courier New", Courier, monospace;
-      color: #f4f6ff;
+      background: radial-gradient(circle at 50% 25%, #241942 0%, #110c1f 100%);
+      font-family: var(--font-ui);
+      color: #f6f8ff;
       touch-action: none;
     }
+
     #game-wrap {
       position: relative;
       width: 100%;
@@ -31,14 +48,16 @@
       margin: 0 auto;
       overflow: hidden;
       background: #1f1b2c;
-      box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
+      box-shadow: 0 0 44px rgba(0, 0, 0, 0.85);
     }
+
     canvas#three-canvas {
       display: block;
       width: 100%;
       height: 100%;
       image-rendering: pixelated;
     }
+
     #crt-overlay {
       position: absolute;
       inset: 0;
@@ -58,6 +77,7 @@
     #crt-overlay.off {
       opacity: 0;
     }
+
     canvas#joy-canvas {
       position: absolute;
       inset: 0;
@@ -66,269 +86,706 @@
       pointer-events: none;
       z-index: 6;
     }
+
+    /* ============================================================
+       TOP HUD BAR — FLOATING STICKER DIALS (ZERO SHARP BOXES)
+       ============================================================ */
     .hud-top {
       position: absolute;
       top: max(8px, env(safe-area-inset-top));
-      left: 8px;
-      right: 8px;
+      left: 10px;
+      right: 10px;
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 6px;
       z-index: 10;
       pointer-events: none;
     }
-    .ps1-card {
-      background: rgba(20, 18, 36, 0.88);
-      border: 3px solid #00e5d4;
-      box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.6);
-      padding: 6px 9px;
-      pointer-events: auto;
-    }
-    .ps1-card.pink {
-      border-color: #ff4799;
-      text-align: center;
-      min-width: 128px;
-    }
-    #size-readout {
-      font-size: 24px;
-      font-weight: 900;
-      color: #ffeb40;
-      line-height: 1.02;
-    }
-    #size-readout.met {
-      color: #52ff8f;
-    }
-    .quota-bar-bg {
-      width: 100%;
-      min-width: 156px;
-      height: 9px;
-      background: #0d0a1a;
-      border: 2px solid #cbd2ff;
-      margin: 4px 0 3px;
-    }
-    #quota-bar-fill {
-      height: 100%;
-      width: 10%;
-      background: linear-gradient(90deg, #ff3d94, #ffeb40);
-      transition: width 0.12s linear;
-    }
-    #items-readout {
-      font-size: 10px;
-      font-weight: 700;
-      color: #d8fbff;
-    }
-    /* Compact Speed / Momentum Meter inside left HUD card */
-    .speed-row {
+
+    /* 1. TOP-LEFT CIRCULAR KATAMARI SIZE DIAL */
+    .hud-left {
       display: flex;
+      flex-direction: column;
       align-items: center;
-      gap: 5px;
-      margin-top: 4px;
-    }
-    #speed-label {
-      font-size: 9.5px;
-      font-weight: 900;
-      color: #00e5d4;
-      min-width: 30px;
-      letter-spacing: 0.4px;
-    }
-    #speed-label.cruise {
-      color: #ffeb40;
-    }
-    #speed-label.ram {
-      color: #ff388f;
-    }
-    .speed-bar-bg {
-      flex: 1;
-      height: 7px;
-      background: #0d0a1a;
-      border: 1.5px solid #6b72a8;
-      position: relative;
-      overflow: hidden;
-    }
-    .speed-ram-mark {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 72%;
-      width: 2px;
-      background: rgba(255, 56, 143, 0.85);
-      z-index: 2;
-    }
-    #speed-bar-fill {
-      height: 100%;
-      width: 0%;
-      background: #00e5d4;
-      transition: background-color 0.08s linear;
-    }
-    #speed-bar-fill.cruise {
-      background: #ffeb40;
-    }
-    #speed-bar-fill.ram {
-      background: #ff2e88;
-      box-shadow: 0 0 8px rgba(255, 46, 136, 0.85);
-    }
-    #timer-readout {
-      font-size: 24px;
-      font-weight: 900;
-      line-height: 1.05;
-      color: #ffffff;
-    }
-    #timer-readout.urgent {
-      color: #ff4757;
-      animation: blink 0.6s infinite;
-    }
-    @keyframes blink {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.45; }
-    }
-    .mini-btns {
-      display: flex;
-      gap: 4px;
-      margin-top: 4px;
-    }
-    .mini-btn {
-      flex: 1;
-      background: #272044;
-      color: #ffeb40;
-      border: 2px solid #00e5d4;
-      font-family: inherit;
-      font-size: 10px;
-      font-weight: 800;
-      padding: 3px 4px;
-      cursor: pointer;
-    }
-    /* Compass Waypoint Strip */
-    #compass-bar {
-      position: absolute;
-      top: calc(max(8px, env(safe-area-inset-top)) + 96px);
-      left: 8px;
-      right: 8px;
-      z-index: 9;
       pointer-events: none;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: rgba(16, 14, 30, 0.84);
-      border: 2px solid #ffeb40;
-      padding: 4px 9px;
-      font-size: 11px;
     }
-    #compass-arrow {
-      display: inline-block;
-      font-size: 15px;
-      font-weight: 900;
-      color: #ffeb40;
-      width: 20px;
-      text-align: center;
-    }
-    #compass-text {
-      flex: 1;
-      color: #fff6de;
-      font-weight: 700;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    #compass-dist {
-      color: #00f2e0;
-      font-weight: 900;
-      white-space: nowrap;
-    }
-    /* Right-Thumb DASH / BOOST Arcade Button */
-    #dash-btn {
-      position: absolute;
-      right: 14px;
-      bottom: calc(max(18px, env(safe-area-inset-bottom)) + 74px);
-      width: 72px;
-      height: 72px;
+
+    #size-dial {
+      position: relative;
+      width: 90px;
+      height: 90px;
       border-radius: 50%;
-      z-index: 11;
+      transform: rotate(-4deg);
+      background:
+        radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 44%),
+        radial-gradient(circle at 50% 55%, #2b1f54 0%, #150e2c 88%);
+      border: 3px solid var(--sticker-cream);
+      box-shadow:
+        0 5px 14px rgba(0, 0, 0, 0.55),
+        0 0 0 2px rgba(255, 59, 154, 0.72),
+        inset 0 2px 6px rgba(255, 255, 255, 0.16);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: rgba(255, 46, 136, 0.92);
-      border: 3px solid #ffeb40;
-      box-shadow: 0 0 14px rgba(255, 46, 136, 0.55), 3px 3px 0 #000000;
-      color: #ffffff;
-      font-family: inherit;
+      pointer-events: auto;
+      transition: box-shadow 0.22s ease, border-color 0.22s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    #size-dial.met,
+    #size-dial:has(#size-readout.met) {
+      border-color: var(--emerald);
+      box-shadow:
+        0 5px 18px rgba(82, 255, 143, 0.45),
+        0 0 0 2.5px rgba(82, 255, 143, 0.85),
+        inset 0 2px 8px rgba(82, 255, 143, 0.24);
+    }
+
+    .dial-svg {
+      position: absolute;
+      inset: 2px;
+      width: calc(100% - 4px);
+      height: calc(100% - 4px);
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .ring-track {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.14);
+      stroke-width: 8;
+    }
+
+    #quota-ring-fill {
+      fill: none;
+      stroke: url(#quota-grad);
+      stroke-width: 8;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.14s linear, stroke 0.2s ease;
+      filter: drop-shadow(0 0 3px rgba(255, 235, 64, 0.45));
+    }
+
+    #size-dial.met #quota-ring-fill,
+    #size-dial:has(#size-readout.met) #quota-ring-fill,
+    #quota-ring-fill.met {
+      stroke: var(--emerald);
+      filter: drop-shadow(0 0 5px rgba(82, 255, 143, 0.85));
+    }
+
+    .size-center {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      line-height: 1;
+      padding: 0 6px;
+    }
+
+    #size-readout {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 18px;
       font-weight: 900;
+      color: var(--gold);
+      letter-spacing: -0.5px;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.7);
+      white-space: nowrap;
+    }
+
+    #size-readout.met,
+    #size-dial.met #size-readout {
+      color: var(--emerald);
+      text-shadow: 0 0 8px rgba(82, 255, 143, 0.55), 0 2px 0 rgba(0, 0, 0, 0.7);
+    }
+
+    #quota-target-readout {
+      margin-top: 2px;
+      font-family: var(--font-ui);
+      font-size: 8.5px;
+      font-weight: 800;
+      letter-spacing: 0.35px;
+      color: #c8f9ff;
+      opacity: 0.92;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    #items-readout {
+      position: relative;
+      z-index: 3;
+      margin-top: -10px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      transform: rotate(3deg);
+      background: linear-gradient(135deg, #331d5e 0%, #1c1238 100%);
+      border: 2px solid var(--gold);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.52);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 9.5px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      color: var(--sticker-cream);
+      white-space: nowrap;
+      pointer-events: auto;
+    }
+
+    /* 2. TOP-RIGHT CIRCULAR STOPWATCH TIMER + PILL TOGGLES */
+    .hud-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    #timer-dial {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      margin-top: 7px;
+      margin-right: 4px;
+      border-radius: 50%;
+      transform: rotate(3deg);
+      background:
+        radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0) 44%),
+        radial-gradient(circle at 50% 55%, #1d284a 0%, #121028 88%);
+      border: 3px solid var(--sticker-cream);
+      box-shadow:
+        0 5px 14px rgba(0, 0, 0, 0.55),
+        0 0 0 2px rgba(0, 242, 224, 0.72),
+        inset 0 2px 6px rgba(255, 255, 255, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+      transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    /* Playful Stopwatch Top Crown Nub */
+    #timer-dial::before {
+      content: "";
+      position: absolute;
+      top: -11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 22px;
+      height: 9px;
+      border-radius: 6px 6px 2px 2px;
+      background: linear-gradient(180deg, #fffaf0 0%, #b8c6ef 100%);
+      border: 2px solid #16102b;
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Stopwatch Side Plunger Accent */
+    #timer-dial::after {
+      content: "";
+      position: absolute;
+      top: -2px;
+      right: 2px;
+      width: 11px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--gold);
+      border: 1.5px solid #16102b;
+      transform: rotate(38deg);
+    }
+
+    #timer-ring-fill {
+      fill: none;
+      stroke: var(--teal);
+      stroke-width: 8;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.14s linear, stroke 0.2s ease;
+      filter: drop-shadow(0 0 3px rgba(0, 242, 224, 0.55));
+    }
+
+    #timer-readout {
+      position: relative;
+      z-index: 2;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 16.5px;
+      font-weight: 900;
+      letter-spacing: -0.4px;
+      color: #ffffff;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.75);
+      line-height: 1;
+    }
+
+    /* Stopwatch Warning State (Gold) */
+    #timer-dial.warn,
+    #timer-dial:has(#timer-readout.warn),
+    #timer-dial:has(#timer-ring-fill.warn) {
+      box-shadow:
+        0 5px 15px rgba(255, 235, 64, 0.38),
+        0 0 0 2px rgba(255, 235, 64, 0.9),
+        inset 0 2px 6px rgba(255, 235, 64, 0.18);
+    }
+    #timer-dial.warn #timer-ring-fill,
+    #timer-dial:has(#timer-readout.warn) #timer-ring-fill,
+    #timer-ring-fill.warn {
+      stroke: var(--gold);
+      filter: drop-shadow(0 0 4px rgba(255, 235, 64, 0.7));
+    }
+    #timer-dial.warn #timer-readout,
+    #timer-readout.warn {
+      color: var(--gold);
+    }
+
+    /* Stopwatch Urgent State (<15s Pulsing Coral) */
+    #timer-dial.urgent,
+    #timer-dial:has(#timer-readout.urgent),
+    #timer-dial:has(#timer-ring-fill.urgent) {
+      border-color: #ffd3d8;
+      box-shadow:
+        0 5px 18px rgba(255, 71, 87, 0.65),
+        0 0 0 2.5px var(--coral),
+        inset 0 2px 8px rgba(255, 71, 87, 0.3);
+      animation: urgent-pulse 0.65s ease-in-out infinite;
+    }
+    #timer-dial.urgent #timer-ring-fill,
+    #timer-dial:has(#timer-readout.urgent) #timer-ring-fill,
+    #timer-ring-fill.urgent {
+      stroke: var(--coral);
+      filter: drop-shadow(0 0 6px rgba(255, 71, 87, 0.9));
+    }
+    #timer-dial.urgent #timer-readout,
+    #timer-readout.urgent {
+      color: var(--coral);
+    }
+
+    @keyframes urgent-pulse {
+      0%, 100% { transform: rotate(3deg) scale(1); }
+      50% { transform: rotate(3deg) scale(1.06); }
+    }
+
+    .mini-btns {
+      display: flex;
+      gap: 5px;
+      pointer-events: auto;
+    }
+
+    .mini-btn {
+      appearance: none;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(46, 36, 86, 0.94) 0%, rgba(22, 16, 46, 0.94) 100%);
+      color: var(--gold);
+      border: 2px solid rgba(0, 242, 224, 0.82);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      font-family: var(--font-ui);
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      padding: 4px 8px;
+      line-height: 1;
       cursor: pointer;
-      touch-action: none;
-      overflow: hidden;
-      transition: transform 0.08s ease, background-color 0.12s ease, opacity 0.12s ease;
+      white-space: nowrap;
+      touch-action: manipulation;
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
     }
-    #dash-btn:active:not(.cooling) {
+    .mini-btn:active {
       transform: scale(0.92);
+      border-color: var(--gold);
     }
-    #dash-btn.active-boost {
-      background: #ffeb40;
-      color: #161028;
-      border-color: #00f2e0;
-      box-shadow: 0 0 22px rgba(255, 235, 64, 0.95), 3px 3px 0 #000000;
+    .mini-btn.music-pill {
+      padding: 4px 9px;
+      border-color: rgba(255, 235, 64, 0.85);
+      color: var(--teal);
     }
-    #dash-btn.cooling {
-      background: rgba(24, 20, 44, 0.86);
+    .mini-btn.music-pill.muted {
+      opacity: 0.62;
       border-color: #6b72a8;
       color: #a9b2de;
-      box-shadow: 2px 2px 0 #000000;
+      text-decoration: line-through;
     }
-    #dash-cd-fill {
+
+    /* ============================================================
+       3. TOP-CENTER FLOATING COMPASS PILL (OVERLAP-PROOF)
+       ============================================================ */
+    #compass-bar {
       position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 100%;
-      background: rgba(0, 229, 212, 0.24);
-      pointer-events: none;
-      z-index: 0;
-    }
-    #dash-icon, #dash-text {
-      position: relative;
-      z-index: 1;
-      pointer-events: none;
-      line-height: 1.05;
-    }
-    #dash-icon {
-      font-size: 18px;
-    }
-    #dash-text {
-      font-size: 11px;
-      letter-spacing: 0.5px;
-      margin-top: 2px;
-    }
-    #ticker {
-      position: absolute;
-      bottom: max(16px, env(safe-area-inset-bottom));
-      left: 12px;
-      right: 12px;
+      top: calc(max(8px, env(safe-area-inset-top)) + 114px);
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: calc(100% - 24px);
       z-index: 9;
       pointer-events: none;
-      background: rgba(18, 14, 34, 0.90);
-      border: 2px solid #00e5d4;
-      box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.65);
-      padding: 6px 9px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 8px 4px 6px;
+      border-radius: 999px;
+      background: rgba(18, 14, 38, 0.78);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 235, 64, 0.85);
+      box-shadow:
+        0 4px 14px rgba(0, 0, 0, 0.42),
+        0 0 0 1.5px rgba(0, 242, 224, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      font-size: 11px;
+    }
+
+    @media (min-width: 500px) {
+      #compass-bar {
+        top: calc(max(8px, env(safe-area-inset-top)) + 16px);
+        max-width: calc(100% - 278px);
+      }
+    }
+
+    #compass-arrow {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, rgba(255, 235, 64, 0.32), rgba(255, 235, 64, 0.12));
+      border: 1.5px solid rgba(255, 235, 64, 0.65);
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--gold);
+      line-height: 1;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    }
+
+    #compass-text {
+      flex: 1 1 auto;
+      min-width: 0;
+      color: #fff8e8;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #compass-dist {
+      flex-shrink: 0;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(0, 242, 224, 0.18);
+      border: 1px solid rgba(0, 242, 224, 0.58);
+      color: var(--teal);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 10.5px;
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    /* ============================================================
+       4. BOTTOM-RIGHT ERGONOMIC ACTION CLUSTER (DASH + SPEED + CAM)
+       ============================================================ */
+    #action-cluster {
+      position: absolute;
+      right: 10px;
+      bottom: calc(max(14px, env(safe-area-inset-bottom)) + 66px);
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    #dash-wrap {
+      position: relative;
+      width: 98px;
+      height: 98px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .speed-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    #speed-ring-fill {
+      transition: stroke-dashoffset 0.08s linear, stroke 0.12s ease, filter 0.12s ease;
+      filter: drop-shadow(0 0 3px rgba(0, 242, 224, 0.6));
+    }
+
+    #speed-ring-fill.cruise,
+    #dash-wrap.cruise #speed-ring-fill,
+    #dash-wrap:has(#speed-label.cruise) #speed-ring-fill {
+      stroke: var(--gold);
+      filter: drop-shadow(0 0 5px rgba(255, 235, 64, 0.8));
+    }
+
+    #speed-ring-fill.ram,
+    #dash-wrap.ram #speed-ring-fill,
+    #dash-wrap:has(#speed-label.ram) #speed-ring-fill {
+      stroke: var(--hot-pink);
+      filter: drop-shadow(0 0 8px rgba(255, 46, 136, 0.98));
+    }
+
+    #speed-label {
+      position: absolute;
+      top: -9px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 3;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(18, 13, 38, 0.94);
+      border: 1.5px solid var(--teal);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      color: var(--teal);
+      line-height: 1.1;
+      white-space: nowrap;
+      pointer-events: none;
+      transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    #speed-label.cruise {
+      color: var(--gold);
+      border-color: var(--gold);
+      box-shadow: 0 2px 10px rgba(255, 235, 64, 0.35);
+    }
+
+    #speed-label.ram {
+      background: var(--hot-pink);
+      color: #ffffff;
+      border-color: var(--sticker-cream);
+      box-shadow: 0 0 12px rgba(255, 46, 136, 0.9);
+    }
+
+    #dash-btn {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 42%),
+        radial-gradient(circle at 50% 55%, #ff479f 0%, #e0166f 76%, #a30b50 100%);
+      border: 3px solid var(--gold);
+      box-shadow:
+        0 6px 16px rgba(255, 46, 136, 0.55),
+        0 3px 0 rgba(16, 10, 30, 0.85),
+        inset 0 2px 4px rgba(255, 255, 255, 0.3);
+      color: #ffffff;
+      font-family: var(--font-ui);
+      font-weight: 900;
+      cursor: pointer;
+      pointer-events: auto;
+      touch-action: none;
+      transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    #dash-btn:active:not(.cooling) {
+      transform: scale(0.9);
+    }
+
+    #dash-btn.active-boost {
+      background:
+        radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 45%),
+        radial-gradient(circle at 50% 55%, #fff57a 0%, #ffdd20 70%, #f59e0b 100%);
+      color: #161028;
+      border-color: var(--teal);
+      box-shadow:
+        0 0 24px rgba(255, 235, 64, 0.95),
+        0 0 0 3px rgba(0, 242, 224, 0.6),
+        0 3px 0 rgba(16, 10, 30, 0.85);
+      transform: scale(1.04);
+    }
+
+    #dash-btn.cooling {
+      background:
+        radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 45%),
+        radial-gradient(circle at 50% 55%, #272046 0%, #15102b 88%);
+      border-color: #6b72a8;
+      color: #a9b2de;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+    }
+
+    .dash-ring-svg {
+      position: absolute;
+      inset: -1px;
+      width: calc(100% + 2px);
+      height: calc(100% + 2px);
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    #dash-ring-fill {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.9);
+      stroke-width: 3.6;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.08s linear, stroke 0.12s ease;
+    }
+
+    #dash-btn.active-boost #dash-ring-fill {
+      stroke: var(--teal);
+      filter: drop-shadow(0 0 4px rgba(0, 242, 224, 0.95));
+    }
+
+    #dash-btn.cooling #dash-ring-fill {
+      stroke: var(--teal);
+      opacity: 0.92;
+    }
+
+    #dash-icon, #dash-text {
+      position: relative;
+      z-index: 2;
+      pointer-events: none;
+      line-height: 1;
+    }
+
+    #dash-icon {
+      font-size: 19px;
+      filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
+    }
+
+    #dash-text {
+      font-size: 10.5px;
+      letter-spacing: 0.6px;
+      margin-top: 2px;
+      text-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+    }
+
+    #dash-btn.active-boost #dash-text {
+      text-shadow: none;
+    }
+
+    /* One-Handed Hold-to-Turn Camera Arc Buttons */
+    .cam-turn-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .cam-turn-btn {
+      appearance: none;
+      width: 46px;
+      height: 44px;
+      border-radius: 999px;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 48%),
+        linear-gradient(180deg, rgba(46, 35, 92, 0.92) 0%, rgba(22, 16, 48, 0.95) 100%);
+      border: 2.5px solid rgba(0, 242, 224, 0.85);
+      box-shadow:
+        0 4px 10px rgba(0, 0, 0, 0.5),
+        0 2px 0 rgba(14, 9, 28, 0.88),
+        inset 0 1px 0 rgba(255, 255, 255, 0.24);
+      color: var(--sticker-cream);
+      font-size: 20px;
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+      pointer-events: auto;
+      touch-action: none;
+      transition: transform 0.08s ease, background 0.1s ease, border-color 0.1s ease, color 0.1s ease, box-shadow 0.1s ease;
+    }
+
+    #cam-left-btn {
+      transform: rotate(-6deg);
+    }
+
+    #cam-right-btn {
+      transform: rotate(6deg);
+    }
+
+    .cam-turn-btn.pressed,
+    .cam-turn-btn:active {
+      background: linear-gradient(180deg, #42fff0 0%, #00c4b8 100%);
+      border-color: var(--gold);
+      color: #161028;
+      box-shadow: 0 0 14px rgba(0, 242, 224, 0.85), 0 1px 0 rgba(14, 9, 28, 0.88);
+    }
+
+    #cam-left-btn.pressed,
+    #cam-left-btn:active {
+      transform: rotate(-6deg) scale(0.92);
+    }
+
+    #cam-right-btn.pressed,
+    #cam-right-btn:active {
+      transform: rotate(6deg) scale(0.92);
+    }
+
+    /* ============================================================
+       5. PICKUP QUIP 90s CLEARANCE STICKER RIBBON (#ticker)
+       ============================================================ */
+    #ticker {
+      position: absolute;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 50%;
+      width: auto;
+      min-width: 220px;
+      max-width: calc(100% - 22px);
+      z-index: 9;
+      pointer-events: none;
+      border-radius: 999px;
+      background:
+        linear-gradient(135deg, rgba(36, 22, 68, 0.95) 0%, rgba(18, 13, 38, 0.95) 100%);
+      border: 2.5px solid var(--sticker-cream);
+      box-shadow:
+        0 5px 16px rgba(0, 0, 0, 0.55),
+        0 0 0 2px rgba(255, 59, 154, 0.8),
+        inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      padding: 6px 18px;
       text-align: center;
       opacity: 0;
-      transform: translateY(6px);
-      transition: opacity 0.16s ease, transform 0.16s ease;
+      transform: translateX(-50%) translateY(14px) rotate(-1.5deg) scale(0.9);
+      transition:
+        opacity 0.16s ease,
+        transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
+
     #ticker.show {
       opacity: 1;
-      transform: translateY(0);
+      transform: translateX(-50%) translateY(0) rotate(-1.5deg) scale(1);
     }
+
     #ticker-title {
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 900;
-      color: #00f2e0;
+      letter-spacing: 0.4px;
+      color: var(--teal);
+      text-transform: uppercase;
+      line-height: 1.1;
     }
+
     #ticker-quip {
-      font-size: 11.5px;
+      font-size: 11px;
+      font-weight: 600;
       color: #fff6de;
       margin-top: 2px;
+      line-height: 1.25;
     }
+
+    /* ============================================================
+       6. NEO-PS1 DISC-MANUAL / VINYL-STICKER OVERLAYS
+       ============================================================ */
     .overlay {
       position: absolute;
       inset: 0;
@@ -336,115 +793,259 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 16px;
-      background: rgba(12, 10, 22, 0.78);
+      padding: 14px;
+      background: radial-gradient(circle at 50% 35%, rgba(28, 18, 56, 0.72), rgba(10, 7, 22, 0.86));
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
     }
+
     .overlay.hidden {
       display: none;
     }
+
     .modal {
+      position: relative;
       width: 100%;
-      max-width: 400px;
-      background: rgba(22, 18, 42, 0.97);
-      border: 4px solid #00f2e0;
-      box-shadow: 7px 7px 0 rgba(0, 0, 0, 0.75);
-      padding: 18px 16px;
+      max-width: 410px;
+      max-height: calc(100dvh - 24px);
+      overflow-y: auto;
+      border-radius: 26px;
+      background:
+        radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+        linear-gradient(165deg, rgba(36, 25, 68, 0.97) 0%, rgba(18, 13, 38, 0.98) 100%);
+      background-size: 14px 14px, 100% 100%;
+      border: 3.5px solid var(--teal);
+      box-shadow:
+        0 18px 42px rgba(0, 0, 0, 0.72),
+        0 0 0 3px rgba(255, 249, 236, 0.88),
+        0 8px 0 rgba(12, 8, 26, 0.9);
+      padding: 18px 16px 16px;
       text-align: center;
     }
+
     .modal.gold {
-      border-color: #ffeb40;
+      border-color: var(--gold);
     }
+
+    .disc-badge {
+      display: inline-block;
+      margin-bottom: 6px;
+      padding: 4px 13px;
+      border-radius: 999px;
+      transform: rotate(-2deg);
+      background: linear-gradient(90deg, var(--pink), #ff7a3d);
+      border: 2px solid var(--sticker-cream);
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      color: #ffffff;
+      text-transform: uppercase;
+    }
+
+    .disc-badge.gold {
+      background: linear-gradient(90deg, #ffdd20, #ff8f26);
+      color: #19102e;
+    }
+
     .modal h1 {
-      margin: 0 0 8px;
-      font-size: 26px;
-      line-height: 1.08;
-      color: #ffeb40;
-      text-shadow: 3px 3px 0 #ff2d78;
+      margin: 2px 0 8px;
+      font-size: 27px;
+      font-weight: 900;
+      line-height: 1.04;
+      letter-spacing: 0.4px;
+      color: var(--gold);
+      text-shadow: 0 3px 0 #ff2d78, 0 5px 12px rgba(0, 0, 0, 0.55);
     }
+
     .modal h2 {
-      margin: 0 0 8px;
+      margin: 2px 0 8px;
       font-size: 21px;
-      color: #00f2e0;
+      font-weight: 900;
+      color: var(--teal);
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
     }
+
     .modal p {
-      margin: 7px 0;
+      margin: 6px 0;
       font-size: 12.5px;
-      line-height: 1.4;
+      line-height: 1.38;
       color: #eef2ff;
     }
+
     .map-picker {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
+      gap: 7px;
       margin: 10px 0 8px;
     }
+
     .map-pill {
-      background: #1a1532;
-      color: #cbd5f5;
-      border: 2px solid #596091;
-      font-family: inherit;
-      font-size: 11px;
+      appearance: none;
+      border-radius: 999px;
+      background: rgba(24, 18, 50, 0.92);
+      color: #d6deff;
+      border: 2px solid #6069a3;
+      box-shadow: 0 3px 0 rgba(10, 7, 22, 0.7);
+      font-family: var(--font-ui);
+      font-size: 10.5px;
       font-weight: 800;
-      padding: 7px 4px;
+      padding: 8px 6px;
       cursor: pointer;
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.14s ease, border-color 0.14s ease;
     }
+
+    .map-pill:active {
+      transform: scale(0.95);
+    }
+
     .map-pill.active {
-      background: #00a8a3;
+      background: linear-gradient(180deg, #16d6c9 0%, #009c99 100%);
       color: #ffffff;
-      border-color: #ffeb40;
-      box-shadow: 2px 2px 0 #000;
+      border-color: var(--gold);
+      box-shadow: 0 0 12px rgba(0, 242, 224, 0.45), 0 3px 0 rgba(10, 7, 22, 0.8);
+      transform: translateY(-1px);
     }
+
     #map-brief {
-      background: rgba(10, 8, 22, 0.7);
-      border: 2px solid #484f7a;
-      padding: 7px 8px;
+      border-radius: 16px;
+      background: rgba(12, 9, 28, 0.72);
+      border: 2px solid rgba(114, 124, 188, 0.55);
+      padding: 8px 11px;
       font-size: 11.5px;
+      line-height: 1.35;
       color: #ffeaa7;
-      margin-bottom: 8px;
+      margin-bottom: 9px;
     }
-    .grade-big {
-      font-size: 23px;
+
+    .controls-card {
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      padding: 8px 10px;
+      margin: 6px 0 4px;
+      text-align: left;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #d9e1ff;
+    }
+
+    .controls-card .ctrl-line {
+      margin: 2px 0;
+    }
+
+    .controls-card .ctrl-tag {
+      display: inline-block;
+      padding: 1px 7px;
+      margin-right: 4px;
+      border-radius: 999px;
+      background: rgba(0, 242, 224, 0.16);
+      border: 1px solid rgba(0, 242, 224, 0.5);
+      color: var(--teal);
+      font-size: 9.5px;
       font-weight: 900;
-      color: #ffeb40;
-      margin: 8px 0 6px;
+      letter-spacing: 0.3px;
     }
+
+    .controls-card .ctrl-tag.pink {
+      background: rgba(255, 59, 154, 0.18);
+      border-color: rgba(255, 59, 154, 0.6);
+      color: #ff94c8;
+    }
+
+    .controls-card .ctrl-tag.gold {
+      background: rgba(255, 235, 64, 0.16);
+      border-color: rgba(255, 235, 64, 0.55);
+      color: var(--gold);
+    }
+
+    .grade-big {
+      display: inline-block;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(255, 235, 64, 0.14);
+      border: 2px solid var(--gold);
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--gold);
+      margin: 6px 0 8px;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+    }
+
+    #end-stats {
+      border-radius: 14px;
+      background: rgba(12, 9, 28, 0.65);
+      border: 1.5px solid rgba(0, 242, 224, 0.35);
+      padding: 7px 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #d8fbff;
+    }
+
     .roast-copy {
       color: #ffb8d6 !important;
       font-weight: 700;
+      font-style: italic;
     }
+
     .btn-row {
       display: flex;
-      gap: 8px;
+      gap: 9px;
       margin-top: 12px;
     }
+
     .ps1-btn {
+      appearance: none;
       margin-top: 10px;
       width: 100%;
-      padding: 12px 14px;
-      font-family: inherit;
-      font-size: 16px;
+      padding: 12px 16px;
+      border-radius: 999px;
+      font-family: var(--font-ui);
+      font-size: 15.5px;
       font-weight: 900;
+      letter-spacing: 0.6px;
       color: #ffffff;
-      background: #ff388f;
-      border: 3px solid #ffeb40;
-      box-shadow: 4px 4px 0 #000000;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.25) 0%, rgba(255, 255, 255, 0) 45%),
+        linear-gradient(180deg, #ff4da3 0%, #e01a76 100%);
+      border: 3px solid var(--gold);
+      box-shadow:
+        0 6px 16px rgba(255, 46, 136, 0.45),
+        0 4px 0 #140c28;
       cursor: pointer;
+      transition: transform 0.1s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.1s ease, opacity 0.15s ease;
     }
+
+    .ps1-btn:disabled {
+      opacity: 0.68;
+      cursor: default;
+    }
+
     .btn-row .ps1-btn {
       margin-top: 0;
     }
-    .ps1-btn:active {
-      transform: translate(2px, 2px);
-      box-shadow: 2px 2px 0 #000000;
+
+    .ps1-btn:active:not(:disabled) {
+      transform: translateY(3px) scale(0.98);
+      box-shadow: 0 2px 8px rgba(255, 46, 136, 0.35), 0 1px 0 #140c28;
     }
+
     .ps1-btn.teal {
-      background: #00a8a3;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 45%),
+        linear-gradient(180deg, #16d6c9 0%, #009494 100%);
+      box-shadow:
+        0 6px 16px rgba(0, 242, 224, 0.35),
+        0 4px 0 #140c28;
     }
+
     #loading-status {
-      font-size: 11.5px;
-      color: #00f2e0;
+      font-size: 11px;
+      color: var(--teal);
       margin-top: 8px;
-      font-weight: 700;
+      font-weight: 800;
+      letter-spacing: 0.2px;
     }
   </style>
   <script type="importmap">
@@ -462,63 +1063,168 @@
     <div id="crt-overlay"></div>
     <canvas id="joy-canvas"></canvas>
 
+    <!-- TOP FLOATING STICKER DIALS -->
     <div class="hud-top">
-      <div class="ps1-card">
-        <div id="size-readout">18 cm</div>
-        <div class="quota-bar-bg"><div id="quota-bar-fill"></div></div>
-        <div id="items-readout">QUOTA: 190 cm | ITEMS: 0</div>
-        <div class="speed-row">
-          <span id="speed-label">SPD</span>
-          <div class="speed-bar-bg">
-            <div class="speed-ram-mark"></div>
-            <div id="speed-bar-fill"></div>
+      <!-- Top-Left Circular Katamari Size Dial -->
+      <div class="hud-left">
+        <div id="size-dial" aria-label="Katamari Size Gauge">
+          <svg class="dial-svg" viewBox="0 0 100 100" aria-hidden="true">
+            <defs>
+              <linearGradient id="quota-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#ff3b9a" />
+                <stop offset="100%" stop-color="#ffeb40" />
+              </linearGradient>
+            </defs>
+            <circle class="ring-track" cx="50" cy="50" r="42" />
+            <circle
+              id="quota-ring-fill"
+              cx="50"
+              cy="50"
+              r="42"
+              pathLength="100"
+              stroke-dasharray="100"
+              stroke-dashoffset="90"
+              transform="rotate(-90 50 50)"
+            />
+          </svg>
+          <div class="size-center">
+            <div id="size-readout">18 cm</div>
+            <div id="quota-target-readout">GOAL 190cm</div>
           </div>
         </div>
+        <div id="items-readout">0 ITEMS</div>
       </div>
-      <div class="ps1-card pink">
-        <div id="timer-readout">01:45</div>
+
+      <!-- Top-Right Circular Stopwatch Timer + Pill Toggles -->
+      <div class="hud-right">
+        <div id="timer-dial" aria-label="Shift Countdown Timer">
+          <svg class="dial-svg" viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="ring-track" cx="50" cy="50" r="42" />
+            <circle
+              id="timer-ring-fill"
+              cx="50"
+              cy="50"
+              r="42"
+              pathLength="100"
+              stroke-dasharray="100"
+              stroke-dashoffset="0"
+              transform="rotate(-90 50 50)"
+            />
+          </svg>
+          <div id="timer-readout">01:45</div>
+        </div>
         <div class="mini-btns">
           <button id="cam-btn" class="mini-btn" type="button">CAM: LOW</button>
           <button id="crt-btn" class="mini-btn" type="button">CRT: ON</button>
+          <button id="music-btn" class="mini-btn music-pill" type="button" aria-label="Toggle Music">🎵</button>
         </div>
       </div>
     </div>
 
+    <!-- Top-Center Floating Compass Capsule Pill -->
     <div id="compass-bar">
       <span id="compass-arrow">▲</span>
       <span id="compass-text">NEXT: KITCHENETTE GATE</span>
       <span id="compass-dist">12m</span>
     </div>
 
-    <button id="dash-btn" type="button" aria-label="Dash Boost">
-      <div id="dash-cd-fill"></div>
-      <span id="dash-icon">⚡</span>
-      <span id="dash-text">DASH</span>
-    </button>
+    <!-- Bottom-Right Ergonomic Action Cluster (Momentum Arc + Dash Orb + Camera Turn Pills) -->
+    <div id="action-cluster">
+      <div id="dash-wrap">
+        <svg class="speed-svg" viewBox="0 0 100 100" aria-hidden="true">
+          <!-- Outer horseshoe momentum track (270deg clockwise) -->
+          <path
+            d="M 18.18 81.82 A 45 45 0 1 1 81.82 81.82"
+            fill="none"
+            stroke="rgba(16, 11, 34, 0.78)"
+            stroke-width="9"
+            stroke-linecap="round"
+          />
+          <path
+            d="M 18.18 81.82 A 45 45 0 1 1 81.82 81.82"
+            fill="none"
+            stroke="rgba(255, 255, 255, 0.14)"
+            stroke-width="5.5"
+            stroke-linecap="round"
+          />
+          <path
+            id="speed-ring-fill"
+            d="M 18.18 81.82 A 45 45 0 1 1 81.82 81.82"
+            pathLength="100"
+            stroke-dasharray="100"
+            stroke-dashoffset="100"
+            fill="none"
+            stroke="#00f2e0"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <!-- High-speed RAM threshold tick (~72%) -->
+          <line
+            x1="85.3"
+            y1="29.1"
+            x2="92.2"
+            y2="25.1"
+            stroke="#ff3b9a"
+            stroke-width="2.6"
+            stroke-linecap="round"
+            opacity="0.92"
+          />
+        </svg>
 
+        <span id="speed-label">SPD</span>
+
+        <button id="dash-btn" type="button" aria-label="Dash Boost">
+          <svg class="dash-ring-svg" viewBox="0 0 72 72" aria-hidden="true">
+            <circle
+              id="dash-ring-fill"
+              cx="36"
+              cy="36"
+              r="32"
+              pathLength="100"
+              stroke-dasharray="100"
+              stroke-dashoffset="0"
+              transform="rotate(-90 36 36)"
+            />
+          </svg>
+          <span id="dash-icon">⚡</span>
+          <span id="dash-text">DASH</span>
+        </button>
+      </div>
+
+      <div class="cam-turn-row">
+        <button id="cam-left-btn" class="cam-turn-btn" type="button" aria-label="Turn Camera Left">⟲</button>
+        <button id="cam-right-btn" class="cam-turn-btn" type="button" aria-label="Turn Camera Right">⟳</button>
+      </div>
+    </div>
+
+    <!-- Playful Angled 90s Clearance Sticker Quip Ribbon -->
     <div id="ticker">
       <div id="ticker-title">SHIFT STARTED!</div>
       <div id="ticker-quip">Roll up tiny junk first, climb ramps &amp; dodge patrol bots!</div>
     </div>
 
+    <!-- Title Overlay (Neo-PS1 Disc-Manual Sticker Card) -->
     <div id="start-overlay" class="overlay">
       <div class="modal">
+        <div class="disc-badge">NEO-PS1 DISC '95 ★ 3 MAPS</div>
         <h1>LATE-STAGE<br />KATAMARI '95</h1>
         <p>Start as an <strong>18 cm tiny ball</strong>, climb ramps onto cluttered desks, dodge Patrol Bots, and roll up whole rooms!</p>
         <div class="map-picker" id="map-picker"></div>
         <div id="map-brief"></div>
-        <p style="font-size:11.5px; color:#cbd5f5;">
-          • <strong>LEFT THUMB</strong> drag (or <strong>WASD</strong>) • <strong>⚡ DASH</strong> (or <strong>Space/Shift</strong>)<br />
-          • Slow brushes slide safely — only <strong>RAMMING</strong> knocks items loose!<br />
-          • Reach glowing Zone Beacons for <strong>+15s Overtime!</strong>
-        </p>
-        <div id="loading-status">Loading 39 Neo-PS1 .glb models &amp; textures...</div>
+        <div class="controls-card">
+          <div class="ctrl-line"><span class="ctrl-tag">ROLL</span> Left-Thumb drag (or <strong>WASD / Arrows</strong>)</div>
+          <div class="ctrl-line"><span class="ctrl-tag gold">TURN CAMERA</span> Swipe upper/right screen, hold <strong>⟲ / ⟳</strong>, or <strong>Q / E</strong> &amp; Right-Click drag!</div>
+          <div class="ctrl-line"><span class="ctrl-tag pink">⚡ DASH</span> Tap orb (or <strong>Space / Shift</strong>) — slow brushes slide safely!</div>
+        </div>
+        <div id="loading-status">Loading 53 sculpted Neo-PS1 .glb models &amp; textures...</div>
         <button id="start-btn" class="ps1-btn" type="button" disabled>LOADING...</button>
       </div>
     </div>
 
+    <!-- End Overlay (Neo-PS1 Review Sticker Card) -->
     <div id="end-overlay" class="overlay hidden">
       <div class="modal gold">
+        <div class="disc-badge gold">SHIFT COMPLETE ★ PERFORMANCE REVIEW</div>
         <h2 id="end-map-title">QUARTERLY REVIEW</h2>
         <div id="end-grade" class="grade-big">A - QUOTA CRUSHER</div>
         <p id="end-stats">FINAL SIZE: 190 cm | ITEMS: 92 | ZONES: 3/3</p>

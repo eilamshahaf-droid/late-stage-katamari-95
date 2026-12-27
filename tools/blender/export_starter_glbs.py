@@ -2,10 +2,11 @@
 """
 Pure-Python glTF 2.0 (.glb) Low-Poly Neo-PS1 Prop & Furniture Generator.
 
-Generates 39 UV-mapped, flat-shaded, origin-centered low-poly .glb meshes for
-Late-Stage Katamari '95 (32 micro-to-macro stylized Katamari props + 7 new
-architectural furniture, ramp, and patrol hazard meshes), exported to BOTH
-`godot/assets/models/` and `docs/assets/models/`.
+Generates 53 UV-mapped, flat-shaded, origin-centered sculpted low-poly .glb
+meshes for Late-Stage Katamari '95 (32 stylized Katamari props + 7
+architectural furniture, ramp, and patrol hazard meshes + 8 lived-in 90s
+furniture, decor, and clutter meshes + 6 researched landmark & prop meshes),
+exported to BOTH `godot/assets/models/` and `docs/assets/models/`.
 
 Every exported .glb can also be imported straight into Blender for hand-editing,
 or regenerated natively inside Blender using `generate_90s_props_blender.py`.
@@ -338,6 +339,556 @@ class LowPolyMeshBuilder:
         self.add_quad((fx0, fy1, zf), (fx1, fy1, zf), (bx1, by1, zb), (bx0, by1, zb), *s_uv)
         self.add_quad((bx0, by0, zb), (bx1, by0, zb), (fx1, fy0, zf), (fx0, fy0, zf), *s_uv)
 
+    def add_rotated_box_y(
+        self,
+        cx: float,
+        cy: float,
+        cz: float,
+        sx: float,
+        sy: float,
+        sz: float,
+        yaw: float,
+        uv_top: UVQuad | None = None,
+        uv_front: UVQuad | None = None,
+        uv_side: UVQuad | None = None,
+        uv_back: UVQuad | None = None,
+        uv_bottom: UVQuad | None = None,
+    ) -> None:
+        """Box rotated around the Y axis by `yaw` radians about its center (cx, cy, cz)."""
+        hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
+        c, s = math.cos(yaw), math.sin(yaw)
+
+        def rot(lx: float, ly: float, lz: float) -> Vec3:
+            return (cx + lx * c + lz * s, cy + ly, cz - lx * s + lz * c)
+
+        p000 = rot(-hx, -hy, -hz)
+        p100 = rot(hx, -hy, -hz)
+        p110 = rot(hx, hy, -hz)
+        p010 = rot(-hx, hy, -hz)
+        p001 = rot(-hx, -hy, hz)
+        p101 = rot(hx, -hy, hz)
+        p111 = rot(hx, hy, hz)
+        p011 = rot(-hx, hy, hz)
+
+        full = ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))
+        t_uv = uv_top or full
+        f_uv = uv_front or full
+        s_uv = uv_side or full
+        b_uv = uv_back or s_uv
+        bot_uv = uv_bottom or s_uv
+
+        # Front (+Z local)
+        self.add_quad(p001, p101, p111, p011, *f_uv)
+        # Back (-Z local)
+        self.add_quad(p100, p000, p010, p110, *b_uv)
+        # Left (-X local)
+        self.add_quad(p000, p001, p011, p010, *s_uv)
+        # Right (+X local)
+        self.add_quad(p101, p100, p110, p111, *s_uv)
+        # Top (+Y local)
+        self.add_quad(p011, p111, p110, p010, *t_uv)
+        # Bottom (-Y local)
+        self.add_quad(p000, p100, p101, p001, *bot_uv)
+
+    def add_octahedron(
+        self,
+        cx: float,
+        cy: float,
+        cz: float,
+        rx: float,
+        ry: float,
+        rz: float,
+        yaw: float = 0.0,
+        uv: UVQuad | None = None,
+    ) -> None:
+        """Faceted 8-triangle octahedron (e.g. crumpled paper wads) with outward winding."""
+        c, s = math.cos(yaw), math.sin(yaw)
+
+        def rot(lx: float, ly: float, lz: float) -> Vec3:
+            return (cx + lx * c + lz * s, cy + ly, cz - lx * s + lz * c)
+
+        top = rot(0.0, ry, 0.0)
+        bot = rot(0.0, -ry, 0.0)
+        px = rot(rx, 0.0, 0.0)
+        nx = rot(-rx, 0.0, 0.0)
+        pz = rot(0.0, 0.0, rz)
+        nz = rot(0.0, 0.0, -rz)
+
+        quad = uv or ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))
+        uv_bl, uv_br, uv_tr, uv_tl = quad
+        uv_top = ((uv_tl[0] + uv_tr[0]) * 0.5, (uv_tl[1] + uv_tr[1]) * 0.5)
+
+        # Upper 4 outward-facing triangles
+        self.add_tri(pz, px, top, uv_bl, uv_br, uv_top)
+        self.add_tri(px, nz, top, uv_bl, uv_br, uv_top)
+        self.add_tri(nz, nx, top, uv_bl, uv_br, uv_top)
+        self.add_tri(nx, pz, top, uv_bl, uv_br, uv_top)
+        # Lower 4 outward-facing triangles
+        self.add_tri(px, pz, bot, uv_bl, uv_br, uv_top)
+        self.add_tri(nz, px, bot, uv_bl, uv_br, uv_top)
+        self.add_tri(nx, nz, bot, uv_bl, uv_br, uv_top)
+        self.add_tri(pz, nx, bot, uv_bl, uv_br, uv_top)
+
+    def add_hex(
+        self,
+        b00: Vec3,
+        b10: Vec3,
+        b11: Vec3,
+        b01: Vec3,
+        t00: Vec3,
+        t10: Vec3,
+        t11: Vec3,
+        t01: Vec3,
+        uv_top: UVQuad | None = None,
+        uv_front: UVQuad | None = None,
+        uv_side: UVQuad | None = None,
+        uv_back: UVQuad | None = None,
+        uv_bottom: UVQuad | None = None,
+    ) -> None:
+        """General 8-corner hexahedron with outward winding (00=-X-Z, 10=+X-Z, 11=+X+Z, 01=-X+Z)."""
+        full = ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))
+        t_uv = uv_top or full
+        f_uv = uv_front or full
+        s_uv = uv_side or full
+        b_uv = uv_back or s_uv
+        bot_uv = uv_bottom or s_uv
+
+        self.add_quad(b01, b11, t11, t01, *f_uv)   # Front (+Z)
+        self.add_quad(b10, b00, t00, t10, *b_uv)   # Back (-Z)
+        self.add_quad(b00, b01, t01, t00, *s_uv)   # Left (-X)
+        self.add_quad(b11, b10, t10, t11, *s_uv)   # Right (+X)
+        self.add_quad(t01, t11, t10, t00, *t_uv)   # Top (+Y)
+        self.add_quad(b00, b10, b11, b01, *bot_uv) # Bottom (-Y)
+
+    def add_sloped_prism(
+        self,
+        cx: float,
+        y_bot: float,
+        cz: float,
+        sx_back: float,
+        sx_front: float,
+        sy_back: float,
+        sy_front: float,
+        sz: float,
+        top_z_back: float | None = None,
+        top_z_front: float | None = None,
+        top_sx_back: float | None = None,
+        top_sx_front: float | None = None,
+        uv_top: UVQuad | None = None,
+        uv_front: UVQuad | None = None,
+        uv_side: UVQuad | None = None,
+        uv_back: UVQuad | None = None,
+        uv_bottom: UVQuad | None = None,
+    ) -> None:
+        """Sloped/tapered trapezoidal prism resting on y_bot (front=+Z, back=-Z)."""
+        zb = cz - sz * 0.5
+        zf = cz + sz * 0.5
+        tzb = zb if top_z_back is None else top_z_back
+        tzf = zf if top_z_front is None else top_z_front
+        hxb = sx_back * 0.5
+        hxf = sx_front * 0.5
+        thxb = (sx_back if top_sx_back is None else top_sx_back) * 0.5
+        thxf = (sx_front if top_sx_front is None else top_sx_front) * 0.5
+        ytb = y_bot + sy_back
+        ytf = y_bot + sy_front
+
+        self.add_hex(
+            (cx - hxb, y_bot, zb),
+            (cx + hxb, y_bot, zb),
+            (cx + hxf, y_bot, zf),
+            (cx - hxf, y_bot, zf),
+            (cx - thxb, ytb, tzb),
+            (cx + thxb, ytb, tzb),
+            (cx + thxf, ytf, tzf),
+            (cx - thxf, ytf, tzf),
+            uv_top=uv_top,
+            uv_front=uv_front,
+            uv_side=uv_side,
+            uv_back=uv_back,
+            uv_bottom=uv_bottom,
+        )
+
+    def add_beveled_box(
+        self,
+        cx: float,
+        cy: float,
+        cz: float,
+        sx: float,
+        sy: float,
+        sz: float,
+        bevel: float = 0.015,
+        bevel_y: float | None = None,
+        bevel_bottom: bool = True,
+        uv_top: UVQuad | None = None,
+        uv_front: UVQuad | None = None,
+        uv_side: UVQuad | None = None,
+        uv_back: UVQuad | None = None,
+        uv_bottom: UVQuad | None = None,
+    ) -> None:
+        """Chamfered low-poly box with exact outer AABB sx x sy x sz and crisp bevel highlights."""
+        bx = min(bevel, sx * 0.35)
+        bz = min(bevel, sz * 0.35)
+        by = min(bevel if bevel_y is None else bevel_y, sy * 0.35)
+
+        hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
+        x0, x1 = cx - hx, cx + hx
+        ix0, ix1 = x0 + bx, x1 - bx
+        z0, z1 = cz - hz, cz + hz
+        iz0, iz1 = z0 + bz, z1 - bz
+        y0, y1 = cy - hy, cy + hy
+        y_hi = y1 - by
+        y_lo = y0 + by if bevel_bottom else y0
+
+        full = ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))
+        t_uv = uv_top or full
+        f_uv = uv_front or full
+        s_uv = uv_side or full
+        b_uv = uv_back or s_uv
+        bot_uv = uv_bottom or s_uv
+
+        # Inset top cap (+Y)
+        self.add_quad((ix0, y1, iz1), (ix1, y1, iz1), (ix1, y1, iz0), (ix0, y1, iz0), *t_uv)
+        # 4 sloped top chamfer faces
+        self.add_quad((x0, y_hi, z1), (x1, y_hi, z1), (ix1, y1, iz1), (ix0, y1, iz1), *f_uv)
+        self.add_quad((x1, y_hi, z0), (x0, y_hi, z0), (ix0, y1, iz0), (ix1, y1, iz0), *b_uv)
+        self.add_quad((x0, y_hi, z0), (x0, y_hi, z1), (ix0, y1, iz1), (ix0, y1, iz0), *s_uv)
+        self.add_quad((x1, y_hi, z1), (x1, y_hi, z0), (ix1, y1, iz0), (ix1, y1, iz1), *s_uv)
+
+        # 4 vertical main perimeter faces
+        self.add_quad((x0, y_lo, z1), (x1, y_lo, z1), (x1, y_hi, z1), (x0, y_hi, z1), *f_uv)
+        self.add_quad((x1, y_lo, z0), (x0, y_lo, z0), (x0, y_hi, z0), (x1, y_hi, z0), *b_uv)
+        self.add_quad((x0, y_lo, z0), (x0, y_lo, z1), (x0, y_hi, z1), (x0, y_hi, z0), *s_uv)
+        self.add_quad((x1, y_lo, z1), (x1, y_lo, z0), (x1, y_hi, z0), (x1, y_hi, z1), *s_uv)
+
+        if bevel_bottom:
+            # 4 sloped bottom chamfer faces
+            self.add_quad((ix0, y0, iz1), (ix1, y0, iz1), (x1, y_lo, z1), (x0, y_lo, z1), *f_uv)
+            self.add_quad((ix1, y0, iz0), (ix0, y0, iz0), (x0, y_lo, z0), (x1, y_lo, z0), *b_uv)
+            self.add_quad((ix0, y0, iz0), (ix0, y0, iz1), (x0, y_lo, z1), (x0, y_lo, z0), *s_uv)
+            self.add_quad((ix1, y0, iz1), (ix1, y0, iz0), (x1, y_lo, z0), (x1, y_lo, z1), *s_uv)
+            # Inset bottom cap (-Y)
+            self.add_quad((ix0, y0, iz0), (ix1, y0, iz0), (ix1, y0, iz1), (ix0, y0, iz1), *bot_uv)
+        else:
+            self.add_quad((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1), *bot_uv)
+
+    def add_lathe(
+        self,
+        cx: float,
+        cz: float,
+        profile: List[Tuple[float, ...]],
+        segments: int = 12,
+        wrap_uv_x: Tuple[float, float] = (0.0, 1.0),
+        wrap_uv_y: Tuple[float, float] = (1.0, 0.0),
+        cap_bottom: bool = True,
+        cap_top: bool = True,
+        cap_uv_center: Vec2 = (0.5, 0.5),
+        cap_uv_scale: float = 0.18,
+        cap_top_uv_center: Vec2 | None = None,
+        cap_top_uv_scale: float | None = None,
+    ) -> None:
+        """Multi-ring revolved solid from [(y, r), ...] or [(y, r, v), ...] with outward normals."""
+        pts: List[Tuple[float, float, float]] = []
+        if len(profile[0]) == 3:
+            pts = [(float(p[0]), float(p[1]), float(p[2])) for p in profile]
+        else:
+            arc = [0.0]
+            for k in range(1, len(profile)):
+                dy = profile[k][0] - profile[k - 1][0]
+                dr = profile[k][1] - profile[k - 1][1]
+                arc.append(arc[-1] + math.hypot(dy, dr))
+            total = max(arc[-1], 1e-6)
+            v0, v1 = wrap_uv_y
+            for k, (y, r) in enumerate(profile):
+                t = arc[k] / total
+                pts.append((float(y), float(r), v0 + t * (v1 - v0)))
+
+        ux0, ux1 = wrap_uv_x
+        for k in range(len(pts) - 1):
+            y0, r0, v0 = pts[k]
+            y1, r1, v1 = pts[k + 1]
+            if abs(y1 - y0) < 1e-7 and abs(r1 - r0) < 1e-7:
+                continue
+            for i in range(segments):
+                a0 = (i / segments) * math.tau
+                a1 = ((i + 1) / segments) * math.tau
+                u0 = ux0 + (i / segments) * (ux1 - ux0)
+                u1 = ux0 + ((i + 1) / segments) * (ux1 - ux0)
+                ca0, sa0 = math.cos(a0), math.sin(a0)
+                ca1, sa1 = math.cos(a1), math.sin(a1)
+
+                bx0, bz0 = cx + ca0 * r0, cz + sa0 * r0
+                bx1, bz1 = cx + ca1 * r0, cz + sa1 * r0
+                tx0, tz0 = cx + ca0 * r1, cz + sa0 * r1
+                tx1, tz1 = cx + ca1 * r1, cz + sa1 * r1
+
+                if r0 < 1e-6 and r1 >= 1e-6:
+                    self.add_tri((cx, y0, cz), (tx0, y1, tz0), (tx1, y1, tz1), ((u0 + u1) * 0.5, v0), (u0, v1), (u1, v1))
+                elif r1 < 1e-6 and r0 >= 1e-6:
+                    self.add_tri((bx1, y0, bz1), (bx0, y0, bz0), (cx, y1, cz), (u1, v0), (u0, v0), ((u0 + u1) * 0.5, v1))
+                elif r0 >= 1e-6 and r1 >= 1e-6:
+                    self.add_quad(
+                        (bx1, y0, bz1),
+                        (bx0, y0, bz0),
+                        (tx0, y1, tz0),
+                        (tx1, y1, tz1),
+                        (u1, v0),
+                        (u0, v0),
+                        (u0, v1),
+                        (u1, v1),
+                    )
+
+        b_cu, b_cv = cap_uv_center
+        t_cu, t_cv = cap_top_uv_center or cap_uv_center
+        t_scale = cap_uv_scale if cap_top_uv_scale is None else cap_top_uv_scale
+
+        if cap_bottom and pts[0][1] >= 1e-6:
+            y0, r0, _ = pts[0]
+            for i in range(segments):
+                a0 = (i / segments) * math.tau
+                a1 = ((i + 1) / segments) * math.tau
+                self.add_tri(
+                    (cx, y0, cz),
+                    (cx + math.cos(a0) * r0, y0, cz + math.sin(a0) * r0),
+                    (cx + math.cos(a1) * r0, y0, cz + math.sin(a1) * r0),
+                    (b_cu, b_cv),
+                    (b_cu + math.cos(a0) * cap_uv_scale, b_cv + math.sin(a0) * cap_uv_scale),
+                    (b_cu + math.cos(a1) * cap_uv_scale, b_cv + math.sin(a1) * cap_uv_scale),
+                )
+
+        if cap_top and pts[-1][1] >= 1e-6:
+            y1, r1, _ = pts[-1]
+            for i in range(segments):
+                a0 = (i / segments) * math.tau
+                a1 = ((i + 1) / segments) * math.tau
+                self.add_tri(
+                    (cx, y1, cz),
+                    (cx + math.cos(a1) * r1, y1, cz + math.sin(a1) * r1),
+                    (cx + math.cos(a0) * r1, y1, cz + math.sin(a0) * r1),
+                    (t_cu, t_cv),
+                    (t_cu + math.cos(a1) * t_scale, t_cv + math.sin(a1) * t_scale),
+                    (t_cu + math.cos(a0) * t_scale, t_cv + math.sin(a0) * t_scale),
+                )
+
+    def add_curved_strip(
+        self,
+        pts: List[Vec3],
+        width: float,
+        thickness: float,
+        up_hint: Vec3 = (0.0, 0.0, 1.0),
+        uv: UVQuad | None = None,
+        closed_caps: bool = True,
+    ) -> None:
+        """Sweeps a rectangular tube/strip (width x thickness) along a 3D polyline."""
+        if len(pts) < 2:
+            return
+        quad = uv or ((0.0, 1.0), (1.0, 1.0), (1.0, 0.0), (0.0, 0.0))
+        hw, ht = width * 0.5, thickness * 0.5
+        rings: List[Tuple[Vec3, Vec3, Vec3, Vec3]] = []
+
+        for i, p in enumerate(pts):
+            if i == 0:
+                t = self._norm(self._sub(pts[1], pts[0]))
+            elif i == len(pts) - 1:
+                t = self._norm(self._sub(pts[-1], pts[-2]))
+            else:
+                t1 = self._norm(self._sub(pts[i], pts[i - 1]))
+                t2 = self._norm(self._sub(pts[i + 1], pts[i]))
+                t = self._norm((t1[0] + t2[0], t1[1] + t2[1], t1[2] + t2[2]))
+                if math.sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]) < 1e-4:
+                    t = t2
+
+            s = self._cross(up_hint, t)
+            if math.sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]) < 1e-5:
+                alt = (1.0, 0.0, 0.0) if abs(t[0]) < 0.8 else (0.0, 1.0, 0.0)
+                s = self._cross(alt, t)
+            s = self._norm(s)
+            n = self._norm(self._cross(t, s))
+
+            def pt(su: float, nu: float) -> Vec3:
+                return (
+                    p[0] + s[0] * su + n[0] * nu,
+                    p[1] + s[1] * su + n[1] * nu,
+                    p[2] + s[2] * su + n[2] * nu,
+                )
+
+            rings.append((pt(hw, ht), pt(-hw, ht), pt(-hw, -ht), pt(hw, -ht)))
+
+        for i in range(len(rings) - 1):
+            a = rings[i]
+            b = rings[i + 1]
+            for k in range(4):
+                kn = (k + 1) % 4
+                self.add_quad(a[k], a[kn], b[kn], b[k], *quad)
+
+        if closed_caps:
+            r0 = rings[0]
+            rn = rings[-1]
+            self.add_quad(r0[0], r0[3], r0[2], r0[1], *quad)
+            self.add_quad(rn[0], rn[1], rn[2], rn[3], *quad)
+
+    def add_arched_frond(
+        self,
+        angle: float,
+        stations: List[Tuple[float, float, float, float]],
+        thickness: float = 0.014,
+        uv_bounds: Tuple[float, float, float, float] = (0.03, 0.03, 0.65, 0.47),
+    ) -> None:
+        """Multi-segment arched, creased 3D diamond leaf frond.
+
+        `stations`: list of (r, y_edge, y_ridge_lift, half_w) from stem base (half_w=0)
+        through 1+ wide mid stations to pointed tip (half_w=0).
+        """
+        ca, sa = math.cos(angle), math.sin(angle)
+        u0, v0, u1, v1 = uv_bounds
+        um = (u0 + u1) * 0.5
+        n_st = len(stations)
+
+        def to_world(r: float, y: float, lat: float) -> Vec3:
+            # Local forward F=(ca, 0, sa), local right R=(-sa, 0, ca)
+            return (ca * r - sa * lat, y, sa * r + ca * lat)
+
+        def uv_at(idx: int, side: int) -> Vec2:
+            # v1 = base, v0 = tip; side: -1 left, 0 center, +1 right
+            t = idx / max(n_st - 1, 1)
+            v = v1 + t * (v0 - v1)
+            u = u0 if side < 0 else (u1 if side > 0 else um)
+            return (u, v)
+
+        ht = thickness * 0.5
+        for i in range(n_st - 1):
+            r_a, ye_a, lift_a, w_a = stations[i]
+            r_b, ye_b, lift_b, w_b = stations[i + 1]
+
+            if w_a < 1e-6 and w_b > 1e-6:
+                # Base point to first wide ring
+                p_base = to_world(r_a, ye_a, 0.0)
+                p_r = to_world(r_b, ye_b, w_b)
+                p_l = to_world(r_b, ye_b, -w_b)
+                p_mt = to_world(r_b, ye_b + lift_b + ht, 0.0)
+                p_mb = to_world(r_b, ye_b + lift_b - ht, 0.0)
+
+                ub, ur, ul, uc = uv_at(i, 0), uv_at(i + 1, 1), uv_at(i + 1, -1), uv_at(i + 1, 0)
+                self.add_tri(p_base, p_r, p_mt, ub, ur, uc)
+                self.add_tri(p_l, p_base, p_mt, ul, ub, uc)
+                self.add_tri(p_base, p_mb, p_r, ub, uc, ur)
+                self.add_tri(p_l, p_mb, p_base, ul, uc, ub)
+            elif w_a > 1e-6 and w_b < 1e-6:
+                # Last wide ring to pointed tip
+                p_r = to_world(r_a, ye_a, w_a)
+                p_l = to_world(r_a, ye_a, -w_a)
+                p_mt = to_world(r_a, ye_a + lift_a + ht, 0.0)
+                p_mb = to_world(r_a, ye_a + lift_a - ht, 0.0)
+                p_tip = to_world(r_b, ye_b, 0.0)
+
+                ur, ul, uc, ut = uv_at(i, 1), uv_at(i, -1), uv_at(i, 0), uv_at(i + 1, 0)
+                self.add_tri(p_r, p_tip, p_mt, ur, ut, uc)
+                self.add_tri(p_tip, p_l, p_mt, ut, ul, uc)
+                self.add_tri(p_r, p_mb, p_tip, ur, uc, ut)
+                self.add_tri(p_tip, p_mb, p_l, ut, uc, ul)
+            elif w_a > 1e-6 and w_b > 1e-6:
+                # Mid quad strip on both left & right halves, top & bottom
+                ra_p, la_p = to_world(r_a, ye_a, w_a), to_world(r_a, ye_a, -w_a)
+                rb_p, lb_p = to_world(r_b, ye_b, w_b), to_world(r_b, ye_b, -w_b)
+                mta = to_world(r_a, ye_a + lift_a + ht, 0.0)
+                mtb = to_world(r_b, ye_b + lift_b + ht, 0.0)
+                mba = to_world(r_a, ye_a + lift_a - ht, 0.0)
+                mbb = to_world(r_b, ye_b + lift_b - ht, 0.0)
+
+                ura, ula, uca = uv_at(i, 1), uv_at(i, -1), uv_at(i, 0)
+                urb, ulb, ucb = uv_at(i + 1, 1), uv_at(i + 1, -1), uv_at(i + 1, 0)
+                # Top faces (+Y)
+                self.add_quad(ra_p, rb_p, mtb, mta, ura, urb, ucb, uca)
+                self.add_quad(mta, mtb, lb_p, la_p, uca, ucb, ulb, ula)
+                # Bottom faces (-Y)
+                self.add_quad(mba, mbb, rb_p, ra_p, uca, ucb, urb, ura)
+                self.add_quad(la_p, lb_p, mbb, mba, ula, ulb, ucb, uca)
+
+    def add_octagonal_basin(
+        self,
+        cx: float,
+        cy_bot: float,
+        cz: float,
+        r_outer: float,
+        r_inner: float,
+        h_wall: float,
+        bevel: float = 0.05,
+        segments: int = 8,
+        water_y: float | None = None,
+        stone_uv_x: Tuple[float, float] = (0.03, 0.47),
+        stone_uv_y: Tuple[float, float] = (0.47, 0.03),
+        frieze_uv_x: Tuple[float, float] = (0.52, 0.98),
+        frieze_uv_y: Tuple[float, float] = (0.48, 0.02),
+        water_uv_center: Vec2 = (0.25, 0.75),
+        water_uv_scale: float = 0.20,
+    ) -> None:
+        """Hollow 8-sided stone fountain basin with frieze wall, beveled ledge & optional water pool."""
+        y_top = cy_bot + h_wall
+        y_plinth = cy_bot + h_wall * 0.22
+        y_ledge_lo = y_top - bevel * 1.4
+        y_floor = cy_bot + h_wall * 0.24
+        stone_cap = ((stone_uv_x[0] + stone_uv_x[1]) * 0.5, (stone_uv_y[0] + stone_uv_y[1]) * 0.5)
+
+        # Lower outer stone plinth + bottom cap
+        self.add_lathe(
+            cx,
+            cz,
+            [(cy_bot, r_outer * 0.97), (y_plinth, r_outer * 0.97)],
+            segments=segments,
+            wrap_uv_x=stone_uv_x,
+            wrap_uv_y=stone_uv_y,
+            cap_bottom=True,
+            cap_top=False,
+            cap_uv_center=stone_cap,
+            cap_uv_scale=0.16,
+        )
+        # Decorative glazed tile frieze wall band around outer perimeter
+        self.add_lathe(
+            cx,
+            cz,
+            [(y_plinth, r_outer * 0.955), (y_ledge_lo, r_outer * 0.955)],
+            segments=segments,
+            wrap_uv_x=frieze_uv_x,
+            wrap_uv_y=frieze_uv_y,
+            cap_bottom=False,
+            cap_top=False,
+        )
+        # Beveled projecting stone sitting rim ledge -> rolling down inside to basin floor
+        self.add_lathe(
+            cx,
+            cz,
+            [
+                (y_ledge_lo, r_outer * 0.955),
+                (y_ledge_lo + bevel * 0.35, r_outer),
+                (y_top - bevel * 0.45, r_outer),
+                (y_top, r_outer - bevel * 0.55),
+                (y_top, r_inner + bevel * 0.45),
+                (y_top - bevel * 0.45, r_inner),
+                (y_floor, r_inner),
+            ],
+            segments=segments,
+            wrap_uv_x=stone_uv_x,
+            wrap_uv_y=stone_uv_y,
+            cap_bottom=False,
+            cap_top=True,
+            cap_top_uv_center=stone_cap,
+            cap_top_uv_scale=0.16,
+        )
+        # Depressed turquoise water surface disc inside basin
+        if water_y is not None:
+            wcu, wcv = water_uv_center
+            wr = r_inner + 0.005
+            for i in range(segments):
+                a0 = (i / segments) * math.tau
+                a1 = ((i + 1) / segments) * math.tau
+                self.add_tri(
+                    (cx, water_y, cz),
+                    (cx + math.cos(a1) * wr, water_y, cz + math.sin(a1) * wr),
+                    (cx + math.cos(a0) * wr, water_y, cz + math.sin(a0) * wr),
+                    (wcu, wcv),
+                    (wcu + math.cos(a1) * water_uv_scale, wcv + math.sin(a1) * water_uv_scale),
+                    (wcu + math.cos(a0) * water_uv_scale, wcv + math.sin(a0) * water_uv_scale),
+                )
+
     def export_glb(self, path: Path, name: str) -> None:
         pos_bytes = b"".join(struct.pack("<fff", *p) for p in self.positions)
         norm_bytes = b"".join(struct.pack("<fff", *n) for n in self.normals)
@@ -491,30 +1042,140 @@ def build_trial_cd() -> LowPolyMeshBuilder:
 
 def build_coffee_mug() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    ceramic_uv = uv_rect(0.02, 0.14, 0.12, 0.24)
-    # Cup body (radius 0.055m, height 0.125m, Y: -0.0625..+0.0625)
-    m.add_cylinder(0.0, 0.0, 0.0, 0.053, 0.055, 0.125, segments=12, cap_uv_scale=0.12)
-    # Chunky mug handle on +X side
-    m.add_box(0.072, 0.030, 0.0, 0.038, 0.016, 0.020, uv_top=ceramic_uv, uv_front=ceramic_uv, uv_side=ceramic_uv)
-    m.add_box(0.072, -0.030, 0.0, 0.038, 0.016, 0.020, uv_top=ceramic_uv, uv_front=ceramic_uv, uv_side=ceramic_uv)
-    m.add_box(0.086, 0.0, 0.0, 0.016, 0.076, 0.020, uv_top=ceramic_uv, uv_front=ceramic_uv, uv_side=ceramic_uv)
+    # X: -0.055..+0.094, Y: -0.0625..+0.0625, Z: -0.055..+0.055; texture: prop_coffee_mug.png
+    ceramic_uv = uv_rect(0.04, 0.16, 0.14, 0.26)
+    # Lathe-turned tapered ceramic cup with rounded rim lip and recessed coffee well
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (-0.0625, 0.046, 0.99),
+            (-0.0560, 0.052, 0.94),
+            (0.0560, 0.055, 0.06),
+            (0.0625, 0.054, 0.02),
+            (0.0625, 0.049, 0.02),
+            (0.0420, 0.046, 0.56),
+        ],
+        segments=12,
+        cap_uv_center=(0.08, 0.20),
+        cap_uv_scale=0.05,
+        cap_top_uv_center=(0.50, 0.58),
+        cap_top_uv_scale=0.04,
+    )
+    # Curved 6-point sculpted C-handle reaching exact X=+0.094
+    m.add_curved_strip(
+        [
+            (0.048, 0.038, 0.0),
+            (0.078, 0.032, 0.0),
+            (0.089, 0.015, 0.0),
+            (0.089, -0.015, 0.0),
+            (0.078, -0.032, 0.0),
+            (0.048, -0.038, 0.0),
+        ],
+        width=0.010,
+        thickness=0.018,
+        up_hint=(0.0, 0.0, 1.0),
+        uv=ceramic_uv,
+    )
     return m
 
 
 def build_mouse_ball() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    # 0.09 x 0.045 x 0.14m
-    m.add_box(0.0, -0.0085, 0.0, 0.09, 0.028, 0.14)
-    m.add_box(0.0, 0.014, -0.012, 0.080, 0.017, 0.105)
+    # 0.090 x 0.045 x 0.140m (Y: -0.0225..+0.0225); texture: prop_mouse_ball.png
+    body_uv = uv_rect(0.08, 0.50, 0.92, 0.92)
+    lbtn_uv = uv_rect(0.06, 0.06, 0.46, 0.40)
+    rbtn_uv = uv_rect(0.54, 0.06, 0.94, 0.40)
+    cord_uv = uv_rect(0.46, 0.04, 0.54, 0.12)
+
+    # Beveled contoured lower mouse chassis (Z: -0.070..+0.065)
+    m.add_beveled_box(0.0, -0.0135, -0.0025, 0.090, 0.018, 0.135, bevel=0.006, uv_top=body_uv, uv_front=body_uv, uv_side=body_uv)
+    # Sculpted ergonomic sloped palm dome (peaks Y=+0.0225 toward rear-mid)
+    m.add_sloped_prism(
+        0.0,
+        -0.006,
+        -0.028,
+        0.084,
+        0.082,
+        0.0285,
+        0.0210,
+        0.076,
+        top_z_back=-0.056,
+        top_z_front=0.008,
+        top_sx_back=0.064,
+        top_sx_front=0.072,
+        uv_top=body_uv,
+        uv_front=body_uv,
+        uv_side=body_uv,
+    )
+    # Split left & right sculpted push-buttons on front (+Z) with crisp center gap
+    m.add_sloped_prism(
+        -0.0205,
+        -0.006,
+        0.036,
+        0.038,
+        0.035,
+        0.020,
+        0.010,
+        0.054,
+        top_sx_back=0.034,
+        top_sx_front=0.030,
+        uv_top=lbtn_uv,
+        uv_front=lbtn_uv,
+        uv_side=body_uv,
+    )
+    m.add_sloped_prism(
+        0.0205,
+        -0.006,
+        0.036,
+        0.038,
+        0.035,
+        0.020,
+        0.010,
+        0.054,
+        top_sx_back=0.034,
+        top_sx_front=0.030,
+        uv_top=rbtn_uv,
+        uv_front=rbtn_uv,
+        uv_side=body_uv,
+    )
+    # Front strain-relief cord nub reaching exact Z=+0.070
+    m.add_box(0.0, -0.014, 0.066, 0.014, 0.010, 0.008, uv_top=cord_uv, uv_front=cord_uv, uv_side=cord_uv)
     return m
 
 
 def build_stapler() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    # 0.06 x 0.07 x 0.18m: dark base + red upper lever + back hinge
-    m.add_box(0.0, -0.025, 0.0, 0.06, 0.020, 0.18)
-    m.add_box(0.0, 0.015, 0.006, 0.056, 0.040, 0.168)
-    m.add_box(0.0, -0.005, -0.065, 0.054, 0.032, 0.040)
+    # 0.060 x 0.070 x 0.180m (Y: -0.035..+0.035); texture: prop_stapler.png
+    red_uv = uv_rect(0.10, 0.06, 0.90, 0.54)
+    red_hi_uv = uv_rect(0.12, 0.12, 0.88, 0.25)
+    metal_uv = uv_rect(0.08, 0.60, 0.92, 0.68)
+    dark_uv = uv_rect(0.08, 0.72, 0.92, 0.96)
+
+    # Beveled dark rubber base pad (Y: -0.035..-0.020, full 0.060 x 0.180)
+    m.add_beveled_box(0.0, -0.0275, 0.0, 0.060, 0.015, 0.180, bevel=0.004, uv_top=dark_uv, uv_front=dark_uv, uv_side=dark_uv)
+    # Metallic staple anvil plate on front of base
+    m.add_box(0.0, -0.0175, 0.052, 0.044, 0.005, 0.052, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
+    # Rear hinge housing
+    m.add_beveled_box(0.0, -0.004, -0.068, 0.052, 0.034, 0.040, bevel=0.005, uv_top=dark_uv, uv_front=dark_uv, uv_side=dark_uv)
+    # Sloped red upper stapler lever arm
+    m.add_sloped_prism(
+        0.0,
+        -0.004,
+        0.002,
+        0.054,
+        0.056,
+        0.022,
+        0.035,
+        0.166,
+        top_sx_back=0.048,
+        top_sx_front=0.050,
+        uv_top=red_uv,
+        uv_front=red_uv,
+        uv_side=red_uv,
+    )
+    # Sculpted curved finger-rest pad on front-top reaching exact Y=+0.035
+    m.add_beveled_box(0.0, 0.030, 0.048, 0.052, 0.010, 0.068, bevel=0.004, uv_top=red_hi_uv, uv_front=red_uv, uv_side=red_uv)
     return m
 
 
@@ -532,17 +1193,52 @@ def build_rent_bill() -> LowPolyMeshBuilder:
 
 def build_soda_can() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    # Radius 0.055m, total height 0.165m (Y: -0.0825..+0.0825)
-    m.add_cylinder(0.0, -0.010, 0.0, 0.055, 0.055, 0.145, segments=12, cap_uv_scale=0.12)
-    m.add_cylinder(0.0, 0.0725, 0.0, 0.055, 0.044, 0.020, segments=12, cap_uv_scale=0.08, wrap_uv_y=(0.08, 0.02))
+    # 0.110 x 0.165 x 0.110m (Y: -0.0825..+0.0825); texture: prop_soda_can_90s.png
+    tab_uv = uv_rect(0.04, 0.02, 0.14, 0.08)
+    # Lathe-turned can with bottom chime bevel, straight label wall, tapered aluminum shoulder & recessed lid
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (-0.0825, 0.044, 0.98),
+            (-0.0740, 0.055, 0.92),
+            (0.0580, 0.055, 0.10),
+            (0.0760, 0.044, 0.04),
+            (0.0825, 0.046, 0.02),
+            (0.0825, 0.042, 0.02),
+            (0.0770, 0.041, 0.05),
+        ],
+        segments=12,
+        cap_uv_center=(0.50, 0.05),
+        cap_uv_scale=0.05,
+        cap_top_uv_center=(0.50, 0.05),
+        cap_top_uv_scale=0.05,
+    )
+    # Sculpted aluminum pull-tab bump inside recessed top
+    m.add_box(0.0, 0.0795, 0.010, 0.016, 0.004, 0.026, uv_top=tab_uv, uv_front=tab_uv, uv_side=tab_uv)
     return m
 
 
 def build_ramen_cup() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    # r_bot 0.055m, r_top 0.075m, total height 0.16m (Y: -0.08..+0.08)
-    m.add_cylinder(0.0, -0.006, 0.0, 0.055, 0.072, 0.148, segments=12, cap_uv_scale=0.18)
-    m.add_cylinder(0.0, 0.074, 0.0, 0.075, 0.075, 0.012, segments=12, cap_uv_scale=0.15, wrap_uv_y=(0.08, 0.02))
+    # 0.150 x 0.160 x 0.150m (Y: -0.080..+0.080); texture: prop_ramen_cup.png
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (-0.080, 0.051, 0.98),
+            (-0.072, 0.055, 0.92),
+            (0.064, 0.072, 0.10),
+            (0.070, 0.075, 0.06),
+            (0.078, 0.075, 0.03),
+            (0.080, 0.071, 0.02),
+        ],
+        segments=12,
+        cap_uv_center=(0.50, 0.50),
+        cap_uv_scale=0.14,
+        cap_top_uv_center=(0.50, 0.06),
+        cap_top_uv_scale=0.05,
+    )
     return m
 
 
@@ -555,35 +1251,181 @@ def build_vhs_tape() -> LowPolyMeshBuilder:
 
 def build_sneaker() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    # 0.14 x 0.15 x 0.30m (sole + upper + tongue/collar)
-    m.add_box(0.0, -0.055, 0.0, 0.14, 0.040, 0.30)
-    m.add_box(0.0, -0.005, 0.020, 0.132, 0.060, 0.240)
-    m.add_box(0.0, 0.040, -0.060, 0.126, 0.070, 0.140)
+    # 0.140 x 0.150 x 0.300m (Y: -0.075..+0.075); texture: prop_sneaker_90s.png
+    sole_uv = uv_rect(0.04, 0.78, 0.96, 0.98)
+    upper_uv = uv_rect(0.04, 0.06, 0.96, 0.72)
+    collar_uv = uv_rect(0.10, 0.04, 0.90, 0.34)
+
+    # Contoured midsole & heel sole (Z: -0.150..+0.060, Y: -0.075..-0.037)
+    m.add_beveled_box(0.0, -0.056, -0.045, 0.140, 0.038, 0.210, bevel=0.008, uv_top=sole_uv, uv_front=sole_uv, uv_side=sole_uv)
+    # Gently upturned toe-spring forefoot sole (Z: +0.055..+0.150)
+    m.add_sloped_prism(
+        0.0,
+        -0.072,
+        0.1025,
+        0.138,
+        0.102,
+        0.035,
+        0.034,
+        0.095,
+        top_sx_back=0.134,
+        top_sx_front=0.096,
+        uv_top=sole_uv,
+        uv_front=sole_uv,
+        uv_side=sole_uv,
+    )
+    # Rounded sloped rubber toe-cap & vamp (Z: +0.020..+0.148)
+    m.add_sloped_prism(
+        0.0,
+        -0.040,
+        0.084,
+        0.132,
+        0.096,
+        0.062,
+        0.026,
+        0.128,
+        top_sx_back=0.112,
+        top_sx_front=0.074,
+        uv_top=upper_uv,
+        uv_front=upper_uv,
+        uv_side=upper_uv,
+    )
+    # Sculpted midfoot body & angled lace-ridge tongue (Z: -0.085..+0.030)
+    m.add_sloped_prism(
+        0.0,
+        -0.039,
+        -0.0275,
+        0.130,
+        0.132,
+        0.086,
+        0.064,
+        0.115,
+        top_sx_back=0.112,
+        top_sx_front=0.112,
+        uv_top=upper_uv,
+        uv_front=upper_uv,
+        uv_side=upper_uv,
+    )
+    # Raised central tongue & lace ridge
+    m.add_sloped_prism(
+        0.0,
+        0.022,
+        -0.015,
+        0.072,
+        0.068,
+        0.042,
+        0.014,
+        0.075,
+        top_sx_back=0.060,
+        top_sx_front=0.058,
+        uv_top=collar_uv,
+        uv_front=collar_uv,
+        uv_side=collar_uv,
+    )
+    # Scooped U-shaped padded high-top ankle collar + heel tab reaching exact Y=+0.075
+    m.add_beveled_box(-0.046, 0.025, -0.092, 0.032, 0.082, 0.106, bevel=0.008, uv_top=collar_uv, uv_front=upper_uv, uv_side=upper_uv)
+    m.add_beveled_box(0.046, 0.025, -0.092, 0.032, 0.082, 0.106, bevel=0.008, uv_top=collar_uv, uv_front=upper_uv, uv_side=upper_uv)
+    m.add_beveled_box(0.0, 0.029, -0.130, 0.124, 0.092, 0.034, bevel=0.009, uv_top=collar_uv, uv_front=collar_uv, uv_side=upper_uv)
     return m
 
 
 def build_keyboard_90s() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
+    # 0.440 x 0.045 x 0.180m (Y: -0.0225..+0.0225); texture: prop_keyboard.png
     side_uv = uv_rect(0.02, 0.02, 0.12, 0.12)
-    # 0.44 x 0.045 x 0.18m
-    m.add_box(0.0, -0.0075, 0.0, 0.44, 0.030, 0.18, uv_front=side_uv, uv_side=side_uv)
-    m.add_box(0.0, 0.015, -0.035, 0.42, 0.015, 0.095, uv_front=side_uv, uv_side=side_uv)
+    qwerty_uv = uv_rect(0.06, 0.14, 0.72, 0.92)
+    numpad_uv = uv_rect(0.72, 0.14, 0.96, 0.92)
+    fkey_uv = uv_rect(0.08, 0.04, 0.92, 0.16)
+
+    # Proper sloped 90s wedge chassis (taller at back -Z, low wrist rest at front +Z)
+    m.add_sloped_prism(
+        0.0,
+        -0.0225,
+        0.0,
+        0.440,
+        0.440,
+        0.035,
+        0.017,
+        0.180,
+        top_sx_back=0.428,
+        top_sx_front=0.428,
+        uv_top=side_uv,
+        uv_front=side_uv,
+        uv_side=side_uv,
+    )
+    # Sculpted raised key-bank islands (F-row, QWERTY deck, numpad) reaching exact Y=+0.0225
+    m.add_sloped_prism(
+        0.0,
+        0.008,
+        -0.064,
+        0.404,
+        0.404,
+        0.0145,
+        0.012,
+        0.028,
+        top_sx_back=0.396,
+        top_sx_front=0.396,
+        uv_top=fkey_uv,
+        uv_front=side_uv,
+        uv_side=side_uv,
+    )
+    m.add_sloped_prism(
+        -0.056,
+        -0.003,
+        0.012,
+        0.292,
+        0.292,
+        0.020,
+        0.011,
+        0.104,
+        top_sx_back=0.282,
+        top_sx_front=0.282,
+        uv_top=qwerty_uv,
+        uv_front=side_uv,
+        uv_side=side_uv,
+    )
+    m.add_sloped_prism(
+        0.152,
+        -0.003,
+        0.012,
+        0.098,
+        0.098,
+        0.020,
+        0.011,
+        0.104,
+        top_sx_back=0.090,
+        top_sx_front=0.090,
+        uv_top=numpad_uv,
+        uv_front=side_uv,
+        uv_side=side_uv,
+    )
     return m
 
 
 def build_textbook() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
     pages_uv = uv_rect(0.85, 0.85, 0.98, 0.98)
-    # 0.26 x 0.085 x 0.34m (pages block + protruding hard covers)
+    # 0.26 x 0.085 x 0.34m (pages block + protruding beveled hard covers)
     m.add_box(0.0, 0.0, 0.0, 0.244, 0.061, 0.324, uv_side=pages_uv, uv_front=pages_uv)
-    m.add_box(0.0, 0.0365, 0.0, 0.26, 0.012, 0.34, uv_side=pages_uv, uv_front=pages_uv)
-    m.add_box(0.0, -0.0365, 0.0, 0.26, 0.012, 0.34, uv_side=pages_uv, uv_front=pages_uv)
+    m.add_beveled_box(0.0, 0.0365, 0.0, 0.26, 0.012, 0.34, bevel=0.003, uv_side=pages_uv, uv_front=pages_uv)
+    m.add_beveled_box(0.0, -0.0365, 0.0, 0.26, 0.012, 0.34, bevel=0.003, uv_side=pages_uv, uv_front=pages_uv)
     return m
 
 
 def build_cardboard_box() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    m.add_box(0.0, 0.0, 0.0, 0.50, 0.44, 0.50)
+    # 0.500 x 0.440 x 0.500m (Y: -0.220..+0.220); texture: prop_cardboard_box.png
+    tape_uv = uv_rect(0.41, 0.02, 0.59, 0.98)
+    flap_l_uv = uv_rect(0.02, 0.02, 0.45, 0.98)
+    flap_r_uv = uv_rect(0.55, 0.02, 0.98, 0.98)
+
+    # Slightly beveled corrugated carton body (Y: -0.220..+0.198)
+    m.add_beveled_box(0.0, -0.011, 0.0, 0.500, 0.418, 0.500, bevel=0.014)
+    # Twin cinched top flaps meeting at center seam
+    m.add_beveled_box(-0.123, 0.205, 0.0, 0.238, 0.014, 0.480, bevel=0.005, bevel_bottom=False, uv_top=flap_l_uv, uv_front=flap_l_uv, uv_side=flap_l_uv)
+    m.add_beveled_box(0.123, 0.205, 0.0, 0.238, 0.014, 0.480, bevel=0.005, bevel_bottom=False, uv_top=flap_r_uv, uv_front=flap_r_uv, uv_side=flap_r_uv)
+    # Central raised packing-tape seam ridge reaching exact Y=+0.220
+    m.add_box(0.0, 0.214, 0.0, 0.090, 0.012, 0.486, uv_top=tape_uv, uv_front=tape_uv, uv_side=tape_uv)
     return m
 
 
@@ -594,74 +1436,258 @@ def build_cardboard_box() -> LowPolyMeshBuilder:
 
 def build_playdebt_console() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
+    # 0.360 x 0.085 x 0.280m (Y: -0.0425..+0.0425); texture: prop_console_plastic.png
     side_uv = uv_rect(0.05, 0.05, 0.20, 0.20)
-    # 0.36 x 0.085 x 0.28m (chassis + raised circular CD lid)
-    m.add_box(0.0, -0.0085, 0.0, 0.36, 0.068, 0.28, uv_side=side_uv, uv_front=side_uv)
-    m.add_cylinder(0.0, 0.034, 0.0, 0.105, 0.098, 0.017, segments=12, cap_uv_scale=0.32)
+    btn_uv = uv_rect(0.24, 0.24, 0.42, 0.42)
+
+    # Beveled retro grey PS1 console chassis (Y: -0.0425..+0.0235)
+    m.add_beveled_box(0.0, -0.0095, 0.0, 0.360, 0.066, 0.280, bevel=0.010, uv_side=side_uv, uv_front=side_uv)
+    # Lathe-turned beveled circular CD lid reaching exact Y=+0.0425
+    m.add_lathe(
+        0.0,
+        0.0,
+        [(0.0235, 0.108, 0.32), (0.0365, 0.104, 0.18), (0.0425, 0.095, 0.08)],
+        segments=12,
+        cap_bottom=False,
+        cap_top=True,
+        cap_top_uv_center=(0.50, 0.50),
+        cap_top_uv_scale=0.30,
+    )
+    # Twin sculpted round POWER / OPEN buttons flanking CD lid
+    for bx in (-0.135, 0.135):
+        m.add_cylinder(bx, 0.026, 0.055, 0.023, 0.020, 0.012, segments=8, cap_uv_center=(0.33, 0.33), cap_uv_scale=0.08)
+    # Twin front controller port bays on +Z
+    for px in (-0.088, 0.088):
+        m.add_box(px, -0.014, 0.134, 0.072, 0.024, 0.012, uv_top=btn_uv, uv_front=btn_uv, uv_side=side_uv)
     return m
 
 
 def build_pizza_box() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
     cardboard_uv = uv_rect(0.02, 0.02, 0.12, 0.12)
-    # 0.46 x 0.075 x 0.46m (tray + hero printed lid)
+    # 0.46 x 0.075 x 0.46m (tray + beveled hero printed lid)
     m.add_box(0.0, -0.0095, 0.0, 0.444, 0.056, 0.444, uv_top=cardboard_uv, uv_front=cardboard_uv, uv_side=cardboard_uv)
-    m.add_box(0.0, 0.028, 0.0, 0.46, 0.019, 0.46, uv_front=cardboard_uv, uv_side=cardboard_uv)
+    m.add_beveled_box(0.0, 0.028, 0.0, 0.46, 0.019, 0.46, bevel=0.005, bevel_bottom=False, uv_front=cardboard_uv, uv_side=cardboard_uv)
     return m
 
 
 def build_crt_monitor() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    beige_uv = uv_rect(0.02, 0.02, 0.12, 0.12)
-    # 0.48 x 0.46 x 0.46m (front bezel + tapered CRT hump + swivel neck & pedestal base)
-    m.add_box(0.0, 0.050, 0.125, 0.48, 0.36, 0.21, uv_top=beige_uv, uv_side=beige_uv)
-    m.add_tapered_frustum(0.0, 0.050, -0.105, 0.42, 0.32, 0.24, 0.20, 0.25, uv_front=beige_uv, uv_side=beige_uv)
-    m.add_cylinder(0.0, -0.160, 0.02, 0.095, 0.080, 0.065, segments=8, cap_uv_scale=0.08, wrap_uv_y=(0.12, 0.02))
-    m.add_box(0.0, -0.210, 0.02, 0.34, 0.040, 0.30, uv_top=beige_uv, uv_front=beige_uv, uv_side=beige_uv)
+    # 0.480 x 0.460 x 0.460m (Y: -0.230..+0.230); texture: prop_crt_monitor.png
+    beige_uv = uv_rect(0.03, 0.03, 0.11, 0.11)
+    screen_uv = uv_rect(0.12, 0.12, 0.87, 0.76)
+
+    # Beveled front monitor bezel casing (Z: +0.030..+0.214, Y: -0.130..+0.230)
+    m.add_beveled_box(0.0, 0.050, 0.122, 0.480, 0.360, 0.184, bevel=0.018, uv_top=beige_uv, uv_side=beige_uv)
+    # Gently bowed convex CRT glass face reaching exact Z=+0.230
+    m.add_beveled_box(0.0, 0.062, 0.218, 0.384, 0.264, 0.024, bevel=0.008, uv_top=beige_uv, uv_front=screen_uv, uv_side=beige_uv)
+    # Tapered rear cathode-ray tube housing reaching exact Z=-0.230
+    m.add_tapered_frustum(0.0, 0.050, -0.100, 0.430, 0.320, 0.230, 0.195, 0.260, uv_front=beige_uv, uv_side=beige_uv)
+    # Lathe-turned tilt/swivel neck column
+    m.add_lathe(
+        0.0,
+        0.02,
+        [(-0.190, 0.105, 0.10), (-0.160, 0.072, 0.06), (-0.128, 0.092, 0.03)],
+        segments=8,
+        wrap_uv_x=(0.03, 0.11),
+        cap_uv_center=(0.07, 0.07),
+        cap_uv_scale=0.03,
+    )
+    # Beveled pedestal base resting at exact Y=-0.230
+    m.add_beveled_box(0.0, -0.210, 0.02, 0.340, 0.040, 0.300, bevel=0.010, uv_top=beige_uv, uv_front=beige_uv, uv_side=beige_uv)
     return m
 
 
 def build_microwave() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    side_uv = uv_rect(0.02, 0.02, 0.12, 0.12)
-    m.add_box(0.0, 0.0, 0.0, 0.58, 0.36, 0.42, uv_top=side_uv, uv_side=side_uv)
+    # 0.580 x 0.360 x 0.420m (Y: -0.180..+0.180); texture: prop_microwave.png
+    side_uv = uv_rect(0.03, 0.03, 0.10, 0.10)
+    door_uv = uv_rect(0.08, 0.14, 0.67, 0.86)
+    pad_uv = uv_rect(0.70, 0.14, 0.94, 0.86)
+    handle_uv = uv_rect(0.20, 0.20, 0.40, 0.40)
+
+    # 4 short rubber feet touching exact Y=-0.180
+    for fx in (-0.23, 0.23):
+        for fz in (-0.15, 0.13):
+            m.add_box(fx, -0.174, fz, 0.045, 0.012, 0.045, uv_top=handle_uv, uv_front=handle_uv, uv_side=handle_uv)
+    # Beveled appliance shell (Z: -0.210..+0.182, Y: -0.168..+0.180)
+    m.add_beveled_box(0.0, 0.006, -0.014, 0.580, 0.348, 0.392, bevel=0.016, uv_top=side_uv, uv_side=side_uv)
+    # Protruding framed oven door on front-left
+    m.add_beveled_box(-0.085, 0.006, 0.188, 0.355, 0.285, 0.020, bevel=0.007, uv_top=side_uv, uv_front=door_uv, uv_side=side_uv)
+    # Sculpted vertical door handle reaching exact Z=+0.210
+    m.add_beveled_box(0.068, 0.006, 0.202, 0.022, 0.215, 0.016, bevel=0.004, uv_top=handle_uv, uv_front=handle_uv, uv_side=handle_uv)
+    # Raised keypad & green digital clock panel on front-right
+    m.add_beveled_box(0.195, 0.006, 0.186, 0.135, 0.285, 0.016, bevel=0.005, uv_top=side_uv, uv_front=pad_uv, uv_side=side_uv)
     return m
 
 
 def build_boombox() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    # 0.62 x 0.30 x 0.22m (body + front speaker rings along Z + carry handle)
-    m.add_box(0.0, -0.035, -0.010, 0.62, 0.23, 0.20)
-    # Left & right protruding speaker rings oriented along +Z
-    m.add_cylinder_z(-0.185, -0.035, 0.100, 0.082, 0.078, 0.020, segments=12, cap_uv_scale=0.22)
-    m.add_cylinder_z(0.185, -0.035, 0.100, 0.082, 0.078, 0.020, segments=12, cap_uv_scale=0.22)
-    # Carry handle posts + top bar
-    m.add_box(-0.21, 0.105, -0.010, 0.042, 0.055, 0.042)
-    m.add_box(0.21, 0.105, -0.010, 0.042, 0.055, 0.042)
-    m.add_box(0.0, 0.134, -0.010, 0.47, 0.032, 0.042)
+    # 0.620 x 0.300 x 0.220m (Y: -0.150..+0.150); texture: prop_console_plastic.png
+    body_uv = uv_rect(0.06, 0.06, 0.94, 0.94)
+    trim_uv = uv_rect(0.08, 0.08, 0.28, 0.28)
+    chrome_uv = uv_rect(0.35, 0.35, 0.65, 0.65)
+
+    # Beveled retro boombox chassis (Y: -0.150..+0.076, Z: -0.110..+0.080)
+    m.add_beveled_box(0.0, -0.037, -0.015, 0.620, 0.226, 0.190, bevel=0.014, uv_top=body_uv, uv_front=body_uv, uv_side=trim_uv)
+    # Recessed/framed center dual cassette deck + upper tuner dial strip
+    m.add_beveled_box(0.0, -0.056, 0.084, 0.162, 0.118, 0.018, bevel=0.005, uv_top=trim_uv, uv_front=body_uv, uv_side=trim_uv)
+    m.add_box(0.0, 0.036, 0.083, 0.210, 0.042, 0.014, uv_top=trim_uv, uv_front=chrome_uv, uv_side=trim_uv)
+    # Twin sculpted speaker cones + center dust-caps reaching exact Z=+0.110
+    for sx_pos in (-0.185, 0.185):
+        m.add_cylinder_z(sx_pos, -0.037, 0.092, 0.084, 0.076, 0.024, segments=12, cap_uv_scale=0.22)
+        m.add_cylinder_z(sx_pos, -0.037, 0.105, 0.044, 0.028, 0.010, segments=8, cap_uv_scale=0.14)
+    # Smooth curved arched carry handle sweeping to exact Y=+0.150
+    m.add_curved_strip(
+        [
+            (-0.220, 0.072, -0.015),
+            (-0.210, 0.126, -0.015),
+            (-0.140, 0.139, -0.015),
+            (0.140, 0.139, -0.015),
+            (0.210, 0.126, -0.015),
+            (0.220, 0.072, -0.015),
+        ],
+        width=0.022,
+        thickness=0.034,
+        up_hint=(0.0, 0.0, 1.0),
+        uv=trim_uv,
+    )
+    # Angled chrome telescopic antenna along rear top edge
+    m.add_curved_strip(
+        [(-0.245, 0.078, -0.088), (0.185, 0.136, -0.088)],
+        width=0.010,
+        thickness=0.010,
+        up_hint=(0.0, 0.0, 1.0),
+        uv=chrome_uv,
+    )
     return m
 
 
 def build_office_chair() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
+    # 0.640 x 0.940 x 0.640m (Y: -0.470..+0.470); texture: prop_office_chair.png
+    fabric_uv = uv_rect(0.06, 0.06, 0.94, 0.94)
     metal_uv = uv_rect(0.02, 0.02, 0.08, 0.08)
-    # 0.64 x 0.94 x 0.64m (seat + backrest + armrests + pole + 4 caster legs)
-    m.add_box(0.0, -0.05, 0.04, 0.54, 0.10, 0.52)
-    m.add_box(0.0, 0.23, -0.21, 0.48, 0.48, 0.10)
-    m.add_box(-0.28, 0.08, 0.02, 0.06, 0.22, 0.34, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
-    m.add_box(0.28, 0.08, 0.02, 0.06, 0.22, 0.34, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
-    m.add_cylinder(0.0, -0.27, 0.0, 0.045, 0.045, 0.34, segments=8, cap_uv_scale=0.05)
-    m.add_box(0.0, -0.44, 0.0, 0.64, 0.06, 0.085, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
-    m.add_box(0.0, -0.44, 0.0, 0.085, 0.06, 0.64, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
+
+    # Contoured beveled ergonomic seat cushion
+    m.add_beveled_box(0.0, -0.050, 0.040, 0.520, 0.100, 0.490, bevel=0.022, uv_top=fabric_uv, uv_front=fabric_uv, uv_side=fabric_uv)
+    # Under-seat tilt housing
+    m.add_box(0.0, -0.115, 0.010, 0.220, 0.040, 0.240, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
+    # Angled ergonomic lumbar backrest reaching exact Y=+0.470 and Z=-0.320
+    m.add_sloped_prism(
+        0.0,
+        0.050,
+        -0.210,
+        0.470,
+        0.470,
+        0.420,
+        0.415,
+        0.100,
+        top_z_back=-0.320,
+        top_z_front=-0.225,
+        top_sx_back=0.430,
+        top_sx_front=0.430,
+        uv_top=fabric_uv,
+        uv_front=fabric_uv,
+        uv_side=fabric_uv,
+    )
+    # Curved rear spine bracket connecting under-seat to lumbar backrest
+    m.add_curved_strip(
+        [(0.0, -0.115, -0.050), (0.0, -0.100, -0.220), (0.0, 0.050, -0.255), (0.0, 0.220, -0.275)],
+        width=0.065,
+        thickness=0.026,
+        up_hint=(1.0, 0.0, 0.0),
+        uv=metal_uv,
+    )
+    # Twin sculpted curved L-loop armrests
+    for ax in (-0.275, 0.275):
+        m.add_curved_strip(
+            [(ax * 0.82, -0.095, 0.020), (ax, -0.050, 0.020), (ax, 0.145, 0.020), (ax, 0.155, 0.175)],
+            width=0.042,
+            thickness=0.032,
+            up_hint=(1.0, 0.0, 0.0),
+            uv=metal_uv,
+        )
+    # Lathe-turned pneumatic gas lift cylinder
+    m.add_lathe(
+        0.0,
+        -0.015,
+        [(-0.410, 0.055, 0.07), (-0.370, 0.045, 0.06), (-0.110, 0.034, 0.03)],
+        segments=8,
+        wrap_uv_x=(0.02, 0.08),
+        cap_uv_center=(0.05, 0.05),
+        cap_uv_scale=0.02,
+    )
+    # 5-star spoked wheelbase + 5 rolling caster wheels touching exact Y=-0.470 & X=+-0.320, Z=+0.320
+    hub_z = -0.023
+    spoke_r = 0.315
+    for k in range(5):
+        ang = math.radians(90.0 + k * 72.0)
+        wx = math.cos(ang) * spoke_r
+        wz = hub_z + math.sin(ang) * spoke_r
+        m.add_curved_strip(
+            [(0.0, -0.378, hub_z), (wx * 0.96, -0.418, hub_z + (wz - hub_z) * 0.96)],
+            width=0.042,
+            thickness=0.034,
+            up_hint=(0.0, 1.0, 0.0),
+            uv=metal_uv,
+        )
+        m.add_cylinder_x(
+            wx,
+            -0.442,
+            wz,
+            0.028,
+            0.028,
+            0.040,
+            segments=8,
+            cap_uv_center=(0.05, 0.05),
+            cap_uv_scale=0.02,
+            wrap_uv_x=(0.02, 0.08),
+            wrap_uv_y=(0.08, 0.02),
+        )
     return m
 
 
 def build_water_cooler() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
+    # 0.460 x 1.180 x 0.460m (Y: -0.590..+0.590); texture: prop_water_cooler.png
     white_uv = uv_rect(0.05, 0.65, 0.25, 0.95)
-    # 0.46 x 1.18 x 0.46m (dispenser body + blue 5-gallon jug)
-    m.add_box(0.0, -0.21, 0.0, 0.46, 0.76, 0.46, uv_top=white_uv, uv_side=white_uv)
-    m.add_cylinder(0.0, 0.38, 0.0, 0.185, 0.185, 0.42, segments=12, cap_uv_scale=0.14, wrap_uv_y=(0.45, 0.02))
+    alcove_uv = uv_rect(0.05, 0.52, 0.95, 0.95)
+    hot_uv = uv_rect(0.30, 0.61, 0.39, 0.70)
+    cold_uv = uv_rect(0.61, 0.61, 0.70, 0.70)
+
+    # Beveled white dispenser cabinet body (Y: -0.590..+0.150)
+    m.add_beveled_box(0.0, -0.220, 0.0, 0.460, 0.740, 0.460, bevel=0.018, uv_top=white_uv, uv_front=alcove_uv, uv_side=white_uv)
+    # Protruding drip tray shelf on +Z
+    m.add_beveled_box(0.0, -0.105, 0.205, 0.280, 0.028, 0.050, bevel=0.006, uv_top=white_uv, uv_front=white_uv, uv_side=white_uv)
+    # Sculpted Hot (red) & Cold (blue) spigot levers
+    m.add_box(-0.075, 0.022, 0.220, 0.036, 0.052, 0.020, uv_top=hot_uv, uv_front=hot_uv, uv_side=hot_uv)
+    m.add_box(0.075, 0.022, 0.220, 0.036, 0.052, 0.020, uv_top=cold_uv, uv_front=cold_uv, uv_side=cold_uv)
+    # Lathe-turned ribbed 5-gallon translucent blue water jug (Y: +0.150..+0.590)
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (0.150, 0.072, 0.44),
+            (0.185, 0.075, 0.40),
+            (0.220, 0.165, 0.34),
+            (0.260, 0.185, 0.28),
+            (0.320, 0.185, 0.22),
+            (0.345, 0.175, 0.19),
+            (0.370, 0.185, 0.16),
+            (0.455, 0.185, 0.10),
+            (0.480, 0.175, 0.08),
+            (0.505, 0.185, 0.06),
+            (0.555, 0.172, 0.04),
+            (0.590, 0.115, 0.02),
+        ],
+        segments=12,
+        wrap_uv_x=(0.04, 0.96),
+        cap_bottom=False,
+        cap_top=True,
+        cap_top_uv_center=(0.50, 0.22),
+        cap_top_uv_scale=0.14,
+    )
     return m
 
 
@@ -672,24 +1698,35 @@ def build_water_cooler() -> LowPolyMeshBuilder:
 
 def build_crt_tv() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
+    # 0.820 x 0.720 x 0.780m (Y: -0.360..+0.360); texture: prop_crt_screen_90s.png
     plastic_uv = uv_rect(0.02, 0.02, 0.08, 0.08)
-    # 0.82 x 0.72 x 0.78m (Y-centered -0.36..+0.36, classic 4:3 CRT + rabbit ears)
-    m.add_box(0.0, -0.06, 0.22, 0.82, 0.60, 0.34, uv_top=plastic_uv, uv_side=plastic_uv)
-    m.add_tapered_frustum(0.0, -0.06, -0.17, 0.72, 0.52, 0.38, 0.30, 0.44, uv_front=plastic_uv, uv_side=plastic_uv)
-    # Rabbit-ear antenna base + low-poly V rods reaching Y=+0.36
-    m.add_box(0.0, 0.26, 0.16, 0.16, 0.04, 0.10, uv_top=plastic_uv, uv_front=plastic_uv, uv_side=plastic_uv)
-    m.add_box(-0.14, 0.315, 0.16, 0.028, 0.09, 0.028, uv_top=plastic_uv, uv_front=plastic_uv, uv_side=plastic_uv)
-    m.add_box(0.14, 0.315, 0.16, 0.028, 0.09, 0.028, uv_top=plastic_uv, uv_front=plastic_uv, uv_side=plastic_uv)
+    screen_uv = uv_rect(0.08, 0.08, 0.92, 0.92)
+
+    # Beveled front CRT television cabinet (Y: -0.360..+0.240, Z: +0.050..+0.360)
+    m.add_beveled_box(0.0, -0.060, 0.205, 0.820, 0.600, 0.310, bevel=0.026, uv_top=plastic_uv, uv_side=plastic_uv)
+    # Gently bowed convex 4:3 CRT glass screen reaching exact Z=+0.390
+    m.add_beveled_box(-0.035, -0.045, 0.374, 0.620, 0.455, 0.032, bevel=0.012, uv_top=plastic_uv, uv_front=screen_uv, uv_side=plastic_uv)
+    # Chunky channel & volume tuning knobs on front-right panel
+    for ky in (0.08, -0.04):
+        m.add_cylinder_z(0.345, ky, 0.364, 0.026, 0.022, 0.022, segments=8, cap_uv_center=(0.05, 0.05), cap_uv_scale=0.02)
+    # Stepped tapered rear CRT tube reaching exact Z=-0.390
+    m.add_tapered_frustum(0.0, -0.060, -0.170, 0.720, 0.520, 0.380, 0.300, 0.440, uv_front=plastic_uv, uv_side=plastic_uv)
+    # Sculpted antenna mount + angled V-shaped rabbit-ear rods reaching exact Y=+0.360
+    m.add_beveled_box(0.0, 0.256, 0.16, 0.170, 0.036, 0.110, bevel=0.008, uv_top=plastic_uv, uv_front=plastic_uv, uv_side=plastic_uv)
+    m.add_curved_strip([(-0.025, 0.268, 0.16), (-0.195, 0.348, 0.16)], width=0.018, thickness=0.018, up_hint=(0.0, 0.0, 1.0), uv=plastic_uv)
+    m.add_curved_strip([(0.025, 0.268, 0.16), (0.195, 0.348, 0.16)], width=0.018, thickness=0.018, up_hint=(0.0, 0.0, 1.0), uv=plastic_uv)
+    m.add_octahedron(-0.198, 0.348, 0.16, 0.014, 0.012, 0.014, uv=plastic_uv)
+    m.add_octahedron(0.198, 0.348, 0.16, 0.014, 0.012, 0.014, uv=plastic_uv)
     return m
 
 
 def build_nightstand() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    # 0.84 x 0.78 x 0.66m (cabinet + overhanging top + 2 drawer plates + 4 legs)
+    # 0.84 x 0.78 x 0.66m (cabinet + beveled overhanging top + 2 drawer plates + 4 legs)
     m.add_box(0.0, 0.02, -0.015, 0.76, 0.60, 0.57)
-    m.add_box(0.0, 0.355, 0.0, 0.84, 0.07, 0.66)
-    m.add_box(0.0, 0.16, 0.285, 0.66, 0.22, 0.03)
-    m.add_box(0.0, -0.10, 0.285, 0.66, 0.22, 0.03)
+    m.add_beveled_box(0.0, 0.355, 0.0, 0.84, 0.07, 0.66, bevel=0.014)
+    m.add_beveled_box(0.0, 0.16, 0.285, 0.66, 0.22, 0.03, bevel=0.006)
+    m.add_beveled_box(0.0, -0.10, 0.285, 0.66, 0.22, 0.03, bevel=0.006)
     for lx in (-0.31, 0.31):
         for lz in (-0.23, 0.20):
             m.add_box(lx, -0.335, lz, 0.08, 0.11, 0.08)
@@ -698,29 +1735,140 @@ def build_nightstand() -> LowPolyMeshBuilder:
 
 def build_arcade_cabinet() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    side_uv = uv_rect(0.02, 0.02, 0.14, 0.16)
-    # 0.88 x 1.82 x 0.84m (upright body + control deck + marquee hood)
-    m.add_box(0.0, 0.0, -0.06, 0.84, 1.82, 0.72, uv_top=side_uv, uv_side=side_uv)
-    m.add_box(0.0, -0.06, 0.31, 0.88, 0.14, 0.22, uv_top=side_uv, uv_front=side_uv, uv_side=side_uv)
-    m.add_box(0.0, 0.79, 0.32, 0.88, 0.24, 0.18, uv_top=side_uv, uv_side=side_uv)
+    # 0.880 x 1.820 x 0.840m (Y: -0.910..+0.910); texture: prop_arcade_cabinet.png
+    side_uv = uv_rect(0.02, 0.02, 0.10, 0.12)
+    marquee_uv = uv_rect(0.06, 0.05, 0.94, 0.23)
+    screen_uv = uv_rect(0.10, 0.26, 0.88, 0.68)
+    deck_uv = uv_rect(0.08, 0.72, 0.90, 0.92)
+    red_btn_uv = uv_rect(0.20, 0.76, 0.30, 0.86)
+    cyan_btn_uv = uv_rect(0.54, 0.78, 0.62, 0.86)
+    yel_btn_uv = uv_rect(0.69, 0.78, 0.77, 0.86)
+
+    # Lower cabinet pedestal (Y: -0.910..-0.140, Z: -0.420..+0.280)
+    m.add_box(0.0, -0.525, -0.070, 0.840, 0.770, 0.700, uv_top=side_uv, uv_front=side_uv, uv_side=side_uv)
+    # Recessed/framed front coin door + twin glowing red coin return slots
+    m.add_beveled_box(0.0, -0.500, 0.292, 0.420, 0.440, 0.028, bevel=0.008, uv_top=side_uv, uv_front=side_uv, uv_side=side_uv)
+    for cx_slot in (-0.08, 0.08):
+        m.add_box(cx_slot, -0.440, 0.312, 0.060, 0.080, 0.016, uv_top=red_btn_uv, uv_front=red_btn_uv, uv_side=red_btn_uv)
+    # Rear upper cabinet body behind recessed CRT (Y: -0.140..+0.670, Z: -0.420..+0.080)
+    m.add_box(0.0, 0.265, -0.170, 0.840, 0.810, 0.500, uv_top=side_uv, uv_front=side_uv, uv_side=side_uv)
+    # Twin sculpted side cheek panels framing the recessed tilted CRT monitor
+    for sx_cheek in (-0.395, 0.395):
+        m.add_sloped_prism(
+            sx_cheek,
+            -0.020,
+            0.160,
+            0.050,
+            0.050,
+            0.700,
+            0.690,
+            0.220,
+            top_z_back=0.060,
+            top_z_front=0.330,
+            uv_top=side_uv,
+            uv_front=side_uv,
+            uv_side=side_uv,
+        )
+    # Deeply recessed tilted CRT screen panel
+    m.add_sloped_prism(
+        0.0,
+        0.020,
+        0.130,
+        0.740,
+        0.740,
+        0.630,
+        0.610,
+        0.140,
+        top_z_back=0.040,
+        top_z_front=0.100,
+        uv_top=side_uv,
+        uv_front=screen_uv,
+        uv_side=side_uv,
+    )
+    # Protruding angled control deck reaching exact X=+-0.440 & Z=+0.420
+    m.add_sloped_prism(
+        0.0,
+        -0.160,
+        0.240,
+        0.880,
+        0.880,
+        0.200,
+        0.155,
+        0.360,
+        uv_top=deck_uv,
+        uv_front=side_uv,
+        uv_side=side_uv,
+    )
+    # 2 sculpted ball-top joysticks + 4 chunky arcade buttons on control deck
+    for jx, j_uv in ((-0.23, red_btn_uv), (0.06, cyan_btn_uv)):
+        m.add_cylinder(jx, 0.045, 0.28, 0.012, 0.012, 0.065, segments=6, cap_uv_center=(0.05, 0.05), cap_uv_scale=0.02)
+        m.add_octahedron(jx, 0.088, 0.28, 0.032, 0.032, 0.032, uv=j_uv)
+    for bx, bz, b_uv in ((-0.10, 0.30, cyan_btn_uv), (-0.03, 0.27, yel_btn_uv), (0.19, 0.30, red_btn_uv), (0.26, 0.27, yel_btn_uv)):
+        m.add_cylinder(bx, 0.026, bz, 0.024, 0.022, 0.022, segments=8, cap_uv_center=(0.58, 0.82), cap_uv_scale=0.03)
+    # Overhanging backlit neon marquee hood reaching exact Y=+0.910
+    m.add_sloped_prism(
+        0.0,
+        0.660,
+        -0.015,
+        0.880,
+        0.880,
+        0.250,
+        0.250,
+        0.810,
+        top_z_back=-0.420,
+        top_z_front=0.350,
+        uv_top=side_uv,
+        uv_front=marquee_uv,
+        uv_side=side_uv,
+    )
     return m
 
 
 def build_vending_machine() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    red_uv = uv_rect(0.02, 0.02, 0.10, 0.12)
-    m.add_box(0.0, 0.0, 0.0, 1.12, 2.02, 0.88, uv_top=red_uv, uv_side=red_uv)
+    # 1.120 x 2.020 x 0.880m (Y: -1.010..+1.010); texture: prop_vending_machine.png
+    red_uv = uv_rect(0.03, 0.03, 0.09, 0.11)
+    glass_uv = uv_rect(0.08, 0.08, 0.70, 0.70)
+    coin_uv = uv_rect(0.74, 0.20, 0.90, 0.58)
+    chute_uv = uv_rect(0.12, 0.76, 0.72, 0.92)
+    dark_uv = uv_rect(0.76, 0.24, 0.86, 0.34)
+
+    # 4 heavy leveling feet touching exact Y=-1.010
+    for fx in (-0.46, 0.46):
+        for fz in (-0.34, 0.32):
+            m.add_box(fx, -0.985, fz, 0.10, 0.05, 0.10, uv_top=dark_uv, uv_front=dark_uv, uv_side=dark_uv)
+    # Beveled red steel cabinet body (Y: -0.960..+1.010, Z: -0.440..+0.410)
+    m.add_beveled_box(0.0, 0.025, -0.015, 1.120, 1.970, 0.850, bevel=0.028, uv_top=red_uv, uv_side=red_uv)
+    # Protruding framed glass snack display bezel reaching exact Z=+0.440
+    m.add_beveled_box(-0.12, 0.22, 0.422, 0.72, 1.24, 0.036, bevel=0.012, uv_top=red_uv, uv_front=glass_uv, uv_side=red_uv)
+    # Raised coin/bill & keypad control column on front-right
+    m.add_beveled_box(0.39, 0.18, 0.420, 0.22, 0.72, 0.032, bevel=0.009, uv_top=dark_uv, uv_front=coin_uv, uv_side=dark_uv)
+    # Hooded lower pickup chute bin
+    m.add_beveled_box(-0.12, -0.66, 0.420, 0.72, 0.30, 0.034, bevel=0.010, uv_top=dark_uv, uv_front=chute_uv, uv_side=dark_uv)
     return m
 
 
 def build_futon_bed() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    # 2.15 x 0.96 x 1.12m (seat + backrest + armrests + under-frame)
-    m.add_box(0.0, -0.11, 0.15, 1.85, 0.28, 0.82)
-    m.add_box(0.0, 0.21, -0.39, 1.85, 0.54, 0.28)
-    m.add_box(-0.995, -0.04, 0.0, 0.16, 0.56, 1.12)
-    m.add_box(0.995, -0.04, 0.0, 0.16, 0.56, 1.12)
-    m.add_box(0.0, -0.38, 0.0, 1.94, 0.20, 1.06)
+    # 2.150 x 0.960 x 1.120m (Y: -0.480..+0.480); texture: prop_futon_plaid_90s.png
+    plaid_uv = uv_rect(0.03, 0.03, 0.97, 0.97)
+    wood_uv = uv_rect(0.04, 0.04, 0.22, 0.22)
+
+    # Open slatted wooden base frame (Y: -0.480..-0.280) with visible under-bed clearance
+    for fx in (-0.995, 0.995):
+        for fz in (-0.49, 0.49):
+            m.add_box(fx, -0.255, fz, 0.14, 0.45, 0.14, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    m.add_box(0.0, -0.320, 0.44, 1.88, 0.10, 0.10, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    m.add_box(0.0, -0.320, -0.44, 1.88, 0.10, 0.10, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    m.add_box(0.0, -0.280, 0.0, 1.88, 0.05, 0.84, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Sculpted beveled wooden armrests reaching exact X=+-1.075 & Z=+-0.560
+    for ax in (-0.995, 0.995):
+        m.add_beveled_box(ax, 0.010, 0.0, 0.16, 0.10, 1.12, bevel=0.018, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+        m.add_box(ax, -0.150, 0.0, 0.07, 0.06, 0.92, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Deeply beveled tufted plaid seat mattress
+    m.add_beveled_box(0.0, -0.115, 0.15, 1.85, 0.28, 0.82, bevel=0.048, uv_top=plaid_uv, uv_front=plaid_uv, uv_side=plaid_uv)
+    # Deeply beveled tufted plaid backrest mattress reaching exact Y=+0.480
+    m.add_beveled_box(0.0, 0.210, -0.39, 1.85, 0.54, 0.28, bevel=0.048, uv_top=plaid_uv, uv_front=plaid_uv, uv_side=plaid_uv)
     return m
 
 
@@ -732,30 +1880,110 @@ def build_futon_bed() -> LowPolyMeshBuilder:
 def build_executive_desk() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
     wood_uv = uv_rect(0.02, 0.02, 0.18, 0.18)
-    # 2.25 x 0.88 x 1.15m (tabletop + 2 drawer pedestals + modesty panel)
-    m.add_box(0.0, 0.38, 0.0, 2.25, 0.12, 1.15, uv_front=wood_uv, uv_side=wood_uv)
-    m.add_box(-0.78, -0.06, 0.0, 0.56, 0.76, 1.00, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
-    m.add_box(0.78, -0.06, 0.0, 0.56, 0.76, 1.00, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # 2.25 x 0.88 x 1.15m (beveled mahogany tabletop + 2 drawer pedestals + modesty panel)
+    m.add_beveled_box(0.0, 0.38, 0.0, 2.25, 0.12, 1.15, bevel=0.020, uv_front=wood_uv, uv_side=wood_uv)
+    m.add_beveled_box(-0.78, -0.06, 0.0, 0.56, 0.76, 1.00, bevel=0.014, bevel_bottom=False, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    m.add_beveled_box(0.78, -0.06, 0.0, 0.56, 0.76, 1.00, bevel=0.014, bevel_bottom=False, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
     m.add_box(0.0, -0.04, -0.42, 1.40, 0.70, 0.10, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
     return m
 
 
 def build_retro_sedan() -> LowPolyMeshBuilder:
     m = LowPolyMeshBuilder()
-    paint_uv = uv_rect(0.10, 0.40, 0.90, 0.65)
-    glass_uv = uv_rect(0.10, 0.05, 0.90, 0.35)
-    wheel_uv = uv_rect(0.10, 0.78, 0.30, 0.95)
-    # 1.82 x 1.30 x 3.65m (true boxy 1994 car scale: lower chassis + cabin + 4 tires)
-    m.add_box(0.0, -0.08, 0.0, 1.76, 0.64, 3.65, uv_top=paint_uv, uv_side=paint_uv)
-    m.add_box(0.0, 0.445, -0.18, 1.52, 0.41, 1.78, uv_top=paint_uv, uv_front=glass_uv, uv_side=glass_uv)
-    for wx in (-0.80, 0.80):
+    # 1.820 x 1.300 x 3.650m (Y: -0.650..+0.650, Z: -1.825..+1.825); texture: prop_retro_sedan.png
+    paint_uv = uv_rect(0.06, 0.40, 0.94, 0.70)
+    glass_uv = uv_rect(0.06, 0.04, 0.94, 0.34)
+    bumper_uv = uv_rect(0.06, 0.78, 0.94, 0.96)
+    headlight_uv = uv_rect(0.10, 0.48, 0.27, 0.60)
+    grille_uv = uv_rect(0.36, 0.51, 0.64, 0.61)
+
+    # Central sculpted cabin lower body & doors
+    m.add_beveled_box(0.0, -0.095, -0.040, 1.760, 0.530, 1.860, bevel=0.040, uv_top=paint_uv, uv_front=paint_uv, uv_side=paint_uv)
+    # Sloped aerodynamic 1994 front hood (Z: +0.86..+1.77)
+    m.add_sloped_prism(
+        0.0,
+        -0.340,
+        1.315,
+        1.740,
+        1.640,
+        0.500,
+        0.390,
+        0.910,
+        top_sx_back=1.660,
+        top_sx_front=1.520,
+        uv_top=paint_uv,
+        uv_front=paint_uv,
+        uv_side=paint_uv,
+    )
+    # Front grille & glowing headlight insets
+    m.add_box(0.0, -0.090, 1.765, 0.680, 0.130, 0.040, uv_top=grille_uv, uv_front=grille_uv, uv_side=grille_uv)
+    for hx in (-0.58, 0.58):
+        m.add_box(hx, -0.080, 1.765, 0.340, 0.140, 0.040, uv_top=headlight_uv, uv_front=headlight_uv, uv_side=headlight_uv)
+    # Tapered rear trunk deck (Z: -1.77..-0.95)
+    m.add_sloped_prism(
+        0.0,
+        -0.340,
+        -1.360,
+        1.660,
+        1.740,
+        0.450,
+        0.500,
+        0.820,
+        top_sx_back=1.540,
+        top_sx_front=1.660,
+        uv_top=paint_uv,
+        uv_front=paint_uv,
+        uv_side=paint_uv,
+    )
+    # Rear taillight strip
+    for hx in (-0.58, 0.58):
+        m.add_box(hx, -0.070, -1.765, 0.360, 0.130, 0.040, uv_top=headlight_uv, uv_front=headlight_uv, uv_back=headlight_uv, uv_side=headlight_uv)
+    # Sculpted greenhouse cabin with slanted windshield & rear fastback reaching exact Y=+0.650
+    m.add_sloped_prism(
+        0.0,
+        0.150,
+        -0.140,
+        1.560,
+        1.560,
+        0.500,
+        0.500,
+        1.840,
+        top_z_back=-0.760,
+        top_z_front=0.420,
+        top_sx_back=1.320,
+        top_sx_front=1.320,
+        uv_top=paint_uv,
+        uv_front=glass_uv,
+        uv_back=glass_uv,
+        uv_side=glass_uv,
+    )
+    # Protruding front & rear dark-plastic bumpers reaching exact Z=+-1.825
+    m.add_beveled_box(0.0, -0.255, 1.745, 1.740, 0.170, 0.160, bevel=0.025, uv_top=bumper_uv, uv_front=bumper_uv, uv_side=bumper_uv)
+    m.add_beveled_box(0.0, -0.255, -1.745, 1.740, 0.170, 0.160, bevel=0.025, uv_top=bumper_uv, uv_front=bumper_uv, uv_side=bumper_uv)
+    # Twin side-view wing mirrors
+    for mx in (-0.86, 0.86):
+        m.add_box(mx, 0.210, 0.520, 0.100, 0.085, 0.130, uv_top=bumper_uv, uv_front=bumper_uv, uv_side=bumper_uv)
+    # 4 cylindrical tires tucked under fenders touching exact Y=-0.650 & X=+-0.910
+    for wx in (-0.79, 0.79):
         for wz in (-1.12, 1.12):
-            m.add_box(wx, -0.40, wz, 0.22, 0.50, 0.56, uv_top=wheel_uv, uv_front=wheel_uv, uv_side=wheel_uv)
+            m.add_cylinder_x(
+                wx,
+                -0.365,
+                wz,
+                0.285,
+                0.285,
+                0.240,
+                segments=8,
+                cap_uv_scale=0.08,
+                wrap_uv_x=(0.06, 0.94),
+                wrap_uv_y=(0.96, 0.78),
+                cap_uv_center=(0.50, 0.87),
+            )
     return m
 
 
 # =============================================================================
-# ARCHITECTURAL FURNITURE, RAMPS & HAZARDS (7 NEW MODELS)
+# ARCHITECTURAL FURNITURE, RAMPS & HAZARDS (7 MODELS)
 # =============================================================================
 
 
@@ -765,15 +1993,15 @@ def build_study_desk() -> LowPolyMeshBuilder:
     wood_uv = uv_rect(0.02, 0.02, 0.98, 0.46)
     drawer_uv = uv_rect(0.02, 0.54, 0.98, 0.98)
 
-    # Full tabletop slab at top y=+0.35 (Y: +0.32..+0.38)
-    m.add_box(0.0, 0.35, 0.0, 1.60, 0.06, 0.84, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Full beveled tabletop slab at top y=+0.35 (Y: +0.32..+0.38)
+    m.add_beveled_box(0.0, 0.35, 0.0, 1.60, 0.06, 0.84, bevel=0.012, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
     # Left side panel (Y: -0.38..+0.32)
     m.add_box(-0.72, -0.03, 0.0, 0.08, 0.70, 0.78, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
     # Right drawer pedestal body (Y: -0.38..+0.32)
     m.add_box(0.50, -0.03, -0.01, 0.52, 0.70, 0.76, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
-    # 3 protruding drawer face plates on +Z front
+    # 3 protruding beveled drawer face plates on +Z front
     for dy in (0.19, -0.03, -0.25):
-        m.add_box(0.50, dy, 0.385, 0.46, 0.19, 0.03, uv_top=wood_uv, uv_front=drawer_uv, uv_side=wood_uv)
+        m.add_beveled_box(0.50, dy, 0.385, 0.46, 0.19, 0.03, bevel=0.006, uv_top=wood_uv, uv_front=drawer_uv, uv_side=wood_uv)
     # Back modesty panel
     m.add_box(-0.22, 0.02, -0.35, 0.92, 0.56, 0.06, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
     return m
@@ -784,8 +2012,8 @@ def build_coffee_table() -> LowPolyMeshBuilder:
     # 1.40 x 0.42 x 0.82m (Y: -0.21..+0.21), texture: prop_furniture_wood.png
     wood_uv = uv_rect(0.02, 0.02, 0.98, 0.46)
 
-    # Top slab (Y: +0.16..+0.21)
-    m.add_box(0.0, 0.185, 0.0, 1.40, 0.05, 0.82, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Beveled top slab (Y: +0.16..+0.21)
+    m.add_beveled_box(0.0, 0.185, 0.0, 1.40, 0.05, 0.82, bevel=0.012, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
     # 4 chunky corner legs extending down to y=-0.21
     for lx in (-0.61, 0.61):
         for lz in (-0.32, 0.32):
@@ -986,6 +2214,916 @@ def build_patrol_hazard() -> LowPolyMeshBuilder:
     return m
 
 
+# =============================================================================
+# LIVED-IN 90s FURNITURE, DECOR & CLUTTER (8 SCULPTED MODELS)
+# =============================================================================
+
+
+def build_bookshelf() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 1.30 x 1.72 x 0.42m (X: -0.65..+0.65, Y: -0.86..+0.86, Z: -0.21..+0.21)
+    # texture: prop_bookshelf.png
+    wood_uv = uv_rect(0.03, 0.03, 0.97, 0.39)
+    back_uv = uv_rect(0.03, 0.42, 0.97, 0.48)
+    pages_uv = uv_rect(0.04, 0.90, 0.96, 0.98)
+
+    # Beveled crown top cornice (Y: +0.79..+0.86, full 1.30 x 0.42m footprint)
+    m.add_beveled_box(0.0, 0.825, 0.0, 1.30, 0.07, 0.42, bevel=0.014, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Bottom kickplate (Y: -0.86..-0.76)
+    m.add_box(0.0, -0.81, 0.0, 1.12, 0.10, 0.36, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Left & right upright side panels (Y: -0.86..+0.79)
+    m.add_box(-0.595, -0.035, 0.0, 0.07, 1.65, 0.38, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    m.add_box(0.595, -0.035, 0.0, 0.07, 1.65, 0.38, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Recessed back panel (front +Z shows dark wood interior)
+    m.add_box(0.0, 0.015, -0.17, 1.12, 1.55, 0.04, uv_top=wood_uv, uv_front=back_uv, uv_back=wood_uv, uv_side=wood_uv)
+    # 3 interior shelves creating 4 shelf bays
+    for sy in (-0.38, 0.02, 0.42):
+        m.add_box(0.0, sy, 0.01, 1.12, 0.04, 0.34, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+
+    # 10 varied-height chunky book blocks across all 4 shelves
+    books = [
+        (-0.28, -0.615, 0.01, 0.52, 0.29, 0.28, 0.02, 0.48),
+        (0.275, -0.635, 0.00, 0.51, 0.25, 0.25, 0.50, 0.98),
+        (-0.36, -0.225, 0.01, 0.36, 0.27, 0.26, 0.04, 0.36),
+        (0.02, -0.205, 0.02, 0.36, 0.31, 0.29, 0.36, 0.68),
+        (0.38, -0.250, 0.00, 0.30, 0.22, 0.24, 0.68, 0.97),
+        (-0.37, 0.155, 0.00, 0.32, 0.23, 0.25, 0.18, 0.48),
+        (-0.01, 0.190, 0.02, 0.34, 0.30, 0.28, 0.48, 0.80),
+        (0.36, 0.170, 0.01, 0.36, 0.26, 0.26, 0.02, 0.34),
+        (-0.29, 0.580, 0.01, 0.50, 0.28, 0.27, 0.28, 0.74),
+        (0.28, 0.560, 0.00, 0.48, 0.24, 0.24, 0.54, 0.98),
+    ]
+    for cx, cy, cz, sx, sy, sz, u0, u1 in books:
+        spine_uv = uv_rect(u0, 0.52, u1, 0.86)
+        m.add_box(
+            cx,
+            cy,
+            cz,
+            sx,
+            sy,
+            sz,
+            uv_top=pages_uv,
+            uv_front=spine_uv,
+            uv_side=pages_uv,
+            uv_back=pages_uv,
+            uv_bottom=pages_uv,
+        )
+    return m
+
+
+def build_file_cabinet() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.54 x 1.24 x 0.62m (X: -0.27..+0.27, Y: -0.62..+0.62, Z: -0.31..+0.31)
+    # texture: prop_file_cabinet.png
+    body_uv = uv_rect(0.06, 0.06, 0.44, 0.46)
+    handle_uv = uv_rect(0.06, 0.58, 0.44, 0.92)
+    drawer_uvs = [
+        (0.39, uv_rect(0.52, 0.02, 0.98, 0.32)),   # Drawer 1 (top)
+        (0.00, uv_rect(0.52, 0.35, 0.98, 0.65)),   # Drawer 2 (middle)
+        (-0.39, uv_rect(0.52, 0.68, 0.98, 0.98)),  # Drawer 3 (bottom)
+    ]
+
+    # Beveled steel cabinet body (Z: -0.31..+0.26)
+    m.add_beveled_box(0.0, 0.0, -0.025, 0.54, 1.24, 0.57, bevel=0.012, uv_top=body_uv, uv_front=body_uv, uv_side=body_uv)
+    # 3 protruding beveled drawer front panels + sculpted pull handles & label frames reaching Z=+0.31
+    for dy, d_uv in drawer_uvs:
+        m.add_beveled_box(0.0, dy, 0.275, 0.48, 0.355, 0.03, bevel=0.006, uv_top=body_uv, uv_front=d_uv, uv_side=body_uv)
+        m.add_beveled_box(0.0, dy + 0.08, 0.30, 0.20, 0.035, 0.02, bevel=0.004, uv_top=handle_uv, uv_front=handle_uv, uv_side=handle_uv)
+        m.add_box(0.0, dy - 0.02, 0.296, 0.14, 0.06, 0.012, uv_top=handle_uv, uv_front=handle_uv, uv_side=handle_uv)
+    return m
+
+
+def build_potted_plant() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.52 x 1.15 x 0.52m (X: -0.26..+0.26, Y: -0.575..+0.575, Z: -0.26..+0.26)
+    # texture: prop_plant_ficus.png
+
+    # Lathe-turned 8-sided terracotta planter with curved belly, rolled flared lip & recessed soil well
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (-0.575, 0.135, 0.96),
+            (-0.550, 0.145, 0.92),
+            (-0.320, 0.186, 0.66),
+            (-0.285, 0.188, 0.62),
+            (-0.270, 0.205, 0.59),
+            (-0.238, 0.205, 0.55),
+            (-0.232, 0.194, 0.54),
+            (-0.242, 0.178, 0.58),
+        ],
+        segments=8,
+        wrap_uv_x=(0.04, 0.64),
+        cap_bottom=True,
+        cap_top=True,
+        cap_uv_center=(0.34, 0.75),
+        cap_uv_scale=0.16,
+        cap_top_uv_center=(0.84, 0.75),
+        cap_top_uv_scale=0.10,
+    )
+    # Slightly mounded dark potting soil center
+    m.add_lathe(
+        0.0,
+        0.0,
+        [(-0.242, 0.175, 0.80), (-0.224, 0.090, 0.75), (-0.218, 0.0, 0.70)],
+        segments=8,
+        wrap_uv_x=(0.74, 0.94),
+        cap_bottom=False,
+        cap_top=False,
+    )
+    # Tapered woody trunk + 2 subtle sub-branches
+    m.add_lathe(
+        0.0,
+        0.0,
+        [(-0.235, 0.040, 0.46), (-0.100, 0.032, 0.34), (0.140, 0.026, 0.18), (0.340, 0.016, 0.04)],
+        segments=6,
+        wrap_uv_x=(0.72, 0.96),
+        cap_bottom=False,
+        cap_top=True,
+        cap_top_uv_center=(0.84, 0.25),
+        cap_top_uv_scale=0.06,
+    )
+    bark_uv = uv_rect(0.74, 0.06, 0.94, 0.44)
+    m.add_curved_strip([(0.0, 0.08, 0.0), (0.045, 0.17, 0.030)], width=0.020, thickness=0.020, up_hint=(0.0, 1.0, 0.0), uv=bark_uv)
+    m.add_curved_strip([(0.0, 0.12, 0.0), (-0.042, 0.22, -0.028)], width=0.018, thickness=0.018, up_hint=(0.0, 1.0, 0.0), uv=bark_uv)
+
+    # 3 lush tiers of gracefully arching multi-segment palm/ficus fronds (12 fronds total)
+    # Tier 1 (lower drooping ring at cardinal axes -> exact X/Z = +-0.260)
+    for k in range(4):
+        m.add_arched_frond(
+            k * (math.tau / 4.0),
+            [
+                (0.018, 0.070, 0.0, 0.0),
+                (0.095, 0.165, 0.018, 0.062),
+                (0.185, 0.155, 0.016, 0.056),
+                (0.260, 0.065, 0.0, 0.0),
+            ],
+            thickness=0.012,
+        )
+    # Tier 2 (middle wide diagonal canopy ring)
+    for k in range(4):
+        m.add_arched_frond(
+            (k + 0.5) * (math.tau / 4.0),
+            [
+                (0.016, 0.200, 0.0, 0.0),
+                (0.090, 0.335, 0.018, 0.060),
+                (0.175, 0.345, 0.015, 0.052),
+                (0.250, 0.260, 0.0, 0.0),
+            ],
+            thickness=0.012,
+        )
+    # Tier 3 (upper crown fronds arching up to exact Y = +0.575)
+    for k in range(4):
+        m.add_arched_frond(
+            (k + 0.25) * (math.tau / 4.0),
+            [
+                (0.010, 0.315, 0.0, 0.0),
+                (0.068, 0.475, 0.016, 0.052),
+                (0.130, 0.545, 0.012, 0.036),
+                (0.172, 0.575, 0.0, 0.0),
+            ],
+            thickness=0.010,
+        )
+    return m
+
+
+def build_floor_lamp() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.42 x 1.62 x 0.42m (X: -0.21..+0.21, Y: -0.81..+0.81, Z: -0.21..+0.21)
+    # texture: prop_floor_lamp.png
+
+    # Lathe-turned weighted stepped bronze base (Y: -0.81..-0.715)
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (-0.810, 0.195, 0.96),
+            (-0.785, 0.195, 0.88),
+            (-0.770, 0.175, 0.82),
+            (-0.755, 0.105, 0.72),
+            (-0.735, 0.078, 0.62),
+            (-0.715, 0.038, 0.54),
+        ],
+        segments=12,
+        wrap_uv_x=(0.54, 0.96),
+        cap_bottom=True,
+        cap_top=True,
+        cap_uv_center=(0.75, 0.75),
+        cap_uv_scale=0.18,
+    )
+    # Lathe-turned slender brass pole with decorative mid-shaft ring & upper collar
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (-0.715, 0.024, 0.96),
+            (-0.180, 0.022, 0.80),
+            (-0.160, 0.036, 0.76),
+            (-0.140, 0.022, 0.72),
+            (0.290, 0.022, 0.62),
+            (0.315, 0.044, 0.58),
+            (0.355, 0.034, 0.54),
+        ],
+        segments=8,
+        wrap_uv_x=(0.04, 0.46),
+        cap_bottom=False,
+        cap_top=True,
+        cap_top_uv_center=(0.25, 0.75),
+        cap_top_uv_scale=0.14,
+    )
+    # Lathe-turned flared pleated tapered warm-glowing lampshade with subtle recessed underside (Y: +0.34..+0.81)
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (0.390, 0.178, 0.34),
+            (0.340, 0.198, 0.46),
+            (0.340, 0.210, 0.48),
+            (0.365, 0.208, 0.45),
+            (0.795, 0.147, 0.04),
+            (0.810, 0.145, 0.02),
+            (0.810, 0.132, 0.02),
+        ],
+        segments=12,
+        wrap_uv_x=(0.02, 0.98),
+        cap_bottom=True,
+        cap_top=True,
+        cap_uv_center=(0.50, 0.25),
+        cap_uv_scale=0.18,
+    )
+    return m
+
+
+def build_trash_bin() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.34 x 0.44 x 0.34m (X: -0.17..+0.17, Y: -0.22..+0.22, Z: -0.17..+0.17)
+    # texture: prop_trash_bin.png
+    paper_uv = uv_rect(0.03, 0.03, 0.97, 0.31)
+
+    # Lathe-turned 8-sided tapered ribbed plastic wastebasket with rolled top rim lip & hollow interior
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (-0.220, 0.116, 0.98),
+            (-0.200, 0.122, 0.94),
+            (0.130, 0.162, 0.46),
+            (0.140, 0.170, 0.40),
+            (0.165, 0.170, 0.36),
+            (0.165, 0.156, 0.38),
+            (0.085, 0.146, 0.62),
+        ],
+        segments=8,
+        wrap_uv_x=(0.02, 0.98),
+        cap_bottom=True,
+        cap_top=True,
+        cap_uv_center=(0.50, 0.84),
+        cap_uv_scale=0.12,
+    )
+    # 4 faceted crumpled paper wads peeking out the top (Y: +0.11..+0.22, r <= 0.13)
+    m.add_octahedron(-0.02, 0.165, 0.015, 0.062, 0.055, 0.058, yaw=0.35, uv=paper_uv)
+    m.add_octahedron(0.055, 0.155, 0.045, 0.050, 0.048, 0.048, yaw=1.10, uv=paper_uv)
+    m.add_octahedron(-0.055, 0.158, -0.045, 0.052, 0.050, 0.046, yaw=2.05, uv=paper_uv)
+    m.add_octahedron(0.045, 0.148, -0.055, 0.046, 0.042, 0.044, yaw=0.75, uv=paper_uv)
+    return m
+
+
+def build_couch_sofa() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 2.10 x 0.92 x 0.98m (X: -1.05..+1.05, Y: -0.46..+0.46, Z: -0.49..+0.49)
+    # texture: prop_sofa_teal.png
+    fabric_uv = uv_rect(0.03, 0.03, 0.97, 0.72)
+    skirt_uv = uv_rect(0.03, 0.78, 0.47, 0.97)
+    wood_uv = uv_rect(0.54, 0.78, 0.96, 0.97)
+
+    # 4 tapered wooden corner feet (Y: -0.46..-0.38)
+    for lx in (-0.95, 0.95):
+        for lz in (-0.39, 0.37):
+            m.add_cylinder(
+                lx,
+                -0.42,
+                lz,
+                0.036,
+                0.048,
+                0.08,
+                segments=6,
+                cap_uv_scale=0.06,
+                wrap_uv_x=(0.54, 0.96),
+                wrap_uv_y=(0.97, 0.78),
+                cap_uv_center=(0.75, 0.87),
+            )
+    # Chamfered upholstered base skirt frame (Y: -0.38..-0.16)
+    m.add_beveled_box(0.0, -0.27, -0.01, 2.06, 0.22, 0.92, bevel=0.020, uv_top=skirt_uv, uv_front=skirt_uv, uv_side=skirt_uv)
+    # Rear structural backrest frame (Z: -0.49..-0.33)
+    m.add_beveled_box(0.0, 0.10, -0.41, 2.06, 0.52, 0.16, bevel=0.022, uv_top=fabric_uv, uv_front=fabric_uv, uv_side=fabric_uv)
+    # 3 deeply chamfered plump seat cushions protruding to exact Z=+0.49
+    for sx_pos in (-0.55, 0.0, 0.55):
+        m.add_beveled_box(sx_pos, -0.07, 0.09, 0.54, 0.18, 0.80, bevel=0.034, uv_top=fabric_uv, uv_front=fabric_uv, uv_side=fabric_uv)
+    # 3 deeply chamfered plush backrest cushions reaching exact Y=+0.46
+    for sx_pos in (-0.55, 0.0, 0.55):
+        m.add_beveled_box(sx_pos, 0.24, -0.23, 0.54, 0.44, 0.24, bevel=0.036, uv_top=fabric_uv, uv_front=fabric_uv, uv_side=fabric_uv)
+    # 2 chunky armrests with smooth 8-sided cylindrical rolled bolster tops (X: +-0.83..+-1.05)
+    for ax in (-0.94, 0.94):
+        m.add_beveled_box(ax, -0.02, -0.01, 0.22, 0.28, 0.92, bevel=0.018, uv_top=fabric_uv, uv_front=fabric_uv, uv_side=fabric_uv)
+        m.add_cylinder_z(
+            ax,
+            0.12,
+            -0.01,
+            0.11,
+            0.11,
+            0.94,
+            segments=8,
+            cap_uv_scale=0.25,
+            wrap_uv_x=(0.03, 0.97),
+            wrap_uv_y=(0.72, 0.03),
+            cap_uv_center=(0.50, 0.375),
+        )
+    return m
+
+
+def build_tv_stand() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 1.30 x 0.56 x 0.60m (X: -0.65..+0.65, Y: -0.28..+0.28, Z: -0.30..+0.30)
+    # texture: prop_furniture_wood.png
+    wood_uv = uv_rect(0.02, 0.02, 0.98, 0.46)
+    door_uv = uv_rect(0.02, 0.54, 0.98, 0.98)
+    cubby_back_uv = uv_rect(0.12, 0.56, 0.28, 0.72)
+
+    # Beveled flat top shelf (Y: +0.23..+0.28, 1.30 x 0.05 x 0.60m)
+    m.add_beveled_box(0.0, 0.255, 0.0, 1.30, 0.05, 0.60, bevel=0.010, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Bottom plinth (Y: -0.28..-0.22)
+    m.add_box(0.0, -0.25, -0.01, 1.24, 0.06, 0.56, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Left & right enclosed side cabinets (Y: -0.22..+0.23) + protruding beveled doors on +Z
+    for cx in (-0.45, 0.45):
+        m.add_box(cx, 0.005, -0.01, 0.34, 0.45, 0.54, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+        m.add_beveled_box(cx, 0.005, 0.275, 0.31, 0.41, 0.03, bevel=0.006, uv_top=wood_uv, uv_front=door_uv, uv_side=wood_uv)
+    # Open 2-tier center VCR cubby: middle shelf + recessed dark back panel
+    m.add_box(0.0, 0.005, -0.01, 0.56, 0.035, 0.52, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    m.add_box(
+        0.0,
+        0.005,
+        -0.26,
+        0.56,
+        0.45,
+        0.04,
+        uv_top=wood_uv,
+        uv_front=cubby_back_uv,
+        uv_back=wood_uv,
+        uv_side=wood_uv,
+    )
+    return m
+
+
+def build_magazine_pile() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.26 x 0.08 x 0.32m (X: -0.13..+0.13, Y: -0.04..+0.04, Z: -0.16..+0.16)
+    # texture: prop_magazine.png
+    cover_uv = uv_rect(0.01, 0.01, 0.86, 0.99)
+    pages_uv = uv_rect(0.89, 0.02, 0.99, 0.98)
+
+    # 3 fanned glossy 90s gaming magazines; union AABB = exact 0.26 x 0.08 x 0.32m
+    slabs = [
+        (0.0, -0.0265, 0.0, 0.2190, 0.027, 0.2905, -0.15),
+        (0.004, 0.0000, -0.004, 0.2160, 0.026, 0.2860, 0.03),
+        (0.0, 0.0265, 0.0, 0.2190, 0.027, 0.2905, 0.15),
+    ]
+    for cx, cy, cz, sx, sy, sz, yaw in slabs:
+        m.add_rotated_box_y(
+            cx,
+            cy,
+            cz,
+            sx,
+            sy,
+            sz,
+            yaw,
+            uv_top=cover_uv,
+            uv_front=pages_uv,
+            uv_side=pages_uv,
+            uv_back=pages_uv,
+            uv_bottom=cover_uv,
+        )
+    return m
+
+
+# =============================================================================
+# RESEARCHED SCULPTED PROPS & LANDMARKS (6 NEW MODELS -> 53 TOTAL)
+# =============================================================================
+
+
+def build_desk_phone() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.240 x 0.140 x 0.220m (X: -0.120..+0.120, Y: -0.070..+0.070, Z: -0.110..+0.110)
+    # texture: prop_desk_phone.png
+    body_uv = uv_rect(0.03, 0.03, 0.47, 0.47)
+    keypad_uv = uv_rect(0.52, 0.02, 0.98, 0.48)
+    handset_uv = uv_rect(0.03, 0.53, 0.47, 0.97)
+    cord_uv = uv_rect(0.54, 0.54, 0.96, 0.96)
+
+    # Sloped corporate 90s wedge base (X: -0.095..+0.120, Y_bot=-0.070, Z: -0.110..+0.110)
+    m.add_sloped_prism(
+        0.0125,
+        -0.070,
+        0.0,
+        0.215,
+        0.215,
+        0.092,
+        0.032,
+        0.220,
+        top_sx_back=0.202,
+        top_sx_front=0.202,
+        uv_top=body_uv,
+        uv_front=body_uv,
+        uv_side=body_uv,
+    )
+    # Angled recessed/framed keypad & LCD deck on front-right
+    m.add_sloped_prism(
+        0.048,
+        -0.036,
+        0.008,
+        0.118,
+        0.118,
+        0.056,
+        0.012,
+        0.168,
+        top_sx_back=0.110,
+        top_sx_front=0.110,
+        uv_top=keypad_uv,
+        uv_front=body_uv,
+        uv_side=body_uv,
+    )
+    # Twin raised handset cradle ears on left side
+    for cz_ear in (-0.046, 0.038):
+        m.add_box(-0.058, 0.014, cz_ear, 0.048, 0.028, 0.014, uv_top=body_uv, uv_front=body_uv, uv_side=body_uv)
+    # Sculpted barbell handset resting on left cradle (ear cup + mouth cup + arched bridge to exact Y=+0.070)
+    m.add_beveled_box(-0.058, 0.044, -0.070, 0.056, 0.042, 0.064, bevel=0.010, uv_top=handset_uv, uv_front=handset_uv, uv_side=handset_uv)
+    m.add_beveled_box(-0.058, 0.024, 0.070, 0.056, 0.040, 0.064, bevel=0.010, uv_top=handset_uv, uv_front=handset_uv, uv_side=handset_uv)
+    m.add_curved_strip(
+        [
+            (-0.058, 0.048, -0.048),
+            (-0.058, 0.061, -0.014),
+            (-0.058, 0.054, 0.024),
+            (-0.058, 0.034, 0.052),
+        ],
+        width=0.018,
+        thickness=0.030,
+        up_hint=(1.0, 0.0, 0.0),
+        uv=handset_uv,
+    )
+    # 4-segment zig-zag coiled cord loop on -X reaching exact X=-0.120
+    m.add_curved_strip(
+        [
+            (-0.076, 0.010, 0.060),
+            (-0.1125, -0.012, 0.032),
+            (-0.098, -0.024, 0.000),
+            (-0.1125, -0.036, -0.032),
+            (-0.088, -0.046, -0.060),
+        ],
+        width=0.014,
+        thickness=0.014,
+        up_hint=(0.0, 1.0, 0.0),
+        uv=cord_uv,
+    )
+    return m
+
+
+def build_cash_register() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.460 x 0.340 x 0.420m (X: -0.230..+0.230, Y: -0.170..+0.170, Z: -0.210..+0.210)
+    # texture: prop_cash_register.png
+    body_uv = uv_rect(0.03, 0.03, 0.47, 0.47)
+    keypad_uv = uv_rect(0.52, 0.02, 0.98, 0.48)
+    led_uv = uv_rect(0.02, 0.52, 0.48, 0.73)
+    drawer_uv = uv_rect(0.02, 0.76, 0.48, 0.98)
+    receipt_uv = uv_rect(0.53, 0.53, 0.97, 0.97)
+
+    # Lower steel cash-drawer plinth (Y: -0.170..-0.060, Z: -0.210..+0.200)
+    m.add_beveled_box(0.0, -0.115, -0.005, 0.460, 0.110, 0.410, bevel=0.008, uv_top=body_uv, uv_front=body_uv, uv_side=body_uv)
+    # Protruding front cash-drawer face plate on +Z reaching exact Z=+0.210
+    m.add_beveled_box(0.0, -0.115, 0.202, 0.420, 0.084, 0.016, bevel=0.004, uv_top=body_uv, uv_front=drawer_uv, uv_side=body_uv)
+    # Sloped POS console body
+    m.add_sloped_prism(
+        0.0,
+        -0.062,
+        -0.010,
+        0.430,
+        0.430,
+        0.155,
+        0.052,
+        0.370,
+        top_sx_back=0.412,
+        top_sx_front=0.412,
+        uv_top=body_uv,
+        uv_front=body_uv,
+        uv_side=body_uv,
+    )
+    # Raised colorful POS keypad deck sitting flush on the sloped front-right
+    m.add_sloped_prism(
+        0.052,
+        -0.008,
+        0.052,
+        0.268,
+        0.268,
+        0.076,
+        0.016,
+        0.215,
+        top_sx_back=0.256,
+        top_sx_front=0.256,
+        uv_top=keypad_uv,
+        uv_front=body_uv,
+        uv_side=body_uv,
+    )
+    # Elevated swiveled LED display turret on right-back reaching exact Y=+0.170
+    m.add_cylinder(
+        0.115,
+        0.095,
+        -0.135,
+        0.026,
+        0.024,
+        0.042,
+        segments=8,
+        wrap_uv_x=(0.03, 0.47),
+        wrap_uv_y=(0.47, 0.03),
+        cap_uv_center=(0.25, 0.25),
+        cap_uv_scale=0.10,
+    )
+    m.add_beveled_box(
+        0.115,
+        0.140,
+        -0.135,
+        0.172,
+        0.060,
+        0.066,
+        bevel=0.008,
+        uv_top=body_uv,
+        uv_front=led_uv,
+        uv_back=led_uv,
+        uv_side=body_uv,
+    )
+    # Left receipt printer hood + curled thermal receipt paper stub
+    m.add_beveled_box(-0.138, 0.082, -0.105, 0.142, 0.068, 0.140, bevel=0.010, uv_top=body_uv, uv_front=body_uv, uv_side=body_uv)
+    m.add_curved_strip(
+        [
+            (-0.138, 0.110, -0.105),
+            (-0.138, 0.148, -0.085),
+            (-0.138, 0.156, -0.048),
+        ],
+        width=0.006,
+        thickness=0.062,
+        up_hint=(1.0, 0.0, 0.0),
+        uv=receipt_uv,
+    )
+    return m
+
+
+def build_shopping_cart() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.620 x 0.960 x 0.980m (X: -0.310..+0.310, Y: -0.480..+0.480, Z: -0.490..+0.490)
+    # texture: prop_shopping_cart.png
+    chrome_uv = uv_rect(0.03, 0.03, 0.97, 0.47)
+    red_uv = uv_rect(0.03, 0.53, 0.47, 0.97)
+
+    # 4 offset dark rubber caster wheels touching exact Y=-0.480
+    casters = [
+        (-0.205, -0.425, 0.360),
+        (0.205, -0.425, 0.360),
+        (-0.255, -0.425, -0.340),
+        (0.255, -0.425, -0.340),
+    ]
+    for wx, wy, wz in casters:
+        m.add_cylinder_x(
+            wx,
+            wy,
+            wz,
+            0.055,
+            0.055,
+            0.040,
+            segments=8,
+            cap_uv_scale=0.16,
+            wrap_uv_x=(0.54, 0.96),
+            wrap_uv_y=(0.96, 0.54),
+            cap_uv_center=(0.75, 0.75),
+        )
+        m.add_box(wx, -0.382, wz, 0.022, 0.055, 0.024, uv_top=chrome_uv, uv_front=chrome_uv, uv_side=chrome_uv)
+
+    # Lower tubular chrome A-frame chassis + swept rear handle uprights
+    for sgn in (-1.0, 1.0):
+        m.add_curved_strip(
+            [
+                (sgn * 0.205, -0.352, 0.375),
+                (sgn * 0.255, -0.352, -0.355),
+                (sgn * 0.285, 0.015, -0.358),
+                (sgn * 0.295, 0.395, -0.420),
+                (sgn * 0.295, 0.460, -0.472),
+            ],
+            width=0.024,
+            thickness=0.024,
+            up_hint=(1.0, 0.0, 0.0),
+            uv=chrome_uv,
+        )
+        # Angled front chassis-to-basket support strut
+        m.add_curved_strip(
+            [(sgn * 0.215, -0.352, 0.255), (sgn * 0.242, -0.015, 0.080)],
+            width=0.022,
+            thickness=0.022,
+            up_hint=(1.0, 0.0, 0.0),
+            uv=chrome_uv,
+        )
+    # Lower frame cross-bars (front, mid, rear)
+    m.add_box(0.0, -0.352, 0.360, 0.420, 0.022, 0.022, uv_top=chrome_uv, uv_front=chrome_uv, uv_side=chrome_uv)
+    m.add_box(0.0, -0.352, 0.000, 0.460, 0.020, 0.020, uv_top=chrome_uv, uv_front=chrome_uv, uv_side=chrome_uv)
+    m.add_box(0.0, -0.352, -0.345, 0.520, 0.024, 0.024, uv_top=chrome_uv, uv_front=chrome_uv, uv_side=chrome_uv)
+
+    # Open tapered trapezoidal wire basket (wider rear X=+-0.285, narrower nose X=+-0.220, real air gaps!)
+    z_rear, z_front = -0.340, 0.480
+    y_floor = -0.015
+    y_top_rear, y_top_front = 0.400, 0.325
+    x_rear_bot, x_front_bot = 0.270, 0.205
+    x_rear_top, x_front_top = 0.285, 0.220
+
+    # Side perimeter rails (bottom, 2 mid wires, top rim) + corner & vertical side struts
+    for sgn in (-1.0, 1.0):
+        for frac, thick in ((0.0, 0.020), (0.34, 0.012), (0.68, 0.012), (1.0, 0.022)):
+            xr = sgn * (x_rear_bot + frac * (x_rear_top - x_rear_bot))
+            xf = sgn * (x_front_bot + frac * (x_front_top - x_front_bot))
+            yr = y_floor + frac * (y_top_rear - y_floor)
+            yf = y_floor + frac * (y_top_front - y_floor)
+            m.add_curved_strip([(xr, yr, z_rear), (xf, yf, z_front)], width=thick, thickness=thick, up_hint=(0.0, 1.0, 0.0), uv=chrome_uv)
+        # 4 vertical wire ribs along each side (rear corner, 2 mid ribs, front corner)
+        for z_frac, thick in ((0.0, 0.020), (0.35, 0.012), (0.68, 0.012), (1.0, 0.020)):
+            z_p = z_rear + z_frac * (z_front - z_rear)
+            xb = sgn * (x_rear_bot + z_frac * (x_front_bot - x_rear_bot))
+            xt = sgn * (x_rear_top + z_frac * (x_front_top - x_rear_top))
+            yt = y_top_rear + z_frac * (y_top_front - y_top_rear)
+            m.add_curved_strip([(xb, y_floor, z_p), (xt, yt, z_p)], width=thick, thickness=thick, up_hint=(0.0, 0.0, 1.0), uv=chrome_uv)
+
+    # Front nose horizontal wires (reaching exact Z=+0.490) + 2 vertical front grille wires
+    for frac, thick in ((0.0, 0.020), (0.35, 0.012), (0.68, 0.012), (1.0, 0.020)):
+        xf = x_front_bot + frac * (x_front_top - x_front_bot)
+        yf = y_floor + frac * (y_top_front - y_floor)
+        m.add_box(0.0, yf, z_front, xf * 2.0, thick, thick, uv_top=chrome_uv, uv_front=chrome_uv, uv_side=chrome_uv)
+    for fx_bar in (-0.075, 0.075):
+        m.add_box(fx_bar, (y_floor + y_top_front) * 0.5, z_front, 0.012, y_top_front - y_floor, 0.012, uv_top=chrome_uv, uv_front=chrome_uv, uv_side=chrome_uv)
+
+    # Open basket floor cross-bars + rear basket wire gate
+    for z_frac in (0.0, 0.25, 0.50, 0.75):
+        z_p = z_rear + z_frac * (z_front - z_rear)
+        xw = (x_rear_bot + z_frac * (x_front_bot - x_rear_bot)) * 2.0
+        m.add_box(0.0, y_floor, z_p, xw, 0.014, 0.014, uv_top=chrome_uv, uv_front=chrome_uv, uv_side=chrome_uv)
+    m.add_box(0.0, y_top_rear, z_rear, x_rear_top * 2.0, 0.022, 0.022, uv_top=red_uv, uv_front=red_uv, uv_side=red_uv)
+    # Hinged red-trimmed child-seat flap inside rear of basket
+    m.add_beveled_box(0.0, 0.175, -0.240, 0.510, 0.024, 0.180, bevel=0.006, uv_top=red_uv, uv_front=red_uv, uv_side=red_uv)
+    m.add_box(0.0, 0.275, -0.155, 0.510, 0.190, 0.016, uv_top=chrome_uv, uv_front=chrome_uv, uv_side=chrome_uv)
+
+    # Molded red push-handle bar reaching exact X=+-0.310, Y=+0.480, Z=-0.490
+    m.add_cylinder_x(
+        0.0,
+        0.462,
+        -0.472,
+        0.018,
+        0.018,
+        0.620,
+        segments=8,
+        cap_uv_scale=0.16,
+        wrap_uv_x=(0.03, 0.47),
+        wrap_uv_y=(0.97, 0.53),
+        cap_uv_center=(0.25, 0.75),
+    )
+    return m
+
+
+def build_copy_machine() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 1.080 x 1.180 x 0.780m (X: -0.540..+0.540, Y: -0.590..+0.590, Z: -0.390..+0.390)
+    # texture: prop_copy_machine.png
+    beige_uv = uv_rect(0.03, 0.03, 0.47, 0.47)
+    panel_uv = uv_rect(0.52, 0.02, 0.98, 0.48)
+    grey_uv = uv_rect(0.03, 0.53, 0.47, 0.97)
+    paper_uv = uv_rect(0.54, 0.54, 0.96, 0.96)
+
+    # 4 caster wheels touching exact Y=-0.590
+    for cx_w in (-0.30, 0.30):
+        for cz_w in (-0.28, 0.26):
+            m.add_cylinder_x(
+                cx_w,
+                -0.558,
+                cz_w,
+                0.032,
+                0.032,
+                0.048,
+                segments=8,
+                cap_uv_scale=0.10,
+                wrap_uv_x=(0.03, 0.47),
+                wrap_uv_y=(0.97, 0.53),
+                cap_uv_center=(0.25, 0.75),
+            )
+    # Grey rolling lower supply cabinet base (Y: -0.528..+0.002, Z: -0.365..+0.335)
+    m.add_beveled_box(0.0, -0.263, -0.015, 0.740, 0.530, 0.700, bevel=0.016, uv_top=grey_uv, uv_front=grey_uv, uv_side=grey_uv)
+    # 2 recessed/protruding front paper-drawer face plates + handle strips
+    for dy_d in (-0.135, -0.390):
+        m.add_beveled_box(0.0, dy_d, 0.345, 0.650, 0.215, 0.024, bevel=0.006, uv_top=grey_uv, uv_front=grey_uv, uv_side=grey_uv)
+        m.add_box(0.0, dy_d + 0.045, 0.362, 0.240, 0.030, 0.014, uv_top=beige_uv, uv_front=beige_uv, uv_side=beige_uv)
+    # Beveled beige copier mid-body (Y: +0.002..+0.452, Z: -0.375..+0.345)
+    m.add_beveled_box(0.0, 0.227, -0.015, 0.760, 0.450, 0.720, bevel=0.018, uv_top=beige_uv, uv_front=beige_uv, uv_side=beige_uv)
+    # Rear cooling louver bulkhead reaching exact Z=-0.390
+    m.add_box(0.0, 0.140, -0.380, 0.640, 0.480, 0.020, uv_top=grey_uv, uv_front=grey_uv, uv_back=grey_uv, uv_side=grey_uv)
+    # Angled front control panel bezel reaching exact Z=+0.390
+    m.add_sloped_prism(
+        0.0,
+        0.345,
+        0.345,
+        0.560,
+        0.560,
+        0.125,
+        0.068,
+        0.090,
+        top_sx_back=0.540,
+        top_sx_front=0.540,
+        uv_top=panel_uv,
+        uv_front=panel_uv,
+        uv_side=grey_uv,
+    )
+    # 2 stepped protruding paper input trays on +X reaching exact X=+0.540 + stacked white paper sheets
+    for ty in (0.180, 0.040):
+        m.add_beveled_box(0.450, ty, 0.0, 0.180, 0.034, 0.460, bevel=0.008, uv_top=grey_uv, uv_front=grey_uv, uv_side=grey_uv)
+        m.add_box(0.440, ty + 0.028, 0.0, 0.150, 0.024, 0.410, uv_top=paper_uv, uv_front=paper_uv, uv_side=paper_uv)
+    # Angled output catch tray on -X reaching exact X=-0.540 + printed white paper lip
+    m.add_beveled_box(-0.450, 0.255, 0.0, 0.180, 0.030, 0.440, bevel=0.007, uv_top=grey_uv, uv_front=grey_uv, uv_side=grey_uv)
+    m.add_box(-0.445, 0.278, 0.0, 0.155, 0.016, 0.360, uv_top=paper_uv, uv_front=paper_uv, uv_side=paper_uv)
+    # Raised hinged ADF automatic document feeder / scanner lid on top reaching exact Y=+0.590
+    m.add_beveled_box(0.0, 0.520, -0.020, 0.720, 0.140, 0.680, bevel=0.022, uv_top=beige_uv, uv_front=beige_uv, uv_side=beige_uv)
+    m.add_box(-0.140, 0.565, -0.020, 0.340, 0.026, 0.440, uv_top=paper_uv, uv_front=paper_uv, uv_side=paper_uv)
+    return m
+
+
+def build_mall_bench() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 1.800 x 0.780 x 0.660m (X: -0.900..+0.900, Y: -0.390..+0.390, Z: -0.330..+0.330)
+    # texture: prop_mall_bench.png
+    wood_uv = uv_rect(0.03, 0.03, 0.97, 0.47)
+    iron_uv = uv_rect(0.03, 0.53, 0.97, 0.97)
+
+    # 3 sculpted dark cast-iron S-profile support frames (left, center, right)
+    for fx in (-0.845, 0.0, 0.845):
+        # Front leg curving back into horizontal seat cradle
+        m.add_curved_strip(
+            [(fx, -0.375, 0.255), (fx, -0.045, 0.270), (fx, -0.045, -0.185)],
+            width=0.036,
+            thickness=0.046,
+            up_hint=(1.0, 0.0, 0.0),
+            uv=iron_uv,
+        )
+        # Rear leg sweeping upward into angled backrest spine
+        m.add_curved_strip(
+            [(fx, -0.375, -0.260), (fx, -0.045, -0.195), (fx, 0.165, -0.245), (fx, 0.360, -0.300)],
+            width=0.036,
+            thickness=0.046,
+            up_hint=(1.0, 0.0, 0.0),
+            uv=iron_uv,
+        )
+        # Foot pads resting flat on exact Y=-0.390 + lower iron stretcher
+        m.add_box(fx, -0.378, 0.255, 0.062, 0.024, 0.075, uv_top=iron_uv, uv_front=iron_uv, uv_side=iron_uv)
+        m.add_box(fx, -0.378, -0.260, 0.062, 0.024, 0.075, uv_top=iron_uv, uv_front=iron_uv, uv_side=iron_uv)
+        m.add_box(fx, -0.245, -0.005, 0.030, 0.028, 0.480, uv_top=iron_uv, uv_front=iron_uv, uv_side=iron_uv)
+
+    # Curved cast-iron end armrests on left & right reaching exact X=+-0.900
+    for ax in (-0.875, 0.875):
+        m.add_curved_strip(
+            [(ax, 0.175, -0.245), (ax, 0.160, 0.220), (ax, 0.095, 0.265), (ax, -0.045, 0.265)],
+            width=0.036,
+            thickness=0.050,
+            up_hint=(1.0, 0.0, 0.0),
+            uv=iron_uv,
+        )
+
+    # 4 separate beveled wooden seat slats with crisp visible air gaps (front slat reaches exact Z=+0.330)
+    for sz_pos in (0.2775, 0.1325, -0.0125, -0.1575):
+        m.add_beveled_box(0.0, -0.008, sz_pos, 1.760, 0.036, 0.105, bevel=0.008, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+
+    # 3 separate tilted beveled wooden backrest slats with air gaps reaching exact Y=+0.390 & Z=-0.330
+    back_slats = [
+        (0.060, -0.195, -0.225, 0.105),
+        (0.185, -0.240, -0.270, 0.100),
+        (0.300, -0.285, -0.330, 0.090),
+    ]
+    for y_bot, z_bot, z_top, h_slat in back_slats:
+        m.add_sloped_prism(
+            0.0,
+            y_bot,
+            z_bot,
+            1.760,
+            1.760,
+            h_slat,
+            h_slat,
+            0.036,
+            top_z_back=z_top,
+            top_z_front=z_top + 0.036,
+            uv_top=wood_uv,
+            uv_front=wood_uv,
+            uv_back=wood_uv,
+            uv_side=wood_uv,
+        )
+    return m
+
+
+def build_mall_fountain() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 2.500 x 1.350 x 2.500m (X: -1.250..+1.250, Y: -0.675..+0.675, Z: -1.250..+1.250)
+    # texture: prop_mall_fountain.png
+    foam_uv = uv_rect(0.54, 0.54, 0.96, 0.96)
+
+    # Wide octagonal stone outer basin (exact 2.500m diameter, beveled terrazzo ledge, teal frieze, turquoise pool)
+    m.add_octagonal_basin(
+        0.0,
+        -0.675,
+        0.0,
+        r_outer=1.250,
+        r_inner=0.980,
+        h_wall=0.470,
+        bevel=0.055,
+        segments=8,
+        water_y=-0.285,
+        stone_uv_x=(0.03, 0.47),
+        stone_uv_y=(0.47, 0.03),
+        frieze_uv_x=(0.52, 0.98),
+        frieze_uv_y=(0.48, 0.02),
+        water_uv_center=(0.25, 0.75),
+        water_uv_scale=0.20,
+    )
+    # Stepped octagonal central stone pedestal rising from basin floor
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (-0.560, 0.460, 0.47),
+            (-0.310, 0.440, 0.36),
+            (-0.240, 0.320, 0.28),
+            (-0.160, 0.230, 0.22),
+            (0.140, 0.200, 0.12),
+            (0.205, 0.260, 0.05),
+        ],
+        segments=8,
+        wrap_uv_x=(0.03, 0.47),
+        cap_bottom=False,
+        cap_top=True,
+        cap_top_uv_center=(0.25, 0.25),
+        cap_top_uv_scale=0.14,
+    )
+    # Flared scalloped octagonal upper bowl w/ rolled rim & recessed turquoise upper pool
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (0.190, 0.240, 0.46),
+            (0.275, 0.460, 0.30),
+            (0.375, 0.580, 0.12),
+            (0.420, 0.580, 0.04),
+            (0.420, 0.530, 0.04),
+            (0.355, 0.495, 0.20),
+        ],
+        segments=8,
+        wrap_uv_x=(0.03, 0.47),
+        cap_bottom=False,
+        cap_top=True,
+        cap_top_uv_center=(0.25, 0.75),
+        cap_top_uv_scale=0.20,
+    )
+    # Sculpted bubbling foam water-jet crown plume reaching exact Y=+0.675
+    m.add_lathe(
+        0.0,
+        0.0,
+        [
+            (0.355, 0.135, 0.95),
+            (0.470, 0.095, 0.80),
+            (0.575, 0.175, 0.68),
+            (0.640, 0.145, 0.60),
+            (0.675, 0.045, 0.55),
+        ],
+        segments=8,
+        wrap_uv_x=(0.54, 0.96),
+        cap_bottom=False,
+        cap_top=True,
+        cap_top_uv_center=(0.75, 0.75),
+        cap_top_uv_scale=0.18,
+    )
+    # 4 arched cascading foam water streams spilling from upper bowl down to lower turquoise pool
+    for k in range(4):
+        ang = (k + 0.5) * (math.tau / 4.0)
+        ca, sa = math.cos(ang), math.sin(ang)
+        m.add_curved_strip(
+            [
+                (ca * 0.54, 0.400, sa * 0.54),
+                (ca * 0.69, 0.300, sa * 0.69),
+                (ca * 0.77, 0.060, sa * 0.77),
+                (ca * 0.81, -0.285, sa * 0.81),
+            ],
+            width=0.115,
+            thickness=0.045,
+            up_hint=(0.0, 1.0, 0.0),
+            uv=foam_uv,
+        )
+    return m
+
+
 def main() -> None:
     docs_out = Path(__file__).resolve().parents[2] / "docs" / "assets" / "models"
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -1029,7 +3167,7 @@ def main() -> None:
         # Tier 5 — Macro showstoppers
         "executive_desk": build_executive_desk,
         "retro_sedan": build_retro_sedan,
-        # 7 new architectural furniture, ramp & patrol hazard meshes
+        # 7 architectural furniture, ramp & patrol hazard meshes
         "study_desk": build_study_desk,
         "coffee_table": build_coffee_table,
         "kitchen_counter": build_kitchen_counter,
@@ -1037,6 +3175,22 @@ def main() -> None:
         "dining_table": build_dining_table,
         "ramp_wedge": build_ramp_wedge,
         "patrol_hazard": build_patrol_hazard,
+        # 8 lived-in 90s furniture, decor & clutter meshes
+        "bookshelf": build_bookshelf,
+        "file_cabinet": build_file_cabinet,
+        "potted_plant": build_potted_plant,
+        "floor_lamp": build_floor_lamp,
+        "trash_bin": build_trash_bin,
+        "couch_sofa": build_couch_sofa,
+        "tv_stand": build_tv_stand,
+        "magazine_pile": build_magazine_pile,
+        # 6 researched sculpted props & landmarks (53 total)
+        "desk_phone": build_desk_phone,
+        "cash_register": build_cash_register,
+        "shopping_cart": build_shopping_cart,
+        "copy_machine": build_copy_machine,
+        "mall_bench": build_mall_bench,
+        "mall_fountain": build_mall_fountain,
     }
     for name, fn in builders.items():
         mesh = fn()

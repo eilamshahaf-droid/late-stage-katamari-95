@@ -1,29 +1,36 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { PROP_CATALOG, FURNITURE_CATALOG, MAPS } from "./maps.js";
+import { StudioAudio, inferMaterialTag } from "./audio.js";
 
 /**
- * Late-Stage Katamari '95 — Indie-Studio Polish Build
- * - Weighted Katamari momentum physics (mass-scaled acceleration ramp, rolling coast,
- *   carving inertia, pow(mag, 1.35) analog steering, right-thumb / Space DASH boost).
+ * Late-Stage Katamari '95 — Indie-Studio Polish Build (Sprint 2)
+ * - Weighty Katamari momentum physics (slower mass-scaled acceleration ramp
+ *   2.05 -> 1.48 m/s² reaching top speed in ~2.4–2.8s, silky rolling coast,
+ *   crisp counter-steer braking with carpet skid dust, pow(mag, 1.55) analog curve).
+ * - Full manual 360° camera turning: touchscreen swipe-to-orbit (upper/right playfield
+ *   or 2nd finger), one-handed ⟲/⟳ hold buttons, Q/E & J/L keys, and Right-Click drag.
  * - Smart normal-velocity impact tiers: glancing brush slides safely (0 loss),
  *   medium bump bounces cleanly (0 loss), head-on ram triggers 45ms hitstop + scatter!
- * - Architectural furniture OBB collision, climbable tabletops, sloped cardboard ramps,
- *   gravity/landing dust puffs, and roll-up furniture & patrolling security bots!
- * - Lightweight 3D pooled particles, dynamic FOV surge, combo pitch-scaling SFX,
- *   and speed-reactive Web Audio rolling rumble.
+ * - Rich lived-in room decor (rugs, glowing backlit framed windows, 12 furniture types,
+ *   sloped ramps, patrol bots, 320–360+ props at 60 FPS) & radial sticker HUD.
  */
 
 const MAX_RADIUS = 1.65; // 330 cm max diameter
 const BASE_MAX_SPEED = 4.65;
-const BASE_ACCEL = 4.55;
-const DECEL = 2.6;
+const BASE_ACCEL = 2.05; // Scales smoothly down to 1.48 m/s² as the Katamari gets massive
+const MASS_ACCEL_DROP = 0.57;
+const DECEL = 1.45; // Silky natural rolling coast when releasing the stick
+const BRAKE_DECEL = 4.6; // Crisp counter-steer braking when pulling opposite travel direction
 const GRAVITY = 18.0;
 const BRUSH_IMPACT_MAX = 2.2;
 const SLAM_IMPACT_MIN = 3.8;
 const HITSTOP_DURATION = 0.045;
 const DASH_COOLDOWN = 3.0;
 const DASH_ACTIVE_DURATION = 0.38;
+const MANUAL_CAM_TURN_SPEED = 2.15; // rad/s for Q/E, J/L & ⟲/⟳ buttons
+const AUTO_FOLLOW_YAW_RATE = 0.55; // Gentle passive follow, paused 1.2s after manual turn
+const MANUAL_CAM_PAUSE = 1.2;
 
 // 3 Camera POV presets tuned for the tiny 18 cm starting Katamari!
 const CAM_MODES = [
@@ -42,205 +49,6 @@ function createRng(seed) {
   };
 }
 
-class RetroAudio {
-  constructor() {
-    this.ctx = null;
-    this.rumbleGain = null;
-    this.rumbleFilter = null;
-    this.rumbleOsc = null;
-    this.noiseBuffer = null;
-  }
-
-  unlock() {
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) {
-        this.ctx = new AC();
-        this._initRumbleAndNoise();
-      }
-    }
-    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
-  }
-
-  _initRumbleAndNoise() {
-    if (!this.ctx) return;
-    // Create reusable 1-second noise buffer for rolling rumble & dash whoosh
-    const sampleRate = this.ctx.sampleRate;
-    const buf = this.ctx.createBuffer(1, sampleRate, sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < sampleRate; i++) data[i] = Math.random() * 2 - 1;
-    this.noiseBuffer = buf;
-
-    // Speed-reactive low rolling rumble (filtered noise + subtle sub triangle)
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.value = 110;
-    filter.Q.value = 1.4;
-
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0.0;
-
-    const sub = this.ctx.createOscillator();
-    sub.type = "triangle";
-    sub.frequency.value = 46;
-    const subGain = this.ctx.createGain();
-    subGain.gain.value = 0.22;
-
-    src.connect(filter);
-    sub.connect(subGain).connect(filter);
-    filter.connect(gain).connect(this.ctx.destination);
-
-    src.start();
-    sub.start();
-    this.rumbleGain = gain;
-    this.rumbleFilter = filter;
-    this.rumbleOsc = sub;
-  }
-
-  updateRumble(speedRatio, radius, grounded, active) {
-    if (!this.ctx || !this.rumbleGain) return;
-    const now = this.ctx.currentTime;
-    const targetGain = active && grounded && speedRatio > 0.06
-      ? Math.min(0.068, speedRatio * speedRatio * 0.052)
-      : 0.0;
-    const sizeDepth = Math.min(1, radius / 1.4);
-    const targetFreq = 85 + speedRatio * 145 - sizeDepth * 35;
-    const targetPitch = 56 - sizeDepth * 22 + speedRatio * 18;
-    this.rumbleGain.gain.setTargetAtTime(targetGain, now, 0.05);
-    this.rumbleFilter.frequency.setTargetAtTime(Math.max(55, targetFreq), now, 0.06);
-    this.rumbleOsc.frequency.setTargetAtTime(Math.max(30, targetPitch), now, 0.06);
-  }
-
-  playPickup(tier, combo = 0) {
-    if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = "square";
-    const comboMult = Math.pow(1.055, Math.min(12, combo));
-    const base = (310 + tier * 58 + Math.random() * 24) * comboMult;
-    osc.frequency.setValueAtTime(base, now);
-    osc.frequency.exponentialRampToValueAtTime(base * (tier >= 3 ? 1.85 : 1.5), now + 0.085);
-    gain.gain.setValueAtTime(0.072, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.105);
-    osc.connect(gain).connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.11);
-  }
-
-  playBrush() {
-    if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(105, now);
-    osc.frequency.exponentialRampToValueAtTime(52, now + 0.065);
-    gain.gain.setValueAtTime(0.045, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-    osc.connect(gain).connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.075);
-  }
-
-  playLand() {
-    if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(118, now);
-    osc.frequency.exponentialRampToValueAtTime(44, now + 0.09);
-    gain.gain.setValueAtTime(0.075, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
-    osc.connect(gain).connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.10);
-  }
-
-  playDash() {
-    if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-    // Rising synth punch
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(180, now);
-    osc.frequency.exponentialRampToValueAtTime(520, now + 0.14);
-    gain.gain.setValueAtTime(0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(gain).connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.19);
-
-    // Bandpass noise whoosh
-    if (this.noiseBuffer) {
-      const n = this.ctx.createBufferSource();
-      n.buffer = this.noiseBuffer;
-      const bp = this.ctx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.setValueAtTime(420, now);
-      bp.frequency.exponentialRampToValueAtTime(1400, now + 0.16);
-      bp.Q.value = 1.6;
-      const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(0.085, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
-      n.connect(bp).connect(ng).connect(this.ctx.destination);
-      n.start(now);
-      n.stop(now + 0.21);
-    }
-  }
-
-  playBump(heavy) {
-    if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = heavy ? "sawtooth" : "triangle";
-    osc.frequency.setValueAtTime(heavy ? 190 : 140, now);
-    osc.frequency.exponentialRampToValueAtTime(38, now + (heavy ? 0.22 : 0.12));
-    gain.gain.setValueAtTime(heavy ? 0.135 : 0.085, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.24 : 0.13));
-    osc.connect(gain).connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.25);
-
-    if (heavy && this.noiseBuffer) {
-      const n = this.ctx.createBufferSource();
-      n.buffer = this.noiseBuffer;
-      const lp = this.ctx.createBiquadFilter();
-      lp.type = "lowpass";
-      lp.frequency.value = 680;
-      const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(0.11, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-      n.connect(lp).connect(ng).connect(this.ctx.destination);
-      n.start(now);
-      n.stop(now + 0.15);
-    }
-  }
-
-  playArpeggio(notes) {
-    if (!this.ctx) return;
-    const now = this.ctx.currentTime;
-    notes.forEach((freq, i) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = "square";
-      osc.frequency.setValueAtTime(freq, now + i * 0.075);
-      gain.gain.setValueAtTime(0.085, now + i * 0.075);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.075 + 0.095);
-      osc.connect(gain).connect(this.ctx.destination);
-      osc.start(now + i * 0.075);
-      osc.stop(now + i * 0.075 + 0.1);
-    });
-  }
-}
-
 // DOM Refs
 const wrapEl = document.getElementById("game-wrap");
 const threeCanvas = document.getElementById("three-canvas");
@@ -249,18 +57,25 @@ const joyCtx = joyCanvas.getContext("2d");
 const crtOverlay = document.getElementById("crt-overlay");
 const crtBtn = document.getElementById("crt-btn");
 const camBtn = document.getElementById("cam-btn");
+const musicBtn = document.getElementById("music-btn");
+const sizeDial = document.getElementById("size-dial");
+const quotaRingFill = document.getElementById("quota-ring-fill");
 const sizeReadout = document.getElementById("size-readout");
-const quotaFill = document.getElementById("quota-bar-fill");
+const quotaTargetReadout = document.getElementById("quota-target-readout");
 const itemsReadout = document.getElementById("items-readout");
-const speedLabel = document.getElementById("speed-label");
-const speedBarFill = document.getElementById("speed-bar-fill");
+const timerDial = document.getElementById("timer-dial");
+const timerRingFill = document.getElementById("timer-ring-fill");
 const timerReadout = document.getElementById("timer-readout");
 const compassArrow = document.getElementById("compass-arrow");
 const compassText = document.getElementById("compass-text");
 const compassDist = document.getElementById("compass-dist");
+const speedRingFill = document.getElementById("speed-ring-fill");
+const speedLabel = document.getElementById("speed-label");
 const dashBtn = document.getElementById("dash-btn");
-const dashCdFill = document.getElementById("dash-cd-fill");
+const dashRingFill = document.getElementById("dash-ring-fill");
 const dashText = document.getElementById("dash-text");
+const camLeftBtn = document.getElementById("cam-left-btn");
+const camRightBtn = document.getElementById("cam-right-btn");
 const tickerEl = document.getElementById("ticker");
 const tickerTitle = document.getElementById("ticker-title");
 const tickerQuip = document.getElementById("ticker-quip");
@@ -277,7 +92,29 @@ const endRoast = document.getElementById("end-roast");
 const retryBtn = document.getElementById("retry-btn");
 const nextMapBtn = document.getElementById("next-map-btn");
 
-const sfx = new RetroAudio();
+function setSvgProgress(el, ratio) {
+  if (!el) return;
+  const clamped = Math.max(0, Math.min(1, ratio));
+  el.style.strokeDashoffset = ((1 - clamped) * 100).toFixed(2);
+}
+
+const sfx = new StudioAudio();
+
+function syncMusicBtn() {
+  if (!musicBtn) return;
+  const muted = sfx.isMusicMuted();
+  musicBtn.textContent = muted ? "🔇" : "🎵";
+  musicBtn.classList.toggle("muted", muted);
+  musicBtn.setAttribute("aria-pressed", String(muted));
+}
+if (musicBtn) {
+  musicBtn.addEventListener("click", () => {
+    sfx.unlock();
+    sfx.toggleMusicMuted();
+    syncMusicBtn();
+  });
+  syncMusicBtn();
+}
 
 // Renderer with crisp Neo-PS1 sharpness
 const renderer = new THREE.WebGLRenderer({ canvas: threeCanvas, antialias: false, powerPreference: "high-performance" });
@@ -384,6 +221,7 @@ async function preloadAllAssets() {
     ["cubicle_wall", "./assets/textures/wall_cubicle_90s.png", 5, 1],
     ["mall_floor", "./assets/textures/floor_mall_90s.png", 8, 8],
     ["mall_wall", "./assets/textures/wall_mall_90s.png", 6, 1],
+    ["rug_accent", "./assets/textures/rug_90s_accent.png", 1, 1],
     ["core", "./assets/textures/katamari_core.png", 2, 2],
     ["poster_vhs", "./assets/textures/prop_vhs_sleeve_90s.png", 1, 1],
     ["poster_rent", "./assets/textures/prop_final_notice_90s.png", 1, 1],
@@ -440,11 +278,15 @@ async function preloadAllAssets() {
       loadPs1Texture(spec.texture, 1, 1, false),
       loadGlbGeometries(spec.model),
     ]);
+    const furnEmissive = spec.emissive || (id === "floor_lamp" ? 0.24 : 0);
     furnitureMatCache.set(
       id,
       new THREE.MeshLambertMaterial({
         map: tex,
         flatShading: true,
+        emissive: furnEmissive > 0 ? new THREE.Color(0xffe6b8) : new THREE.Color(0x000000),
+        emissiveMap: furnEmissive > 0 ? tex : null,
+        emissiveIntensity: furnEmissive,
       })
     );
     furnitureGeomCache.set(id, geoms);
@@ -472,6 +314,7 @@ async function preloadAllAssets() {
   });
 
   await Promise.all([...propTasks, ...furnTasks, ...hazardTasks]);
+  return totalModels;
 }
 
 // Scene Groups
@@ -698,10 +541,14 @@ let hitstopTimer = 0;
 let dashCooldown = 0;
 let dashActiveTimer = 0;
 let dustEmitTimer = 0;
+let skidDustTimer = 0;
+let skidSfxCooldown = 0;
 let pickupCombo = 0;
 let pickupComboTimer = 0;
 
 let camYaw = 0;
+let manualCamPauseTimer = 0;
+let camOrbitFeedbackTimer = 0;
 let camPivot = new THREE.Vector3();
 let camLookAhead = new THREE.Vector3();
 let camShake = 0;
@@ -730,10 +577,15 @@ function updateHudSize() {
   const diam = currentRadius * 2;
   const cm = Math.round(diam * 100);
   const targetCm = Math.round(activeMap.targetDiameter * 100);
+  const met = diam >= activeMap.targetDiameter;
   sizeReadout.textContent = `${cm} cm`;
-  sizeReadout.classList.toggle("met", diam >= activeMap.targetDiameter);
-  quotaFill.style.width = `${Math.min(100, (diam / activeMap.targetDiameter) * 100)}%`;
-  itemsReadout.textContent = `QUOTA: ${targetCm} cm | ITEMS: ${totalRolledCount}`;
+  sizeReadout.classList.toggle("met", met);
+  if (sizeDial) sizeDial.classList.toggle("met", met);
+  if (quotaTargetReadout) {
+    quotaTargetReadout.textContent = met ? "QUOTA MET!" : `GOAL ${targetCm}cm`;
+  }
+  setSvgProgress(quotaRingFill, diam / Math.max(0.1, activeMap.targetDiameter));
+  itemsReadout.textContent = `${totalRolledCount} ITEMS`;
 }
 
 function updateHudTimer() {
@@ -741,38 +593,57 @@ function updateHudTimer() {
   const m = Math.floor(s / 60);
   const sec = s % 60;
   timerReadout.textContent = `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
-  timerReadout.classList.toggle("urgent", timeLeft <= 15);
+
+  const ratio = Math.max(0, Math.min(1, timeLeft / Math.max(1, activeMap.durationSec)));
+  setSvgProgress(timerRingFill, ratio);
+
+  const isUrgent = timeLeft <= 15;
+  const isWarn = !isUrgent && timeLeft <= 35;
+  timerReadout.classList.toggle("urgent", isUrgent);
+  timerReadout.classList.toggle("warn", isWarn);
+  if (timerDial) {
+    timerDial.classList.toggle("urgent", isUrgent);
+    timerDial.classList.toggle("warn", isWarn);
+  }
+  if (timerRingFill) {
+    timerRingFill.classList.toggle("urgent", isUrgent);
+    timerRingFill.classList.toggle("warn", isWarn);
+  }
 }
 
 function updateHudSpeedAndDash(speed, maxSpd) {
-  // Ramming threshold is 3.8 m/s (marker sits at 72% on bar -> bar full at ~5.3 m/s or maxSpd*1.35)
+  // Curved Momentum Ring around the Dash orb: cyan -> gold -> hot-pink RAM! at >= 3.8 m/s
   const barCap = Math.max(5.28, maxSpd * 1.15);
-  const pct = Math.min(100, (speed / barCap) * 100);
-  speedBarFill.style.width = `${pct.toFixed(1)}%`;
+  const speedRatio = Math.min(1, speed / barCap);
+  setSvgProgress(speedRingFill, speedRatio);
 
   const isRam = speed >= SLAM_IMPACT_MIN;
   const isCruise = !isRam && speed >= BRUSH_IMPACT_MAX;
-  speedBarFill.classList.toggle("ram", isRam);
-  speedBarFill.classList.toggle("cruise", isCruise);
-  speedLabel.classList.toggle("ram", isRam);
-  speedLabel.classList.toggle("cruise", isCruise);
-  speedLabel.textContent = isRam ? "RAM!" : "SPD";
+  if (speedRingFill) {
+    speedRingFill.classList.toggle("ram", isRam);
+    speedRingFill.classList.toggle("cruise", isCruise);
+  }
+  if (speedLabel) {
+    speedLabel.classList.toggle("ram", isRam);
+    speedLabel.classList.toggle("cruise", isCruise);
+    speedLabel.textContent = isRam ? "RAM!" : (isCruise ? "FAST" : "SPD");
+  }
 
-  // Dash button cooldown display
+  // Dash orb SVG cooldown arc display
   if (dashActiveTimer > 0) {
     dashBtn.classList.add("active-boost");
     dashBtn.classList.remove("cooling");
-    dashCdFill.style.height = "100%";
+    setSvgProgress(dashRingFill, dashActiveTimer / DASH_ACTIVE_DURATION);
     dashText.textContent = "GO!!";
   } else if (dashCooldown > 0) {
     dashBtn.classList.remove("active-boost");
     dashBtn.classList.add("cooling");
     const readyRatio = 1 - dashCooldown / DASH_COOLDOWN;
-    dashCdFill.style.height = `${(readyRatio * 100).toFixed(0)}%`;
+    setSvgProgress(dashRingFill, readyRatio);
     dashText.textContent = `${dashCooldown.toFixed(1)}s`;
   } else {
     dashBtn.classList.remove("active-boost", "cooling");
-    dashCdFill.style.height = "100%";
+    setSvgProgress(dashRingFill, 1);
     dashText.textContent = "DASH";
   }
 }
@@ -811,7 +682,7 @@ function updateBeaconAndCompass(nowSec) {
     currentCheckpointIdx++;
     timeLeft += 15.0;
     updateHudTimer();
-    sfx.playArpeggio([523.25, 659.25, 783.99, 1046.5]);
+    sfx.playZoneFanfare();
     camShake = Math.min(1, camShake + 0.28);
     spawnBurst(ballRoot.position.x, ballRoot.position.y + currentRadius, ballRoot.position.z, 16, "pickup", 1.5);
     const nextHint = currentCheckpointIdx < cps.length ? cps[currentCheckpointIdx].hint : "Crush the rest of the map for S-Rank!";
@@ -869,6 +740,25 @@ function buildMapEnvironment(map) {
     envGroup.add(patch);
   }
 
+  // Cozy Neo-PS1 Area Rugs (y = 0.009: above base floor & patches, below contact shadows; 1x1 UV border)
+  for (const rug of (map.rugs || [])) {
+    const baseTex = textureCache.get(rug.tex || "rug_accent");
+    if (!baseTex) continue;
+    const rTex = baseTex.clone();
+    rTex.needsUpdate = true;
+    rTex.repeat.set(1, 1);
+    rTex.wrapS = THREE.ClampToEdgeWrapping;
+    rTex.wrapT = THREE.ClampToEdgeWrapping;
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(rug.w, rug.d),
+      new THREE.MeshLambertMaterial({ map: rTex })
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(rug.x, 0.009, rug.z);
+    if (rug.yaw) mesh.rotation.z = -rug.yaw;
+    envGroup.add(mesh);
+  }
+
   // Yellow Parking Lines in Mall Parking Lot
   if (map.id === "mall") {
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xdcc04c });
@@ -916,6 +806,70 @@ function buildMapEnvironment(map) {
       minZ: iw.z - iw.d / 2,
       maxZ: iw.z + iw.d / 2,
     });
+  }
+
+  // Glowing Framed Backlit Windows on Outer Walls
+  if (map.windows && map.windows.length > 0) {
+    const frameColor = map.id === "studio" ? 0x3b2a22 : (map.id === "office" ? 0x3d4454 : 0x26213a);
+    const frameMat = new THREE.MeshLambertMaterial({ color: frameColor, flatShading: true });
+    const sheenMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22, depthWrite: false });
+    for (const win of map.windows) {
+      const winGroup = new THREE.Group();
+      const w = win.w || 2.2;
+      const h = win.h || 1.5;
+      const ft = 0.095;
+      const fd = 0.085;
+
+      // Luminous tinted backlit glass pane
+      const glassMat = new THREE.MeshBasicMaterial({ color: win.tint ?? 0xffd9a0 });
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat);
+      glass.position.z = 0.012;
+      winGroup.add(glass);
+
+      // Soft warm top-to-bottom highlight streak for sunlit/neon glass depth
+      const sheen = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.88, h * 0.24), sheenMat);
+      sheen.position.set(0, h * 0.22, 0.018);
+      winGroup.add(sheen);
+
+      // Outer dark wood/metal frame rails + projecting windowsill
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(w + ft * 2, ft, fd), frameMat);
+      topRail.position.set(0, h * 0.5 + ft * 0.5, 0.025);
+      winGroup.add(topRail);
+
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(w + ft * 2.6, ft * 1.15, fd * 1.65), frameMat);
+      sill.position.set(0, -h * 0.5 - ft * 0.5, 0.042);
+      winGroup.add(sill);
+
+      const leftRail = new THREE.Mesh(new THREE.BoxGeometry(ft, h, fd), frameMat);
+      leftRail.position.set(-w * 0.5 - ft * 0.5, 0, 0.025);
+      winGroup.add(leftRail);
+
+      const rightRail = new THREE.Mesh(new THREE.BoxGeometry(ft, h, fd), frameMat);
+      rightRail.position.set(w * 0.5 + ft * 0.5, 0, 0.025);
+      winGroup.add(rightRail);
+
+      // Crisp mullion bars dividing the glass panes
+      const hMullion = new THREE.Mesh(new THREE.BoxGeometry(w, 0.055, 0.036), frameMat);
+      hMullion.position.set(0, h * 0.08, 0.030);
+      winGroup.add(hMullion);
+
+      if (w >= 3.2) {
+        const vMull1 = new THREE.Mesh(new THREE.BoxGeometry(0.055, h, 0.036), frameMat);
+        vMull1.position.set(-w / 6, 0, 0.030);
+        winGroup.add(vMull1);
+        const vMull2 = new THREE.Mesh(new THREE.BoxGeometry(0.055, h, 0.036), frameMat);
+        vMull2.position.set(w / 6, 0, 0.030);
+        winGroup.add(vMull2);
+      } else {
+        const vMull = new THREE.Mesh(new THREE.BoxGeometry(0.055, h, 0.036), frameMat);
+        vMull.position.set(0, 0, 0.030);
+        winGroup.add(vMull);
+      }
+
+      winGroup.position.set(win.x, win.y, win.z);
+      winGroup.rotation.y = win.ry || 0;
+      envGroup.add(winGroup);
+    }
   }
 
   // Wall Posters
@@ -1278,10 +1232,15 @@ function resetRun() {
   hitstopTimer = 0;
   dashCooldown = 0;
   dashActiveTimer = 0;
+  dustEmitTimer = 0;
+  skidDustTimer = 0;
+  skidSfxCooldown = 0;
   pickupCombo = 0;
   pickupComboTimer = 0;
 
   camYaw = 0;
+  manualCamPauseTimer = 0;
+  camOrbitFeedbackTimer = 0;
   camShake = 0;
   currentFov = CAM_MODES[camModeIdx].fov;
   camera.fov = currentFov;
@@ -1322,8 +1281,10 @@ function renderMapPicker() {
   mapBriefEl.innerHTML = `<strong>${m.title}</strong><br/>${m.subtitle}`;
 }
 
-// Floating One-Thumb Joystick + Keyboard WASD + Right-Thumb DASH Boost
+// Floating Left-Thumb Joystick + Touchscreen Swipe-to-Orbit + Right-Click Orbit + ⟲/⟳ Buttons + Keyboard WASD & Q/E/J/L
 const joy = { active: false, pointerId: -1, ox: 0, oy: 0, dx: 0, dy: 0, outX: 0, outY: 0, maxR: 76 };
+const camDrag = { active: false, pointerId: -1, lastX: 0, lastY: 0, curX: 0, curY: 0, lastDelta: 0 };
+const camTurnState = { leftHeld: false, leftPid: -1, rightHeld: false, rightPid: -1 };
 const keys = new Set();
 
 function triggerDash() {
@@ -1382,53 +1343,156 @@ dashBtn.addEventListener("pointerdown", (e) => {
   triggerDash();
 });
 
+function bindCamTurnBtn(btn, isLeft) {
+  if (!btn) return;
+  const release = (e) => {
+    const activePid = isLeft ? camTurnState.leftPid : camTurnState.rightPid;
+    if (e && activePid !== -1 && e.pointerId !== activePid) return;
+    if (isLeft) {
+      camTurnState.leftHeld = false;
+      camTurnState.leftPid = -1;
+    } else {
+      camTurnState.rightHeld = false;
+      camTurnState.rightPid = -1;
+    }
+    btn.classList.remove("pressed");
+  };
+  btn.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (!roundActive) return;
+    sfx.unlock();
+    if (isLeft) {
+      camTurnState.leftHeld = true;
+      camTurnState.leftPid = e.pointerId;
+    } else {
+      camTurnState.rightHeld = true;
+      camTurnState.rightPid = e.pointerId;
+    }
+    btn.classList.add("pressed");
+    try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  btn.addEventListener("pointerup", release);
+  btn.addEventListener("pointercancel", release);
+  btn.addEventListener("lostpointercapture", release);
+}
+bindCamTurnBtn(camLeftBtn, true);
+bindCamTurnBtn(camRightBtn, false);
+
 window.addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.code === "KeyC" && roundActive) camBtn.click();
+  if (e.code === "KeyM" && !e.repeat && musicBtn) musicBtn.click();
   if ((e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") && roundActive && !e.repeat) {
     e.preventDefault();
     triggerDash();
   }
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => {
+  keys.clear();
+  releaseAllPointers();
+});
+
+threeCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+wrapEl.addEventListener("contextmenu", (e) => e.preventDefault());
 
 threeCanvas.addEventListener("pointerdown", (e) => {
-  if (!roundActive || joy.active) return;
+  if (!roundActive) return;
   const rect = wrapEl.getBoundingClientRect();
   const lx = e.clientX - rect.left;
   const ly = e.clientY - rect.top;
-  if (ly < rect.height * 0.20) return;
-  joy.active = true;
-  joy.pointerId = e.pointerId;
-  joy.ox = lx;
-  joy.oy = ly;
-  joy.dx = 0;
-  joy.dy = 0;
-  joy.outX = 0;
-  joy.outY = 0;
-  threeCanvas.setPointerCapture(e.pointerId);
+  const nx = lx / Math.max(1, rect.width);
+  const ny = ly / Math.max(1, rect.height);
+
+  // 1. Desktop Right-Click drag anywhere orbits camera freely
+  if (e.pointerType === "mouse" && e.button === 2) {
+    if (!camDrag.active) {
+      camDrag.active = true;
+      camDrag.pointerId = e.pointerId;
+      camDrag.lastX = e.clientX;
+      camDrag.lastY = e.clientY;
+      camDrag.curX = lx;
+      camDrag.curY = ly;
+      camDrag.lastDelta = 0;
+      try { threeCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    return;
+  }
+
+  // Ignore touches right inside the top HUD dial strip unless a 2nd finger is orbiting
+  if (ny < 0.11 && !joy.active) return;
+
+  // 2. If rolling joystick is already held, a 2nd finger ALWAYS orbits the camera!
+  //    Otherwise, upper-half or right-side playfield swipe orbits the camera,
+  //    while bottom-left playfield triggers the floating rolling joystick!
+  const isOrbitZone = joy.active || ny < 0.45 || nx > 0.62;
+  if (isOrbitZone) {
+    if (!camDrag.active) {
+      camDrag.active = true;
+      camDrag.pointerId = e.pointerId;
+      camDrag.lastX = e.clientX;
+      camDrag.lastY = e.clientY;
+      camDrag.curX = lx;
+      camDrag.curY = ly;
+      camDrag.lastDelta = 0;
+      try { threeCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    return;
+  }
+
+  // 3. Left/bottom-left rolling joystick
+  if (!joy.active) {
+    joy.active = true;
+    joy.pointerId = e.pointerId;
+    joy.ox = lx;
+    joy.oy = ly;
+    joy.dx = 0;
+    joy.dy = 0;
+    joy.outX = 0;
+    joy.outY = 0;
+    try { threeCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+  }
 });
 
 threeCanvas.addEventListener("pointermove", (e) => {
-  if (!joy.active || e.pointerId !== joy.pointerId) return;
-  const rect = wrapEl.getBoundingClientRect();
-  let dx = e.clientX - rect.left - joy.ox;
-  let dy = e.clientY - rect.top - joy.oy;
-  const dist = Math.hypot(dx, dy);
-  if (dist > joy.maxR) {
-    dx = (dx / dist) * joy.maxR;
-    dy = (dy / dist) * joy.maxR;
+  if (joy.active && e.pointerId === joy.pointerId) {
+    const rect = wrapEl.getBoundingClientRect();
+    let dx = e.clientX - rect.left - joy.ox;
+    let dy = e.clientY - rect.top - joy.oy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > joy.maxR) {
+      dx = (dx / dist) * joy.maxR;
+      dy = (dy / dist) * joy.maxR;
+    }
+    joy.dx = dx;
+    joy.dy = dy;
+    const norm = Math.min(1, dist / joy.maxR);
+    if (norm < 0.08) {
+      joy.outX = 0;
+      joy.outY = 0;
+    } else {
+      const scaled = (norm - 0.08) / 0.92;
+      joy.outX = (dx / (dist || 1)) * scaled;
+      joy.outY = (dy / (dist || 1)) * scaled;
+    }
+    return;
   }
-  joy.dx = dx;
-  joy.dy = dy;
-  const norm = Math.min(1, dist / joy.maxR);
-  if (norm < 0.08) {
-    joy.outX = 0;
-    joy.outY = 0;
-  } else {
-    const scaled = (norm - 0.08) / 0.92;
-    joy.outX = (dx / (dist || 1)) * scaled;
-    joy.outY = (dy / (dist || 1)) * scaled;
+
+  if (camDrag.active && e.pointerId === camDrag.pointerId) {
+    const dx = e.clientX - camDrag.lastX;
+    camDrag.lastX = e.clientX;
+    camDrag.lastY = e.clientY;
+    const rect = wrapEl.getBoundingClientRect();
+    camDrag.curX = e.clientX - rect.left;
+    camDrag.curY = e.clientY - rect.top;
+    camDrag.lastDelta = dx;
+
+    // Smooth 360° camera orbit: swipe right looks right (decreases camYaw)
+    const sens = e.pointerType === "mouse" ? 0.0068 : 0.0086;
+    camYaw -= dx * sens;
+    manualCamPauseTimer = MANUAL_CAM_PAUSE;
+    camOrbitFeedbackTimer = 0.25;
   }
 });
 
@@ -1438,17 +1502,58 @@ function releaseJoy(e) {
   joy.pointerId = -1;
   joy.dx = 0; joy.dy = 0; joy.outX = 0; joy.outY = 0;
 }
-threeCanvas.addEventListener("pointerup", releaseJoy);
-threeCanvas.addEventListener("pointercancel", releaseJoy);
+
+function releaseCamDrag(e) {
+  if (!camDrag.active || (e && e.pointerId !== camDrag.pointerId)) return;
+  camDrag.active = false;
+  camDrag.pointerId = -1;
+  camDrag.lastDelta = 0;
+}
+
+function releaseAllPointers() {
+  releaseJoy();
+  releaseCamDrag();
+  camTurnState.leftHeld = false;
+  camTurnState.leftPid = -1;
+  camTurnState.rightHeld = false;
+  camTurnState.rightPid = -1;
+  if (camLeftBtn) camLeftBtn.classList.remove("pressed");
+  if (camRightBtn) camRightBtn.classList.remove("pressed");
+}
+
+function handlePointerEnd(e) {
+  releaseJoy(e);
+  releaseCamDrag(e);
+}
+threeCanvas.addEventListener("pointerup", handlePointerEnd);
+threeCanvas.addEventListener("pointercancel", handlePointerEnd);
 
 function drawJoystick() {
   joyCtx.clearRect(0, 0, joyCanvas.width, joyCanvas.height);
   if (!roundActive) return;
+
+  // Subtle camera orbit arc feedback while swiping on touchscreen / right-click dragging
+  if (camDrag.active || camOrbitFeedbackTimer > 0) {
+    const alpha = camDrag.active ? 0.65 : Math.min(0.65, camOrbitFeedbackTimer * 2.6);
+    const ox = Math.max(48, Math.min(joyCanvas.width - 48, camDrag.curX || joyCanvas.width * 0.5));
+    const oy = Math.max(115, Math.min(joyCanvas.height - 130, camDrag.curY || joyCanvas.height * 0.36));
+    joyCtx.save();
+    joyCtx.strokeStyle = `rgba(0, 242, 224, ${alpha.toFixed(2)})`;
+    joyCtx.lineWidth = 3;
+    joyCtx.beginPath();
+    joyCtx.arc(ox, oy, 26, Math.PI * 1.15, Math.PI * 1.85);
+    joyCtx.stroke();
+    joyCtx.beginPath();
+    joyCtx.arc(ox, oy, 26, Math.PI * 0.15, Math.PI * 0.85);
+    joyCtx.stroke();
+    joyCtx.restore();
+  }
+
   if (!joy.active) {
-    const hx = joyCanvas.width * 0.34;
+    const hx = joyCanvas.width * 0.24;
     const hy = joyCanvas.height * 0.80;
     joyCtx.beginPath();
-    joyCtx.arc(hx, hy, 38, 0, Math.PI * 2);
+    joyCtx.arc(hx, hy, 36, 0, Math.PI * 2);
     joyCtx.strokeStyle = "rgba(255,255,255,0.16)";
     joyCtx.lineWidth = 3;
     joyCtx.stroke();
@@ -1458,6 +1563,7 @@ function drawJoystick() {
     joyCtx.fill();
     return;
   }
+
   joyCtx.beginPath();
   joyCtx.arc(joy.ox, joy.oy, joy.maxR, 0, Math.PI * 2);
   joyCtx.fillStyle = "rgba(12, 10, 26, 0.30)";
@@ -1549,7 +1655,7 @@ function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = 
     horizVel.set(tx, 0, tz);
     if (impactInto > 0.65 && softThudCooldown <= 0) {
       softThudCooldown = 0.25;
-      sfx.playBrush();
+      sfx.playBump("soft");
     }
     return;
   }
@@ -1565,7 +1671,7 @@ function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = 
     horizVel.set(nx * bounce + tx * 0.54, 0, nz * bounce + tz * 0.54);
     camShake = Math.min(1, camShake + 0.20);
     if (navigator.vibrate) navigator.vibrate(16);
-    sfx.playBump(false);
+    sfx.playBump("medium");
     spawnBurst(contactX, ballRoot.position.y, contactZ, 6, "dust", Math.max(0.75, currentRadius * 1.8));
     return;
   }
@@ -1613,7 +1719,7 @@ function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = 
     }
     ballRoot.position.y = Math.max(ballRoot.position.y, currentSupportY + currentRadius);
     if (navigator.vibrate) navigator.vibrate(45);
-    sfx.playBump(true);
+    sfx.playBump("heavy");
     const plural = popped > 1 ? "ITEMS" : "ITEM";
     showTicker(
       customTitle || `CRUNCH! -${popped} ${plural} KNOCKED LOOSE!`,
@@ -1623,7 +1729,7 @@ function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = 
     updateHudSize();
   } else {
     if (navigator.vibrate) navigator.vibrate(26);
-    sfx.playBump(true);
+    sfx.playBump("heavy");
     if (customTitle) {
       showTicker(customTitle, customQuip || "Grow bigger to roll it up!", "#ff4769");
     }
@@ -1723,7 +1829,7 @@ function absorbFurniture(f) {
   pickupCombo = Math.min(12, pickupCombo + 2);
   pickupComboTimer = 1.35;
   if (navigator.vibrate) navigator.vibrate(28);
-  sfx.playArpeggio([392.0, 523.25, 659.25]);
+  sfx.playPickup(4, inferMaterialTag(f.type, 4), pickupCombo);
   camShake = Math.min(1, camShake + 0.36);
   spawnBurst(ballRoot.position.x, ballRoot.position.y, ballRoot.position.z, 14, "pickup", Math.max(1.2, currentRadius * 1.5));
 
@@ -1833,7 +1939,7 @@ function absorbHazard(h) {
   pickupCombo = Math.min(12, pickupCombo + 3);
   pickupComboTimer = 1.5;
   if (navigator.vibrate) navigator.vibrate(32);
-  sfx.playArpeggio([523.25, 659.25, 783.99, 1046.5]);
+  sfx.playPickup(4, "heavy", pickupCombo);
   camShake = Math.min(1, camShake + 0.35);
   spawnBurst(ballRoot.position.x, ballRoot.position.y, ballRoot.position.z, 18, "pickup", Math.max(1.2, currentRadius * 1.8));
   showTicker(`+ ROLLED UP ${h.name.toUpperCase()}!`, "WHO'S PATROLLING WHO NOW?!", "#52ff8f");
@@ -1915,7 +2021,7 @@ function updateHazards(dt, nowSec) {
 function checkQuotaReached() {
   if (!quotaReached && currentRadius * 2 >= activeMap.targetDiameter) {
     quotaReached = true;
-    sfx.playArpeggio([523.25, 659.25, 783.99, 1046.5]);
+    sfx.playQuotaFanfare();
     camShake = Math.min(1, camShake + 0.35);
     spawnBurst(ballRoot.position.x, ballRoot.position.y + currentRadius, ballRoot.position.z, 20, "pickup", 1.8);
     showTicker(
@@ -1951,7 +2057,7 @@ function absorbProp(p) {
   pickupComboTimer = 1.25;
 
   if (navigator.vibrate) navigator.vibrate(12);
-  sfx.playPickup(p.spec.tier, pickupCombo);
+  sfx.playPickup(p.spec.tier, inferMaterialTag(p.id, p.spec.tier), pickupCombo);
   if (p.spec.tier >= 4) camShake = Math.min(1, camShake + 0.34);
 
   const burstCount = p.spec.tier >= 3 ? 10 : 5;
@@ -1966,8 +2072,8 @@ function absorbProp(p) {
 
 function finishRound() {
   roundActive = false;
-  releaseJoy();
-  sfx.updateRumble(0, currentRadius, false, false);
+  releaseAllPointers();
+  sfx.updateRollHum(0, false, false, 0);
 
   const diam = currentRadius * 2;
   const cm = Math.round(diam * 100);
@@ -1992,11 +2098,12 @@ function finishRound() {
   endRoast.textContent = roast;
   nextMapBtn.textContent = currentMapIdx < MAPS.length - 1 ? "NEXT MAP →" : "PLAY MAP 1 ↺";
   endOverlay.classList.remove("hidden");
-  sfx.playArpeggio(won ? [523.25, 659.25, 783.99, 1046.5] : [392, 349.23, 311.13, 261.63]);
+  sfx.playRoundEnd(won);
 }
 
 function startRound() {
   sfx.unlock();
+  sfx.startMusic(activeMap.id);
   roundActive = true;
   showTicker(activeMap.title, activeMap.checkpoints[0].hint, "#ffeb40");
 }
@@ -2046,6 +2153,10 @@ function animate(now) {
   if (softThudCooldown > 0) softThudCooldown = Math.max(0, softThudCooldown - dt);
   if (dashCooldown > 0) dashCooldown = Math.max(0, dashCooldown - dt);
   if (dashActiveTimer > 0) dashActiveTimer = Math.max(0, dashActiveTimer - dt);
+  if (skidDustTimer > 0) skidDustTimer = Math.max(0, skidDustTimer - dt);
+  if (skidSfxCooldown > 0) skidSfxCooldown = Math.max(0, skidSfxCooldown - dt);
+  if (manualCamPauseTimer > 0) manualCamPauseTimer = Math.max(0, manualCamPauseTimer - dt);
+  if (camOrbitFeedbackTimer > 0) camOrbitFeedbackTimer = Math.max(0, camOrbitFeedbackTimer - dt);
   if (pickupComboTimer > 0) {
     pickupComboTimer -= dt;
     if (pickupComboTimer <= 0) pickupCombo = 0;
@@ -2071,7 +2182,18 @@ function animate(now) {
     if (timeLeft <= 0) finishRound();
   }
 
-  // 1. Weighted Katamari Momentum Steering (analog curve + mass-scaled accel + carving inertia + coast!)
+  // 0. Manual Camera Turn Input (Q/E, J/L, and one-handed ⟲/⟳ buttons — applied before steering!)
+  let camTurnDir = 0;
+  if (roundActive) {
+    if (camTurnState.leftHeld || keys.has("KeyQ") || keys.has("KeyJ")) camTurnDir += 1;
+    if (camTurnState.rightHeld || keys.has("KeyE") || keys.has("KeyL")) camTurnDir -= 1;
+    if (camTurnDir !== 0) {
+      camYaw += camTurnDir * MANUAL_CAM_TURN_SPEED * dt;
+      manualCamPauseTimer = MANUAL_CAM_PAUSE;
+    }
+  }
+
+  // 1. Slower, Weightier True Katamari Momentum Physics (~2.4-2.8s build-up, silky coast, crisp braking!)
   const steer = getSteerInput();
   const rawMag = Math.min(1, Math.hypot(steer.x, steer.y));
   const maxSpd = getMaxSpeed();
@@ -2079,8 +2201,8 @@ function animate(now) {
   const curSpd = horizVel.length();
 
   if (rawMag > 0.02) {
-    // Analog joystick speed curve pow(mag, 1.35) for delicate low-speed control!
-    const curvedMag = Math.pow(rawMag, 1.35);
+    // Finer analog thumbstick curve pow(mag, 1.55) for delicate maneuvering around furniture!
+    const curvedMag = Math.pow(rawMag, 1.55);
     const fwdX = -Math.sin(camYaw);
     const fwdZ = -Math.cos(camYaw);
     const rgtX = Math.cos(camYaw);
@@ -2094,42 +2216,63 @@ function animate(now) {
     const vAlong = horizVel.dot(_wishDir);
     _perpVel.copy(horizVel).addScaledVector(_wishDir, -vAlong);
 
-    // Weighty acceleration ramp (~1.3-1.6s to reach full momentum, scaling slightly down with mass)
-    const speedRatio = Math.min(1, Math.max(0, vAlong / maxSpd));
-    const massAccel = BASE_ACCEL - sizeT * 0.65; // ~4.85 -> 4.20 m/s²
-    const effAccel = massAccel * (0.64 + 0.36 * (1 - speedRatio));
+    // Progressive heavy rolling build-up: 2.05 -> 1.48 m/s² scaling down with size,
+    // starting deliberately weighty from standstill (0.68 + 0.32 * ratio), ~2.4–2.8s to cruising speed!
+    const speedRatio = Math.min(1, Math.max(0, vAlong / Math.max(0.1, maxSpd)));
+    const massAccel = BASE_ACCEL - sizeT * MASS_ACCEL_DROP;
+    const effAccel = massAccel * (0.68 + 0.32 * speedRatio);
 
     let nextAlong = vAlong;
     if (vAlong < targetSpd) {
-      const rate = vAlong < 0 ? massAccel * 1.45 : effAccel;
+      const isBraking = vAlong < -0.05;
+      const rate = isBraking ? BRAKE_DECEL : effAccel;
       nextAlong = Math.min(targetSpd, vAlong + rate * dt);
+
+      // Tiny carpet skid dust puff + soft brake skid SFX when counter-steer braking from real rolling speed!
+      if (isBraking && vAlong < -0.45 && roundActive && isGrounded) {
+        if (skidDustTimer <= 0) {
+          skidDustTimer = 0.09;
+          spawnBurst(
+            ballRoot.position.x,
+            ballRoot.position.y - currentRadius * 0.86,
+            ballRoot.position.z,
+            2,
+            "dust",
+            Math.max(0.55, currentRadius * 1.45)
+          );
+        }
+        if (vAlong < -0.85 && skidSfxCooldown <= 0) {
+          skidSfxCooldown = 0.28;
+          sfx.playBrakeSkid();
+        }
+      }
     } else if (vAlong > targetSpd && dashActiveTimer <= 0) {
-      // Smooth coast down from dash or eased stick
+      // Silky coast down from dash or eased thumbstick
       nextAlong = Math.max(targetSpd, vAlong - DECEL * dt);
     }
 
-    // Carving inertia: turning sharply while moving fast arcs the sphere smoothly!
+    // Smooth weighty carving inertia when arcing turns at speed
     const perpLen = _perpVel.length();
     if (perpLen > 0.001) {
-      const carveDecel = (4.5 - sizeT * 0.70) * dt;
+      const carveDecel = (3.4 - sizeT * 0.55) * dt;
       if (perpLen <= carveDecel) _perpVel.set(0, 0, 0);
       else _perpVel.multiplyScalar((perpLen - carveDecel) / perpLen);
     }
 
     horizVel.copy(_perpVel).addScaledVector(_wishDir, nextAlong);
   } else if (curSpd > 0.001) {
-    // Natural rolling coast / friction when thumb is released!
-    const coastLoss = (DECEL + curSpd * 0.14) * dt;
+    // Silky natural rolling coast when releasing the stick (genuine rolling weight!)
+    const coastLoss = (DECEL + curSpd * 0.08) * dt;
     if (curSpd <= coastLoss) horizVel.set(0, 0, 0);
     else horizVel.multiplyScalar((curSpd - coastLoss) / curSpd);
   }
 
   // Subtle acceleration / dash rolling dust puffs
   const postSteerSpd = horizVel.length();
-  if (roundActive && isGrounded && (dashActiveTimer > 0 || (rawMag > 0.75 && postSteerSpd > 1.2 && postSteerSpd < maxSpd * 0.92))) {
+  if (roundActive && isGrounded && (dashActiveTimer > 0 || (rawMag > 0.78 && postSteerSpd > 1.4 && postSteerSpd < maxSpd * 0.90))) {
     dustEmitTimer -= dt;
     if (dustEmitTimer <= 0) {
-      dustEmitTimer = dashActiveTimer > 0 ? 0.045 : 0.14;
+      dustEmitTimer = dashActiveTimer > 0 ? 0.045 : 0.16;
       spawnBurst(
         ballRoot.position.x,
         ballRoot.position.y - currentRadius * 0.85,
@@ -2182,7 +2325,7 @@ function animate(now) {
           "dust",
           Math.max(0.85, currentRadius * 2.2)
         );
-        sfx.playLand();
+        sfx.playLanding(Math.min(1, impactV / 6.5));
         camShake = Math.min(1, camShake + Math.min(0.16, impactV * 0.025));
       }
     }
@@ -2195,16 +2338,20 @@ function animate(now) {
   // 4. Patrolling Moving Hazards
   updateHazards(dt, now * 0.001);
 
-  // 5. Props update, 3D vertical-aware pickup sweep & smart bump!
+  // 5. Lean 60 FPS Props Sweep (handles 320–360+ props smoothly with fast early-outs!)
   const diam = currentRadius * 2;
   const wallLim = activeMap.halfSize - 0.65;
-  for (const p of worldProps) {
-    if (p.popCooldown > 0) p.popCooldown = Math.max(0, p.popCooldown - dt);
-
+  const ballX = ballRoot.position.x;
+  const ballY = ballRoot.position.y;
+  const ballZ = ballRoot.position.z;
+  for (let i = 0, len = worldProps.length; i < len; i++) {
+    const p = worldProps[i];
     if (p.popScaleAnim > 0) {
       p.popScaleAnim = Math.max(0, p.popScaleAnim - dt * 6.0);
       p.node.scale.setScalar(1.0 + Math.sin(p.popScaleAnim * Math.PI) * 0.28);
     }
+    if (p.attached) continue;
+    if (p.popCooldown > 0) p.popCooldown = Math.max(0, p.popCooldown - dt);
 
     if (p.flying) {
       p.flyVel.y -= 16.5 * dt;
@@ -2234,17 +2381,23 @@ function animate(now) {
       continue;
     }
 
-    if (p.attached || !roundActive) continue;
+    if (!roundActive) continue;
+
+    // Fast AABB broad-phase rejection before computing 3D distance
+    const pos = p.node.position;
+    const rad = p.spec.colliderRadius;
+    const reach = currentRadius + rad * 0.85;
+    const dx = ballX - pos.x;
+    if (dx > reach || dx < -reach) continue;
+    const dz = ballZ - pos.z;
+    if (dz > reach || dz < -reach) continue;
 
     // 3D vertical separation check so props on high desks can't be vacuumed from underneath!
-    const dy = ballRoot.position.y - p.node.position.y;
-    const maxDy = currentRadius + p.spec.colliderRadius + 0.13;
-    if (Math.abs(dy) > maxDy) continue;
+    const dy = ballY - pos.y;
+    const maxDy = currentRadius + rad + 0.13;
+    if (dy > maxDy || dy < -maxDy) continue;
 
-    const dx = ballRoot.position.x - p.node.position.x;
-    const dz = ballRoot.position.z - p.node.position.z;
     const distSq = dx * dx + dz * dz;
-    const reach = currentRadius + p.spec.colliderRadius * 0.85;
     if (distSq <= reach * reach) {
       const canEat = p.popCooldown <= 0 && p.spec.itemSize <= diam * 0.88;
       if (canEat) {
@@ -2289,12 +2442,17 @@ function animate(now) {
   // Update speed-reactive audio rumble & HUD speed/dash indicators
   const finalSpd = horizVel.length();
   const speedRatio = Math.min(1.5, finalSpd / Math.max(1, maxSpd));
-  sfx.updateRumble(speedRatio, currentRadius, isGrounded, roundActive);
+  sfx.updateRollHum(
+    roundActive ? speedRatio : 0,
+    Boolean(isGrounded && roundActive),
+    dashActiveTimer > 0,
+    Math.min(1, currentRadius / 1.4)
+  );
   updateHudSpeedAndDash(finalSpd, maxSpd);
 
-  // 7. Dramatic Katamari Scale-Responsive POV Camera + Dynamic FOV Kick (+5° at full speed/dash!)
-  if (Math.abs(steer.x) > 0.24 && steer.y < 0.65) {
-    camYaw -= steer.x * 1.75 * dt;
+  // 7. Dramatic Katamari Scale-Responsive POV Camera + Toned-Down Passive Follow (never fights manual aim!)
+  if (manualCamPauseTimer <= 0 && !camDrag.active && Math.abs(steer.x) > 0.28 && steer.y < 0.65) {
+    camYaw -= steer.x * AUTO_FOLLOW_YAW_RATE * dt;
   }
   _tmpVec.copy(horizVel).multiplyScalar(0.16);
   camLookAhead.lerp(_tmpVec, Math.min(1, 5.0 * dt));
@@ -2326,7 +2484,8 @@ function animate(now) {
     camPivot.y + height + sy,
     Math.max(-camBound, Math.min(camBound, camPivot.z + Math.cos(camYaw) * dist))
   );
-  camera.position.lerp(_desiredCamPos, Math.min(1, 8.5 * dt));
+  const camLerpSpeed = (camDrag.active || camTurnDir !== 0) ? 14.5 : 8.5;
+  camera.position.lerp(_desiredCamPos, Math.min(1, camLerpSpeed * dt));
   _lookTarget.set(camPivot.x, camPivot.y + currentRadius * cm.lookYMult, camPivot.z);
   camera.lookAt(_lookTarget);
 
@@ -2338,10 +2497,10 @@ function animate(now) {
 // Boot
 renderMapPicker();
 preloadAllAssets()
-  .then(() => {
+  .then((totalModels) => {
     buildCoreAndIndicators();
     loadMap(0);
-    loadingStatus.textContent = "Ready! 39 Neo-PS1 models, furniture, ramps & patrol bots";
+    loadingStatus.textContent = `Ready! ${totalModels} Neo-PS1 models, furniture, rugs, windows & bots`;
     startBtn.textContent = "CLOCK IN (START)";
     startBtn.disabled = false;
     requestAnimationFrame(animate);

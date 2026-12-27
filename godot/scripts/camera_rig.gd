@@ -1,7 +1,9 @@
 class_name CameraRig
 extends Node3D
 ## Dramatic Katamari-style Portrait 9:16 chase camera with LOW / MID / HIGH POV
-## presets tuned for the 18 cm starting Katamari, plus smooth dynamic FOV surge.
+## presets tuned for the 18 cm starting Katamari, smooth dynamic FOV surge,
+## and full manual 360-degree camera orbit (Q/E, J/L, Right-Mouse drag, and
+## add_manual_yaw() for HUD/touch controls).
 
 const POV_MODES := [
 	{"label": "LOW", "fov": 54.0, "base_dist": 0.72, "dist_per_r": 4.30, "base_h": 0.34, "h_per_r": 2.10, "look_y": 1.05},
@@ -11,7 +13,10 @@ const POV_MODES := [
 
 @export var target_path: NodePath
 @export var follow_smooth: float = 9.2
-@export var yaw_follow_speed: float = 1.75
+@export var yaw_follow_speed: float = 0.55
+@export var manual_yaw_speed: float = 2.15
+@export var manual_turn_pause: float = 1.2
+@export var rmb_orbit_sensitivity: float = 0.0065
 
 var target: KatamariBall = null
 var mode_index: int = 0
@@ -20,6 +25,8 @@ var _current_yaw: float = 0.0
 var _current_fov: float = 54.0
 var _shake_trauma: float = 0.0
 var _look_ahead: Vector3 = Vector3.ZERO
+var _manual_turn_pause_timer: float = 0.0
+var _rmb_dragging: bool = false
 
 
 func _ready() -> void:
@@ -41,6 +48,13 @@ func cycle_pov_mode() -> String:
 	return str(POV_MODES[mode_index]["label"])
 
 
+func add_manual_yaw(delta_rad: float) -> void:
+	if absf(delta_rad) <= 0.00001:
+		return
+	_current_yaw += delta_rad
+	_manual_turn_pause_timer = manual_turn_pause
+
+
 func add_shake(amount: float) -> void:
 	_shake_trauma = minf(1.0, _shake_trauma + amount)
 
@@ -49,6 +63,8 @@ func reset_camera() -> void:
 	_current_yaw = 0.0
 	_shake_trauma = 0.0
 	_look_ahead = Vector3.ZERO
+	_manual_turn_pause_timer = 0.0
+	_rmb_dragging = false
 	_current_fov = float(POV_MODES[mode_index]["fov"])
 	if _camera != null:
 		_camera.fov = _current_fov
@@ -56,22 +72,51 @@ func reset_camera() -> void:
 		global_position = target.global_position
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if target == null or not target.controls_enabled:
+		_rmb_dragging = false
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			_rmb_dragging = mb.pressed
+	elif event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if _rmb_dragging or (mm.button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0:
+			add_manual_yaw(-mm.relative.x * rmb_orbit_sensitivity)
+
+
 func _process(delta: float) -> void:
 	if target == null:
 		return
+
+	if _manual_turn_pause_timer > 0.0:
+		_manual_turn_pause_timer = maxf(0.0, _manual_turn_pause_timer - delta)
 
 	var r := target.current_radius
 	var m: Dictionary = POV_MODES[mode_index]
 	var desired_dist := float(m["base_dist"]) + r * float(m["dist_per_r"])
 	var desired_height := float(m["base_h"]) + r * float(m["h_per_r"])
 
-	var steer := target.steer_input
-	if steer.length_squared() < 0.01:
-		steer = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	if absf(steer.x) > 0.24 and steer.y < 0.65:
-		_current_yaw -= steer.x * yaw_follow_speed * delta
+	# Manual keyboard orbit (Q/E and J/L)
+	if target.controls_enabled:
+		var manual_dir := 0.0
+		if Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_J):
+			manual_dir += 1.0
+		if Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_L):
+			manual_dir -= 1.0
+		if absf(manual_dir) > 0.01:
+			add_manual_yaw(manual_dir * manual_yaw_speed * delta)
 
-	rotation.y = lerp_angle(rotation.y, _current_yaw, minf(1.0, 6.5 * delta))
+		# Gentle passive auto-follow (paused for manual_turn_pause after any manual orbit)
+		if _manual_turn_pause_timer <= 0.0 and not _rmb_dragging:
+			var steer := target.steer_input
+			if steer.length_squared() < 0.01:
+				steer = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+			if absf(steer.x) > 0.24 and steer.y < 0.65:
+				_current_yaw -= steer.x * yaw_follow_speed * delta
+
+	rotation.y = lerp_angle(rotation.y, _current_yaw, minf(1.0, 10.0 * delta))
 
 	var vel := target.velocity
 	vel.y = 0.0
