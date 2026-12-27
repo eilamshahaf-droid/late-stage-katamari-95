@@ -2,10 +2,11 @@
 """
 Pure-Python glTF 2.0 (.glb) Low-Poly Neo-PS1 Prop & Furniture Generator.
 
-Generates 53 UV-mapped, flat-shaded, origin-centered sculpted low-poly .glb
+Generates 61 UV-mapped, flat-shaded, origin-centered sculpted low-poly .glb
 meshes for Late-Stage Katamari '95 (32 stylized Katamari props + 7
 architectural furniture, ramp, and patrol hazard meshes + 8 lived-in 90s
-furniture, decor, and clutter meshes + 6 researched landmark & prop meshes),
+furniture, decor, and clutter meshes + 6 researched landmark & prop meshes +
+6 natural climb/bridge objects + 2 central vertical zone landmarks),
 exported to BOTH `godot/assets/models/` and `docs/assets/models/`.
 
 Every exported .glb can also be imported straight into Blender for hand-editing,
@@ -3124,6 +3125,953 @@ def build_mall_fountain() -> LowPolyMeshBuilder:
     return m
 
 
+# =============================================================================
+# SPRINT 4: 6 NATURAL CLIMB / BRIDGE OBJECTS + 2 CENTRAL VERTICAL LANDMARKS
+# (8 NEW SCULPTED MODELS -> 61 TOTAL)
+# =============================================================================
+
+
+def build_skateboard_ramp() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.72 x 0.42 x 1.40m (X: -0.36..+0.36, Y: -0.21..+0.21, Z: -0.70..+0.70)
+    # texture: prop_skateboard_90s.png
+    # Low tail rests at Y=-0.21 at +Z (+0.70) and rises smoothly to Y=+0.21 at -Z (-0.70).
+    ply_uv = uv_rect(0.65, 0.505, 0.97, 0.545)
+    metal_uv = uv_rect(0.65, 0.56, 0.97, 0.72)
+
+    # 6 deck stations from high kicknose (-Z=-0.70) to low kicktail (+Z=+0.70):
+    # (z, half_w, y_top, y_bot)
+    stations = [
+        (-0.700, 0.160, 0.210, 0.178),   # high kicknose tip (exact Y=+0.21, Z=-0.70)
+        (-0.520, 0.310, 0.145, 0.111),   # nose curve
+        (-0.340, 0.360, 0.095, 0.061),   # front truck shoulder (exact X=+-0.36)
+        (0.340, 0.360, -0.088, -0.122),  # rear truck shoulder (exact X=+-0.36)
+        (0.520, 0.310, -0.135, -0.169),  # tail curve
+        (0.700, 0.160, -0.178, -0.210),  # low kicktail tip (exact Y=-0.21, Z=+0.70)
+    ]
+
+    for i in range(len(stations) - 1):
+        z0, hw0, yt0, yb0 = stations[i]      # closer to -Z (high)
+        z1, hw1, yt1, yb1 = stations[i + 1]  # closer to +Z (low)
+        t0 = (z0 + 0.700) / 1.400
+        t1 = (z1 + 0.700) / 1.400
+        # Map grip tape smoothly from v=0.03 (-Z) to v=0.47 (+Z)
+        seg_grip_uv = uv_rect(0.03, 0.03 + t0 * 0.44, 0.97, 0.03 + t1 * 0.44)
+        # Map underside graphic smoothly (add_hex bottom quad maps -Z -> v1, +Z -> v0)
+        seg_graph_uv = uv_rect(0.03, 0.97 - t1 * 0.44, 0.59, 0.97 - t0 * 0.44)
+
+        m.add_hex(
+            (-hw0, yb0, z0),
+            (hw0, yb0, z0),
+            (hw1, yb1, z1),
+            (-hw1, yb1, z1),
+            (-hw0, yt0, z0),
+            (hw0, yt0, z0),
+            (hw1, yt1, z1),
+            (-hw1, yt1, z1),
+            uv_top=seg_grip_uv,
+            uv_bottom=seg_graph_uv,
+            uv_side=ply_uv,
+            uv_front=ply_uv,
+            uv_back=ply_uv,
+        )
+
+    # Helper for linear underside height along mid-deck (z in [-0.34, +0.34])
+    def mid_deck_ybot(z: float) -> float:
+        t = (z - (-0.340)) / 0.680
+        return 0.061 + t * (-0.122 - 0.061)
+
+    # Two sculpted cast-aluminum trucks + 4 chunky red urethane wheels underneath
+    # Rear wheels touch exact Y=-0.210 (-0.158 - 0.052 = -0.210)
+    trucks = [
+        (-0.310, -0.022, -0.285),  # (z_base, y_axle, z_axle) front truck
+        (0.240, -0.158, 0.265),    # rear truck (grounded wheels)
+    ]
+    wheel_r = 0.052
+    wheel_w = 0.072
+    for z_base, y_axle, z_axle in trucks:
+        zb0, zb1 = z_base - 0.085, z_base + 0.085
+        yb_back = mid_deck_ybot(zb0)
+        yb_front = mid_deck_ybot(zb1)
+        # Angled truck mounting baseplate flush against deck underside
+        m.add_hex(
+            (-0.072, yb_back - 0.020, zb0),
+            (0.072, yb_back - 0.020, zb0),
+            (0.072, yb_front - 0.020, zb1),
+            (-0.072, yb_front - 0.020, zb1),
+            (-0.072, yb_back + 0.002, zb0),
+            (0.072, yb_back + 0.002, zb0),
+            (0.072, yb_front + 0.002, zb1),
+            (-0.072, yb_front + 0.002, zb1),
+            uv_top=metal_uv,
+            uv_front=metal_uv,
+            uv_side=metal_uv,
+            uv_back=metal_uv,
+            uv_bottom=metal_uv,
+        )
+        # Tapered cast-aluminum kingpin/hanger descending from baseplate to axle
+        y_top_h = mid_deck_ybot(z_base) - 0.016
+        m.add_hex(
+            (-0.185, y_axle - 0.014, z_axle - 0.016),
+            (0.185, y_axle - 0.014, z_axle - 0.016),
+            (0.185, y_axle - 0.014, z_axle + 0.016),
+            (-0.185, y_axle - 0.014, z_axle + 0.016),
+            (-0.048, y_top_h, z_base - 0.042),
+            (0.048, y_top_h, z_base - 0.042),
+            (0.048, y_top_h, z_base + 0.042),
+            (-0.048, y_top_h, z_base + 0.042),
+            uv_top=metal_uv,
+            uv_front=metal_uv,
+            uv_side=metal_uv,
+            uv_back=metal_uv,
+            uv_bottom=metal_uv,
+        )
+        # Steel X-axis axle rod
+        m.add_cylinder_x(
+            0.0,
+            y_axle,
+            z_axle,
+            0.012,
+            0.012,
+            0.540,
+            segments=6,
+            cap_uv_scale=0.04,
+            wrap_uv_x=(0.66, 0.96),
+            wrap_uv_y=(0.71, 0.57),
+            cap_uv_center=(0.81, 0.64),
+        )
+        # Left & right chunky red urethane skate wheels (8-sided)
+        for wx in (-0.235, 0.235):
+            m.add_cylinder_x(
+                wx,
+                y_axle,
+                z_axle,
+                wheel_r,
+                wheel_r,
+                wheel_w,
+                segments=8,
+                cap_uv_scale=0.09,
+                wrap_uv_x=(0.66, 0.96),
+                wrap_uv_y=(0.97, 0.78),
+                cap_uv_center=(0.81, 0.875),
+            )
+    return m
+
+
+def build_book_steps() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.96 x 0.42 x 1.26m (X: -0.48..+0.48, Y: -0.21..+0.21, Z: -0.63..+0.63)
+    # texture: prop_book_steps.png
+    # 3-step natural staircase rising from +Z (+0.63, low Y=-0.21..-0.07) to -Z (-0.63, high Y=+0.21).
+    crimson_uv = uv_rect(0.03, 0.03, 0.47, 0.34)
+    navy_uv = uv_rect(0.53, 0.03, 0.97, 0.34)
+    emerald_uv = uv_rect(0.03, 0.40, 0.47, 0.72)
+    ochre_uv = uv_rect(0.53, 0.40, 0.97, 0.72)
+    pages_uv = uv_rect(0.03, 0.78, 0.97, 0.97)
+
+    def add_hardcover_book(
+        cx: float,
+        y_bot: float,
+        cz: float,
+        sx: float,
+        sy: float,
+        sz: float,
+        yaw: float,
+        cover_uv: UVQuad,
+        spine_side: str = "front",
+    ) -> None:
+        """Sculpted hardcover textbook: overhanging top/bottom boards, recessed page block & raised spine."""
+        cov_h = min(0.012, sy * 0.20)
+        page_h = sy - 2.0 * cov_h
+        inset = 0.018
+        c, s = math.cos(yaw), math.sin(yaw)
+
+        def rot(lx: float, ly: float, lz: float) -> Vec3:
+            return (cx + lx * c + lz * s, ly, cz - lx * s + lz * c)
+
+        # Bottom hardcover board
+        m.add_rotated_box_y(
+            cx,
+            y_bot + cov_h * 0.5,
+            cz,
+            sx,
+            cov_h,
+            sz,
+            yaw,
+            uv_top=cover_uv,
+            uv_front=cover_uv,
+            uv_side=cover_uv,
+            uv_back=cover_uv,
+            uv_bottom=cover_uv,
+        )
+        # Top hardcover board
+        m.add_rotated_box_y(
+            cx,
+            y_bot + sy - cov_h * 0.5,
+            cz,
+            sx,
+            cov_h,
+            sz,
+            yaw,
+            uv_top=cover_uv,
+            uv_front=cover_uv,
+            uv_side=cover_uv,
+            uv_back=cover_uv,
+            uv_bottom=cover_uv,
+        )
+        # Recessed cream page block (3 open edges recessed by `inset`, spine edge flush; omit hidden top/bot)
+        hx, hz = sx * 0.5, sz * 0.5
+        px0 = -hx if spine_side == "left" else -hx + inset
+        px1 = hx if spine_side == "right" else hx - inset
+        pz0 = -hz if spine_side == "back" else -hz + inset
+        pz1 = hz if spine_side == "front" else hz - inset
+        py0, py1 = y_bot + cov_h, y_bot + cov_h + page_h
+
+        p000 = rot(px0, py0, pz0)
+        p100 = rot(px1, py0, pz0)
+        p110 = rot(px1, py1, pz0)
+        p010 = rot(px0, py1, pz0)
+        p001 = rot(px0, py0, pz1)
+        p101 = rot(px1, py0, pz1)
+        p111 = rot(px1, py1, pz1)
+        p011 = rot(px0, py1, pz1)
+
+        m.add_quad(p001, p101, p111, p011, *(cover_uv if spine_side == "front" else pages_uv))
+        m.add_quad(p100, p000, p010, p110, *(cover_uv if spine_side == "back" else pages_uv))
+        m.add_quad(p000, p001, p011, p010, *(cover_uv if spine_side == "left" else pages_uv))
+        m.add_quad(p101, p100, p110, p111, *(cover_uv if spine_side == "right" else pages_uv))
+
+        # Distinct raised rounded spine strip along the bound edge (keeps outer AABB exact)
+        sp_t = 0.016
+        if spine_side == "front":
+            scx, scz = rot(0.0, 0.0, hz - sp_t * 0.5)[0], rot(0.0, 0.0, hz - sp_t * 0.5)[2]
+            m.add_rotated_box_y(scx, y_bot + sy * 0.5, scz, sx - 0.004, sy - 0.004, sp_t, yaw, uv_top=cover_uv, uv_front=cover_uv, uv_side=cover_uv, uv_back=cover_uv)
+        elif spine_side == "back":
+            scx, scz = rot(0.0, 0.0, -hz + sp_t * 0.5)[0], rot(0.0, 0.0, -hz + sp_t * 0.5)[2]
+            m.add_rotated_box_y(scx, y_bot + sy * 0.5, scz, sx - 0.004, sy - 0.004, sp_t, yaw, uv_top=cover_uv, uv_front=cover_uv, uv_side=cover_uv, uv_back=cover_uv)
+        elif spine_side == "left":
+            scx, scz = rot(-hx + sp_t * 0.5, 0.0, 0.0)[0], rot(-hx + sp_t * 0.5, 0.0, 0.0)[2]
+            m.add_rotated_box_y(scx, y_bot + sy * 0.5, scz, sp_t, sy - 0.004, sz - 0.004, yaw, uv_top=cover_uv, uv_front=cover_uv, uv_side=cover_uv, uv_back=cover_uv)
+        else:  # right
+            scx, scz = rot(hx - sp_t * 0.5, 0.0, 0.0)[0], rot(hx - sp_t * 0.5, 0.0, 0.0)[2]
+            m.add_rotated_box_y(scx, y_bot + sy * 0.5, scz, sp_t, sy - 0.004, sz - 0.004, yaw, uv_top=cover_uv, uv_front=cover_uv, uv_side=cover_uv, uv_back=cover_uv)
+
+    # Step 1 (low at +Z, Y: -0.21..-0.07, reaching exact X=-0.48, Z=+0.63)
+    add_hardcover_book(-0.010, -0.210, 0.365, 0.940, 0.070, 0.530, 0.000, crimson_uv, "front")
+    add_hardcover_book(0.015, -0.140, 0.355, 0.840, 0.070, 0.450, 0.060, ochre_uv, "left")
+
+    # Step 2 (middle, Y: -0.21..+0.07, reaching exact X=+0.48)
+    add_hardcover_book(0.015, -0.210, -0.020, 0.930, 0.140, 0.440, 0.000, navy_uv, "right")
+    add_hardcover_book(-0.010, -0.070, -0.015, 0.860, 0.140, 0.420, -0.065, emerald_uv, "front")
+
+    # Step 3 (high at -Z, Y: -0.21..+0.21, reaching exact Z=-0.63 and flat top Y=+0.21)
+    add_hardcover_book(0.000, -0.210, -0.405, 0.940, 0.140, 0.450, 0.000, emerald_uv, "left")
+    add_hardcover_book(0.008, -0.070, -0.395, 0.850, 0.140, 0.400, 0.055, crimson_uv, "right")
+    add_hardcover_book(0.000, 0.070, -0.410, 0.920, 0.140, 0.440, 0.000, navy_uv, "front")
+    return m
+
+
+def build_binder_ramp() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.92 x 0.34 x 1.16m (X: -0.46..+0.46, Y: -0.17..+0.17, Z: -0.58..+0.58)
+    # texture: prop_binder_office.png
+    # Low front lip at Y=-0.17, Z=+0.58; high spine ridge at Y=+0.17, Z=-0.58.
+    cover_uv = uv_rect(0.03, 0.03, 0.97, 0.47)
+    burgundy_uv = uv_rect(0.03, 0.53, 0.47, 0.72)
+    manila_uv = uv_rect(0.03, 0.78, 0.47, 0.97)
+    chrome_uv = uv_rect(0.53, 0.53, 0.97, 0.72)
+    pages_uv = uv_rect(0.53, 0.78, 0.97, 0.97)
+
+    # Stepped messy stack of 3 manila folders propping up the rear (-Z) end on Y=-0.170
+    m.add_box(0.0, -0.158, -0.295, 0.860, 0.024, 0.550, uv_top=manila_uv, uv_front=manila_uv, uv_side=manila_uv)
+    # Left protruding manila index tab reaching exact X=-0.460
+    m.add_box(-0.445, -0.158, -0.360, 0.030, 0.020, 0.210, uv_top=manila_uv, uv_front=manila_uv, uv_side=manila_uv)
+    # Mid slightly askew manila folder + right protruding tab
+    m.add_rotated_box_y(0.008, -0.134, -0.310, 0.830, 0.024, 0.500, 0.042, uv_top=manila_uv, uv_front=manila_uv, uv_side=manila_uv)
+    m.add_box(0.442, -0.134, -0.250, 0.036, 0.020, 0.200, uv_top=manila_uv, uv_front=manila_uv, uv_side=manila_uv)
+    # Upper prop manila folder
+    m.add_box(-0.008, -0.110, -0.355, 0.820, 0.024, 0.410, uv_top=manila_uv, uv_front=manila_uv, uv_side=manila_uv)
+
+    # Bottom binder cover propped gently over the folder stack down to floor at +Z (Y=-0.170)
+    m.add_hex(
+        (-0.445, -0.098, -0.560),
+        (0.445, -0.098, -0.560),
+        (0.445, -0.170, 0.560),
+        (-0.445, -0.170, 0.560),
+        (-0.445, -0.078, -0.560),
+        (0.445, -0.078, -0.560),
+        (0.445, -0.150, 0.560),
+        (-0.445, -0.150, 0.560),
+        uv_top=burgundy_uv,
+        uv_bottom=cover_uv,
+        uv_side=burgundy_uv,
+        uv_front=burgundy_uv,
+        uv_back=burgundy_uv,
+    )
+
+    # Cream paper wedge tucked cleanly between bottom cover and sloped upper cover
+    m.add_hex(
+        (-0.425, -0.078, -0.530),
+        (0.425, -0.078, -0.530),
+        (0.425, -0.150, 0.515),
+        (-0.425, -0.150, 0.515),
+        (-0.425, 0.136, -0.530),
+        (0.425, 0.136, -0.530),
+        (0.425, -0.138, 0.515),
+        (-0.425, -0.138, 0.515),
+        uv_top=pages_uv,
+        uv_bottom=pages_uv,
+        uv_side=pages_uv,
+        uv_front=pages_uv,
+        uv_back=pages_uv,
+    )
+    # 2 thin protruding fanned paper layers jutting out slightly on sides & front for papery silhouette
+    m.add_hex(
+        (-0.446, 0.040, -0.490),
+        (0.438, 0.040, -0.490),
+        (0.438, -0.144, 0.545),
+        (-0.446, -0.144, 0.545),
+        (-0.446, 0.056, -0.490),
+        (0.438, 0.056, -0.490),
+        (0.438, -0.132, 0.545),
+        (-0.446, -0.132, 0.545),
+        uv_top=pages_uv,
+        uv_bottom=pages_uv,
+        uv_side=pages_uv,
+        uv_front=pages_uv,
+        uv_back=pages_uv,
+    )
+    m.add_hex(
+        (-0.435, 0.095, -0.505),
+        (0.448, 0.095, -0.505),
+        (0.448, -0.138, 0.530),
+        (-0.435, -0.138, 0.530),
+        (-0.435, 0.111, -0.505),
+        (0.448, 0.111, -0.505),
+        (0.448, -0.126, 0.530),
+        (-0.435, -0.126, 0.530),
+        uv_top=pages_uv,
+        uv_bottom=pages_uv,
+        uv_side=pages_uv,
+        uv_front=pages_uv,
+        uv_back=pages_uv,
+    )
+
+    # Crisp sloped upper corporate navy binder cover (exact X=+-0.46, Y=-0.17..+0.17, Z=-0.56..+0.58)
+    # Lower overhanging rim + upper beveled face for crisp PS1 specular edge
+    m.add_hex(
+        (-0.460, 0.142, -0.560),
+        (0.460, 0.142, -0.560),
+        (0.460, -0.170, 0.580),
+        (-0.460, -0.170, 0.580),
+        (-0.460, 0.158, -0.560),
+        (0.460, 0.158, -0.560),
+        (0.460, -0.154, 0.580),
+        (-0.460, -0.154, 0.580),
+        uv_top=burgundy_uv,
+        uv_bottom=burgundy_uv,
+        uv_side=burgundy_uv,
+        uv_front=burgundy_uv,
+        uv_back=burgundy_uv,
+    )
+    m.add_hex(
+        (-0.460, 0.158, -0.560),
+        (0.460, 0.158, -0.560),
+        (0.460, -0.154, 0.580),
+        (-0.460, -0.154, 0.580),
+        (-0.446, 0.170, -0.548),
+        (0.446, 0.170, -0.548),
+        (0.446, -0.142, 0.568),
+        (-0.446, -0.142, 0.568),
+        uv_top=cover_uv,
+        uv_bottom=burgundy_uv,
+        uv_side=cover_uv,
+        uv_front=cover_uv,
+        uv_back=burgundy_uv,
+    )
+
+    # Curved burgundy binder spine wrapping the high -Z back
+    m.add_hex(
+        (-0.456, -0.098, -0.574),
+        (0.456, -0.098, -0.574),
+        (0.456, -0.098, -0.552),
+        (-0.456, -0.098, -0.552),
+        (-0.456, 0.158, -0.574),
+        (0.456, 0.158, -0.574),
+        (0.456, 0.158, -0.552),
+        (-0.456, 0.158, -0.552),
+        uv_top=burgundy_uv,
+        uv_front=burgundy_uv,
+        uv_back=burgundy_uv,
+        uv_side=burgundy_uv,
+        uv_bottom=burgundy_uv,
+    )
+    # Gleaming silver chrome 3-ring spine plate along the high -Z ridge
+    m.add_box(0.0, 0.055, -0.568, 0.680, 0.145, 0.016, uv_top=chrome_uv, uv_front=chrome_uv, uv_back=chrome_uv, uv_side=chrome_uv)
+    # 3 sculpted chrome D-rings curving neatly out to exact Z=-0.580 (and Y <= +0.168)
+    for rx in (-0.240, 0.0, 0.240):
+        m.add_curved_strip(
+            [
+                (rx, 0.005, -0.555),
+                (rx, 0.035, -0.572),
+                (rx, 0.125, -0.572),
+                (rx, 0.155, -0.545),
+            ],
+            width=0.016,
+            thickness=0.016,
+            up_hint=(1.0, 0.0, 0.0),
+            uv=chrome_uv,
+        )
+    return m
+
+
+def build_ruler_bridge() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 1.30 x 0.06 x 0.68m (X: -0.65..+0.65, Y: -0.03..+0.03, Z: -0.34..+0.34)
+    # texture: prop_ruler_wood.png
+    # Horizontal sculpted maple drafting yardstick spanning X [-0.65..+0.65], brass bevel along +Z.
+    wood_uv = uv_rect(0.03, 0.71, 0.97, 0.82)
+    brass_uv = uv_rect(0.03, 0.86, 0.97, 0.97)
+
+    # Contoured Z cross-section stations for the wooden body (X: -0.622..+0.622):
+    # (z, y_top, y_bot) from rear -Z=-0.340 to front brass seam Z=+0.285
+    z_profile = [
+        (-0.340, 0.016, -0.030),  # rear top bevel lip (exact Z=-0.340)
+        (-0.312, 0.030, -0.030),  # rear flat deck shoulder (exact Y=+0.030)
+        (-0.095, 0.030, -0.030),  # outer edge of center finger-grip groove
+        (-0.055, 0.015, -0.030),  # recessed groove floor -Z
+        (0.055, 0.015, -0.030),   # recessed groove floor +Z
+        (0.095, 0.030, -0.030),   # front flat deck shoulder (exact Y=+0.030)
+        (0.205, 0.030, -0.030),   # start of sloped drafting bevel
+        (0.285, 0.008, -0.030),   # wood-to-brass inlay seam
+    ]
+    z_min_w, z_max_w = -0.340, 0.285
+    z_span_w = z_max_w - z_min_w
+    x_wood = 0.624
+
+    for i in range(len(z_profile) - 1):
+        z0, yt0, yb0 = z_profile[i]
+        z1, yt1, yb1 = z_profile[i + 1]
+        t0 = (z0 - z_min_w) / z_span_w
+        t1 = (z1 - z_min_w) / z_span_w
+        # Smoothly slice ruler_top_uv (0.02..0.98, 0.02..0.66) across Z so both tick edges align!
+        seg_top_uv = uv_rect(0.02, 0.02 + t0 * 0.64, 0.98, 0.02 + t1 * 0.64)
+        m.add_hex(
+            (-x_wood, yb0, z0),
+            (x_wood, yb0, z0),
+            (x_wood, yb1, z1),
+            (-x_wood, yb1, z1),
+            (-x_wood, yt0, z0),
+            (x_wood, yt0, z0),
+            (x_wood, yt1, z1),
+            (-x_wood, yt1, z1),
+            uv_top=seg_top_uv,
+            uv_bottom=wood_uv,
+            uv_side=wood_uv,
+            uv_front=wood_uv,
+            uv_back=wood_uv,
+        )
+
+    # Separate inlaid beveled gleaming brass straight-edge strip running full length along +Z (exact Z=+0.340)
+    m.add_hex(
+        (-0.650, -0.030, 0.275),
+        (0.650, -0.030, 0.275),
+        (0.650, -0.028, 0.340),
+        (-0.650, -0.028, 0.340),
+        (-0.650, 0.011, 0.275),
+        (0.650, 0.011, 0.275),
+        (0.650, -0.010, 0.340),
+        (-0.650, -0.010, 0.340),
+        uv_top=brass_uv,
+        uv_bottom=brass_uv,
+        uv_side=brass_uv,
+        uv_front=brass_uv,
+        uv_back=brass_uv,
+    )
+
+    # Left & right brass end-cap binding clips reaching exact X=+-0.650 + tiny brass rivet studs
+    for sgn in (-1.0, 1.0):
+        ex = sgn * 0.634
+        m.add_beveled_box(
+            ex,
+            0.0,
+            -0.030,
+            0.032,
+            0.060,
+            0.618,
+            bevel=0.006,
+            uv_top=brass_uv,
+            uv_front=brass_uv,
+            uv_side=brass_uv,
+            uv_back=brass_uv,
+            uv_bottom=brass_uv,
+        )
+        for rz in (-0.210, 0.145):
+            m.add_cylinder(
+                sgn * 0.634,
+                0.027,
+                rz,
+                0.012,
+                0.010,
+                0.006,
+                segments=6,
+                cap_uv_scale=0.04,
+                wrap_uv_x=(0.03, 0.97),
+                wrap_uv_y=(0.97, 0.86),
+                cap_uv_center=(0.50, 0.915),
+            )
+    return m
+
+
+def build_ironing_board() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 0.84 x 0.86 x 1.95m (X: -0.42..+0.42, Y: -0.43..+0.43, Z: -0.975..+0.975)
+    # texture: prop_ironing_board.png
+    # Low square heel at Y=-0.43, Z=+0.975 rising smoothly to high tapered nose at Y=+0.43, Z=-0.975.
+    skirt_uv = uv_rect(0.03, 0.65, 0.97, 0.76)
+    steel_uv = uv_rect(0.03, 0.81, 0.72, 0.97)
+
+    def board_y_top(z: float) -> float:
+        t = (z + 0.975) / 1.950
+        return 0.430 - t * (0.430 - (-0.362))
+
+    def board_y_bot(z: float) -> float:
+        t = (z + 0.975) / 1.950
+        return 0.366 - t * (0.366 - (-0.430))
+
+    # 5 stations (4 segments) from high tapered nose (-Z=-0.975) to low square heel (+Z=+0.975)
+    stations = [
+        (-0.975, 0.100),  # classic rounded ironing-board nose (width 0.20m)
+        (-0.680, 0.240),  # tapering shoulder (width 0.48m)
+        (-0.220, 0.420),  # full board width (exact X=+-0.42m)
+        (0.520, 0.420),   # full board body (exact X=+-0.42m)
+        (0.975, 0.390),   # softly chamfered heel (width 0.78m)
+    ]
+
+    for i in range(len(stations) - 1):
+        z0, hw0 = stations[i]
+        z1, hw1 = stations[i + 1]
+        t0 = (z0 + 0.975) / 1.950
+        t1 = (z1 + 0.975) / 1.950
+        seg_fabric_uv = uv_rect(0.02, 0.02 + t0 * 0.58, 0.98, 0.02 + t1 * 0.58)
+
+        yt0, yb0 = board_y_top(z0), board_y_bot(z0)
+        yt1, yb1 = board_y_top(z1), board_y_bot(z1)
+        ym0, ym1 = yt0 - 0.022, yt1 - 0.022
+        tw0, tw1 = hw0 * 0.88, hw1 * 0.88
+
+        # Lower wrapped quilted fabric skirt + steel underside
+        m.add_hex(
+            (-hw0, yb0, z0),
+            (hw0, yb0, z0),
+            (hw1, yb1, z1),
+            (-hw1, yb1, z1),
+            (-hw0, ym0, z0),
+            (hw0, ym0, z0),
+            (hw1, ym1, z1),
+            (-hw1, ym1, z1),
+            uv_top=skirt_uv,
+            uv_bottom=steel_uv,
+            uv_side=skirt_uv,
+            uv_front=skirt_uv,
+            uv_back=skirt_uv,
+        )
+        # Upper beveled padded cotton deck crown
+        m.add_hex(
+            (-hw0, ym0, z0),
+            (hw0, ym0, z0),
+            (hw1, ym1, z1),
+            (-hw1, ym1, z1),
+            (-tw0, yt0, z0),
+            (tw0, yt0, z0),
+            (tw1, yt1, z1),
+            (-tw1, yt1, z1),
+            uv_top=seg_fabric_uv,
+            uv_bottom=skirt_uv,
+            uv_side=seg_fabric_uv,
+            uv_front=seg_fabric_uv,
+            uv_back=seg_fabric_uv,
+        )
+
+    # Crisscrossing tubular chrome X-frame legs underneath (strictly inside AABB, resting on Y=-0.430)
+    for sgn in (-1.0, 1.0):
+        # Strut A: high front mount -> rear floor foot
+        m.add_curved_strip(
+            [(sgn * 0.210, 0.165, -0.520), (sgn * 0.285, -0.405, 0.280)],
+            width=0.026,
+            thickness=0.026,
+            up_hint=(1.0, 0.0, 0.0),
+            uv=steel_uv,
+        )
+        # Strut B: rear underside mount -> front floor foot
+        m.add_curved_strip(
+            [(sgn * 0.245, -0.155, 0.280), (sgn * 0.285, -0.405, -0.520)],
+            width=0.026,
+            thickness=0.026,
+            up_hint=(1.0, 0.0, 0.0),
+            uv=steel_uv,
+        )
+
+    # 2 floor T-foot chrome crossbars + central X-pivot hinge crossbar
+    m.add_box(0.0, -0.405, 0.280, 0.610, 0.026, 0.026, uv_top=steel_uv, uv_front=steel_uv, uv_side=steel_uv)
+    m.add_box(0.0, -0.405, -0.520, 0.610, 0.026, 0.026, uv_top=steel_uv, uv_front=steel_uv, uv_side=steel_uv)
+    m.add_box(0.0, -0.223, 0.030, 0.540, 0.022, 0.022, uv_top=steel_uv, uv_front=steel_uv, uv_side=steel_uv)
+
+    # 4 dark rubber leg caps touching exact Y=-0.430 (-0.405 - 0.025 = -0.430)
+    for fx in (-0.315, 0.315):
+        for fz in (-0.520, 0.280):
+            m.add_cylinder_x(
+                fx,
+                -0.405,
+                fz,
+                0.025,
+                0.025,
+                0.048,
+                segments=6,
+                cap_uv_scale=0.06,
+                wrap_uv_x=(0.78, 0.97),
+                wrap_uv_y=(0.97, 0.81),
+                cap_uv_center=(0.875, 0.89),
+            )
+
+    # Wire iron-rest rack tucked neatly under the sloped heel
+    m.add_curved_strip(
+        [
+            (-0.210, board_y_bot(0.560) - 0.010, 0.560),
+            (-0.210, board_y_bot(0.870) - 0.022, 0.870),
+            (0.210, board_y_bot(0.870) - 0.022, 0.870),
+            (0.210, board_y_bot(0.560) - 0.010, 0.560),
+        ],
+        width=0.018,
+        thickness=0.018,
+        up_hint=(0.0, 1.0, 0.0),
+        uv=steel_uv,
+    )
+    return m
+
+
+def build_pallet_ramp() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 1.15 x 0.46 x 1.45m (X: -0.575..+0.575, Y: -0.23..+0.23, Z: -0.725..+0.725)
+    # texture: prop_pallet_wood.png
+    # Sloped wooden shipping pallet rising smoothly from Y=-0.23 at Z=+0.725 up to Y=+0.23 at Z=-0.725.
+    stringer_uv = uv_rect(0.03, 0.68, 0.97, 0.97)
+
+    plank_thick = 0.034
+
+    def deck_y_top(z: float) -> float:
+        t = (z + 0.725) / 1.450
+        return 0.230 - t * (0.230 - (-0.230 + plank_thick))
+
+    def deck_y_bot(z: float) -> float:
+        return deck_y_top(z) - plank_thick
+
+    # 7 separate transverse pine top deck slats spanning full width X=-0.575..+0.575 w/ crisp 0.026m gaps
+    n_planks = 7
+    gap = 0.026
+    plank_d = (1.450 - (n_planks - 1) * gap) / n_planks
+    for i in range(n_planks):
+        z0 = -0.725 + i * (plank_d + gap)
+        z1 = z0 + plank_d
+        t0 = (z0 + 0.725) / 1.450
+        t1 = (z1 + 0.725) / 1.450
+        seg_plank_uv = uv_rect(0.02, 0.02 + t0 * 0.61, 0.98, 0.02 + t1 * 0.61)
+        yt0, yb0 = deck_y_top(z0), deck_y_bot(z0)
+        yt1, yb1 = deck_y_top(z1), deck_y_bot(z1)
+        m.add_hex(
+            (-0.575, yb0, z0),
+            (0.575, yb0, z0),
+            (0.575, yb1, z1),
+            (-0.575, yb1, z1),
+            (-0.575, yt0, z0),
+            (0.575, yt0, z0),
+            (0.575, yt1, z1),
+            (-0.575, yt1, z1),
+            uv_top=seg_plank_uv,
+            uv_bottom=stringer_uv,
+            uv_side=stringer_uv,
+            uv_front=stringer_uv,
+            uv_back=stringer_uv,
+        )
+
+    # 3 sturdy longitudinal support stringer beams running underneath along the slope (X=-0.50, 0, +0.50)
+    z_sb, z_sf = -0.710, 0.640
+    for sx_c in (-0.500, 0.0, 0.500):
+        hw = 0.042
+        m.add_hex(
+            (sx_c - hw, 0.075, z_sb),
+            (sx_c + hw, 0.075, z_sb),
+            (sx_c + hw, -0.230, z_sf),
+            (sx_c - hw, -0.230, z_sf),
+            (sx_c - hw, deck_y_bot(z_sb), z_sb),
+            (sx_c + hw, deck_y_bot(z_sb), z_sb),
+            (sx_c + hw, deck_y_bot(z_sf), z_sf),
+            (sx_c - hw, deck_y_bot(z_sf), z_sf),
+            uv_top=stringer_uv,
+            uv_bottom=stringer_uv,
+            uv_side=stringer_uv,
+            uv_front=stringer_uv,
+            uv_back=stringer_uv,
+        )
+
+    def stringer_y_bot(z: float) -> float:
+        t = (z - z_sb) / (z_sf - z_sb)
+        return 0.075 + t * (-0.230 - 0.075)
+
+    # 3 bottom deck cross-slats bolted underneath the stringers along the slope
+    for cz_bot in (-0.610, -0.140, 0.300):
+        zb0, zb1 = cz_bot - 0.075, cz_bot + 0.075
+        yt0 = stringer_y_bot(zb0)
+        yt1 = stringer_y_bot(zb1)
+        yb0 = max(-0.230, yt0 - 0.024)
+        yb1 = max(-0.230, yt1 - 0.024)
+        m.add_hex(
+            (-0.560, yb0, zb0),
+            (0.560, yb0, zb0),
+            (0.560, yb1, zb1),
+            (-0.560, yb1, zb1),
+            (-0.560, yt0, zb0),
+            (0.560, yt0, zb0),
+            (0.560, yt1, zb1),
+            (-0.560, yt1, zb1),
+            uv_top=stringer_uv,
+            uv_bottom=stringer_uv,
+            uv_side=stringer_uv,
+            uv_front=stringer_uv,
+            uv_back=stringer_uv,
+        )
+
+    # 6 sturdy wooden prop block feet grounding the mid & rear of the pallet cleanly to exact Y=-0.230
+    for bx in (-0.500, 0.0, 0.500):
+        # Rear corner/center prop blocks (Z: -0.69..-0.53, Y: -0.230..+0.075)
+        m.add_box(bx, -0.0775, -0.610, 0.095, 0.305, 0.150, uv_top=stringer_uv, uv_front=stringer_uv, uv_side=stringer_uv, uv_back=stringer_uv)
+        # Mid prop blocks (Z: -0.21..-0.07, Y: -0.230..-0.045)
+        m.add_box(bx, -0.1375, -0.140, 0.095, 0.185, 0.140, uv_top=stringer_uv, uv_front=stringer_uv, uv_side=stringer_uv, uv_back=stringer_uv)
+    return m
+
+
+def build_kitchen_island() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 1.70 x 0.86 x 1.35m (X: -0.85..+0.85, Y: -0.43..+0.43, Z: -0.675..+0.675)
+    # texture: prop_counter_top.png (EXISTING)
+    formica_uv = uv_rect(0.02, 0.02, 0.98, 0.46)
+    cabinet_uv = uv_rect(0.02, 0.54, 0.48, 0.98)
+    body_uv = uv_rect(0.04, 0.56, 0.16, 0.72)
+    metal_uv = uv_rect(0.54, 0.54, 0.98, 0.98)
+
+    # Thick beveled overhanging butcher-block / prep countertop (top flat at exact Y=+0.430)
+    m.add_beveled_box(
+        0.0,
+        0.385,
+        0.0,
+        1.700,
+        0.090,
+        1.350,
+        bevel=0.015,
+        bevel_bottom=False,
+        uv_top=formica_uv,
+        uv_front=formica_uv,
+        uv_side=formica_uv,
+        uv_back=formica_uv,
+        uv_bottom=body_uv,
+    )
+
+    # Recessed cabinet apron (Y: +0.160..+0.340, 1.46 x 0.18 x 1.12m; omit hidden top face)
+    ax0, ax1 = -0.730, 0.730
+    ay0, ay1 = 0.160, 0.340
+    az0, az1 = -0.560, 0.560
+    m.add_quad((ax0, ay0, az1), (ax1, ay0, az1), (ax1, ay1, az1), (ax0, ay1, az1), *body_uv)
+    m.add_quad((ax1, ay0, az0), (ax0, ay0, az0), (ax0, ay1, az0), (ax1, ay1, az0), *body_uv)
+    m.add_quad((ax0, ay0, az0), (ax0, ay0, az1), (ax0, ay1, az1), (ax0, ay1, az0), *body_uv)
+    m.add_quad((ax1, ay0, az1), (ax1, ay0, az0), (ax1, ay1, az0), (ax1, ay1, az1), *body_uv)
+    m.add_quad((ax0, ay0, az0), (ax1, ay0, az0), (ax1, ay0, az1), (ax0, ay0, az1), *body_uv)
+
+    def add_beveled_drawer(cx: float, cy: float, z_base: float, sx: float, sy: float, depth: float, facing: float) -> None:
+        """5-quad chamfered drawer panel + sleek 6-tri brushed steel pull bar on +Z (facing=+1) or -Z (facing=-1)."""
+        b = 0.008
+        x0, x1 = cx - sx * 0.5, cx + sx * 0.5
+        y0, y1 = cy - sy * 0.5, cy + sy * 0.5
+        ix0, ix1, iy0, iy1 = x0 + b, x1 - b, y0 + b, y1 - b
+        zf = z_base + facing * depth
+        if facing > 0.0:
+            m.add_quad((ix0, iy0, zf), (ix1, iy0, zf), (ix1, iy1, zf), (ix0, iy1, zf), *cabinet_uv)
+            m.add_quad((ix0, iy1, zf), (ix1, iy1, zf), (x1, y1, z_base), (x0, y1, z_base), *body_uv)
+            m.add_quad((x0, y0, z_base), (x1, y0, z_base), (ix1, iy0, zf), (ix0, iy0, zf), *body_uv)
+            m.add_quad((x0, y0, z_base), (ix0, iy0, zf), (ix0, iy1, zf), (x0, y1, z_base), *body_uv)
+            m.add_quad((ix1, iy0, zf), (x1, y0, z_base), (x1, y1, z_base), (ix1, iy1, zf), *body_uv)
+        else:
+            m.add_quad((ix1, iy0, zf), (ix0, iy0, zf), (ix0, iy1, zf), (ix1, iy1, zf), *cabinet_uv)
+            m.add_quad((ix1, iy1, zf), (ix0, iy1, zf), (x0, y1, z_base), (x1, y1, z_base), *body_uv)
+            m.add_quad((x1, y0, z_base), (x0, y0, z_base), (ix0, iy0, zf), (ix1, iy0, zf), *body_uv)
+            m.add_quad((ix0, iy0, zf), (x0, y0, z_base), (x0, y1, z_base), (ix0, iy1, zf), *body_uv)
+            m.add_quad((x1, y0, z_base), (ix1, iy0, zf), (ix1, iy1, zf), (x1, y1, z_base), *body_uv)
+
+        # Sleek beveled steel pull bar (triangular-prism handle bar = 6 tris)
+        px0, px1 = cx - 0.085, cx + 0.085
+        py_lo, py_hi = cy + 0.012, cy + 0.032
+        py_mid = (py_lo + py_hi) * 0.5
+        zp = zf + facing * 0.022
+        if facing > 0.0:
+            m.add_quad((px0, py_lo, zf), (px1, py_lo, zf), (px1, py_mid, zp), (px0, py_mid, zp), *metal_uv)
+            m.add_quad((px0, py_mid, zp), (px1, py_mid, zp), (px1, py_hi, zf), (px0, py_hi, zf), *metal_uv)
+            m.add_tri((px0, py_lo, zf), (px0, py_mid, zp), (px0, py_hi, zf), metal_uv[0], metal_uv[1], metal_uv[2])
+            m.add_tri((px1, py_hi, zf), (px1, py_mid, zp), (px1, py_lo, zf), metal_uv[0], metal_uv[1], metal_uv[2])
+        else:
+            m.add_quad((px1, py_lo, zf), (px0, py_lo, zf), (px0, py_mid, zp), (px1, py_mid, zp), *metal_uv)
+            m.add_quad((px1, py_mid, zp), (px0, py_mid, zp), (px0, py_hi, zf), (px1, py_hi, zf), *metal_uv)
+            m.add_tri((px0, py_hi, zf), (px0, py_mid, zp), (px0, py_lo, zf), metal_uv[0], metal_uv[1], metal_uv[2])
+            m.add_tri((px1, py_lo, zf), (px1, py_mid, zp), (px1, py_hi, zf), metal_uv[0], metal_uv[1], metal_uv[2])
+
+    # 3 beveled drawer fronts + brushed steel pulls on BOTH +Z and -Z sides (360° detail)
+    for facing, zb in ((1.0, 0.560), (-1.0, -0.560)):
+        for dx in (-0.430, 0.0, 0.430):
+            add_beveled_drawer(dx, 0.250, zb, 0.390, 0.135, 0.026, facing)
+
+    # 4 sturdy corner leg posts (Y: -0.320..+0.340; open top/bottom plugged into countertop & casters)
+    for lx in (-0.680, 0.680):
+        for lz in (-0.510, 0.510):
+            x0, x1 = lx - 0.048, lx + 0.048
+            z0, z1 = lz - 0.048, lz + 0.048
+            y0, y1 = -0.320, 0.340
+            m.add_quad((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1), *body_uv)
+            m.add_quad((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0), *body_uv)
+            m.add_quad((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0), *body_uv)
+            m.add_quad((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1), *body_uv)
+
+    # Open lower storage shelf (Y: -0.220..-0.160)
+    m.add_box(0.0, -0.190, 0.0, 1.380, 0.060, 1.040, uv_top=formica_uv, uv_front=body_uv, uv_side=body_uv, uv_back=body_uv, uv_bottom=body_uv)
+
+    # Twin U-shaped brushed stainless steel side towel bars on +X and -X (tucked inside X=+-0.85)
+    for sgn in (-1.0, 1.0):
+        m.add_curved_strip(
+            [
+                (sgn * 0.725, 0.245, -0.360),
+                (sgn * 0.815, 0.245, -0.360),
+                (sgn * 0.815, 0.245, 0.360),
+                (sgn * 0.725, 0.245, 0.360),
+            ],
+            width=0.022,
+            thickness=0.022,
+            up_hint=(0.0, 1.0, 0.0),
+            uv=metal_uv,
+            closed_caps=False,
+        )
+
+    # 4 steel caster fork yokes + 4 chunky rolling caster wheels touching exact Y=-0.430
+    for lx in (-0.680, 0.680):
+        for lz in (-0.510, 0.510):
+            # Tapered steel caster fork yoke (4 vertical faces = 8 tris)
+            fx0, fx1 = lx - 0.030, lx + 0.030
+            fz0, fz1 = lz - 0.030, lz + 0.030
+            fy0, fy1 = -0.382, -0.320
+            m.add_quad((fx0, fy0, fz1), (fx1, fy0, fz1), (fx1, fy1, fz1), (fx0, fy1, fz1), *metal_uv)
+            m.add_quad((fx1, fy0, fz0), (fx0, fy0, fz0), (fx0, fy1, fz0), (fx1, fy1, fz0), *metal_uv)
+            m.add_quad((fx0, fy0, fz0), (fx0, fy0, fz1), (fx0, fy1, fz1), (fx0, fy1, fz0), *metal_uv)
+            m.add_quad((fx1, fy0, fz1), (fx1, fy0, fz0), (fx1, fy1, fz0), (fx1, fy1, fz1), *metal_uv)
+            # Rolling wheel (y=-0.380, r=0.050 -> exact bottom Y=-0.430)
+            m.add_cylinder_x(
+                lx,
+                -0.380,
+                lz,
+                0.050,
+                0.050,
+                0.044,
+                segments=6,
+                cap_uv_scale=0.12,
+                wrap_uv_x=(0.54, 0.98),
+                wrap_uv_y=(0.98, 0.54),
+                cap_uv_center=(0.76, 0.76),
+            )
+    return m
+
+
+def build_display_pyramid() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # 2.10 x 1.14 x 2.10m (X: -1.05..+1.05, Y: -0.57..+0.57, Z: -1.05..+1.05)
+    # texture: prop_display_pyramid.png
+    # 3-tier octagonal Blockbuster VHS display pyramid matching exact steppedTiers heights & diameters!
+    header_uv = uv_rect(0.53, 0.03, 0.97, 0.47)
+
+    # Helper to build one octagonal tier: plinth + colorful VHS frieze + flared gold/blue neon header + flat top terrace
+    def add_pyramid_tier(
+        y_bot: float,
+        y_plinth: float,
+        y_frieze: float,
+        y_bevel: float,
+        y_top: float,
+        r_plinth: float,
+        r_frieze: float,
+        r_outer: float,
+        cap_bottom: bool,
+    ) -> None:
+        # Deep navy plinth base trim
+        m.add_lathe(
+            0.0,
+            0.0,
+            [(y_bot, r_plinth), (y_plinth, r_plinth)],
+            segments=8,
+            wrap_uv_x=(0.03, 0.47),
+            wrap_uv_y=(0.47, 0.03),
+            cap_bottom=cap_bottom,
+            cap_top=False,
+            cap_uv_center=(0.25, 0.25),
+            cap_uv_scale=0.18,
+        )
+        # Recessed colorful VHS spine & box-art frieze
+        m.add_lathe(
+            0.0,
+            0.0,
+            [(y_plinth, r_frieze), (y_frieze, r_frieze)],
+            segments=8,
+            wrap_uv_x=(0.02, 0.98),
+            wrap_uv_y=(0.98, 0.52),
+            cap_bottom=False,
+            cap_top=False,
+        )
+        # Projecting beveled Blockbuster gold/blue header rim + flat royal-blue speckled laminate terrace cap
+        m.add_lathe(
+            0.0,
+            0.0,
+            [(y_frieze, r_frieze), (y_bevel, r_outer), (y_top, r_outer)],
+            segments=8,
+            wrap_uv_x=(0.53, 0.97),
+            wrap_uv_y=(0.47, 0.03),
+            cap_bottom=False,
+            cap_top=True,
+            cap_top_uv_center=(0.25, 0.25),
+            cap_top_uv_scale=0.20,
+        )
+
+    # Tier 1 octagonal plinth (r_outer=1.05m, diameter 2.10m, Y: -0.57..-0.19)
+    add_pyramid_tier(-0.570, -0.510, -0.260, -0.235, -0.190, 1.010, 0.990, 1.050, cap_bottom=True)
+    # Tier 2 octagonal shelf (r_outer=0.72m, diameter 1.44m, Y: -0.19..+0.19)
+    add_pyramid_tier(-0.190, -0.140, 0.120, 0.145, 0.190, 0.690, 0.670, 0.720, cap_bottom=False)
+    # Tier 3 octagonal crown podium (r_outer=0.41m, diameter 0.82m, Y: +0.19..+0.57)
+    add_pyramid_tier(0.190, 0.240, 0.490, 0.515, 0.570, 0.380, 0.370, 0.410, cap_bottom=False)
+
+    # 8 sculpted octagonal corner accent pilasters/bezel ribs around Tiers 1 & 2 (strictly inside r_outer!)
+    def add_corner_pilasters(y0: float, y1: float, r_base: float, r_tip: float, da: float) -> None:
+        uv0, uv1, uv2, uv3 = header_uv
+        for i in range(8):
+            a = (i / 8.0) * math.tau
+            a_lo, a_hi = a - da, a + da
+            p_hi_b = (math.cos(a_hi) * r_base, y0, math.sin(a_hi) * r_base)
+            p_hi_t = (math.cos(a_hi) * r_base, y1, math.sin(a_hi) * r_base)
+            p_tp_b = (math.cos(a) * r_tip, y0, math.sin(a) * r_tip)
+            p_tp_t = (math.cos(a) * r_tip, y1, math.sin(a) * r_tip)
+            p_lo_b = (math.cos(a_lo) * r_base, y0, math.sin(a_lo) * r_base)
+            p_lo_t = (math.cos(a_lo) * r_base, y1, math.sin(a_lo) * r_base)
+            # Two outward angled bezel faces + top & bottom cap tris
+            m.add_quad(p_hi_b, p_tp_b, p_tp_t, p_hi_t, uv0, uv1, uv2, uv3)
+            m.add_quad(p_tp_b, p_lo_b, p_lo_t, p_tp_t, uv0, uv1, uv2, uv3)
+            m.add_tri(p_hi_t, p_tp_t, p_lo_t, uv0, uv1, uv2)
+            m.add_tri(p_hi_b, p_lo_b, p_tp_b, uv0, uv1, uv2)
+
+    add_corner_pilasters(-0.560, -0.250, 0.985, 1.036, 0.055)
+    add_corner_pilasters(-0.180, 0.130, 0.665, 0.708, 0.068)
+    return m
+
+
 def main() -> None:
     docs_out = Path(__file__).resolve().parents[2] / "docs" / "assets" / "models"
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -3184,13 +4132,22 @@ def main() -> None:
         "couch_sofa": build_couch_sofa,
         "tv_stand": build_tv_stand,
         "magazine_pile": build_magazine_pile,
-        # 6 researched sculpted props & landmarks (53 total)
+        # 6 researched sculpted props & landmarks
         "desk_phone": build_desk_phone,
         "cash_register": build_cash_register,
         "shopping_cart": build_shopping_cart,
         "copy_machine": build_copy_machine,
         "mall_bench": build_mall_bench,
         "mall_fountain": build_mall_fountain,
+        # 6 natural climb / bridge objects + 2 central vertical zone landmarks (61 total)
+        "skateboard_ramp": build_skateboard_ramp,
+        "book_steps": build_book_steps,
+        "binder_ramp": build_binder_ramp,
+        "ruler_bridge": build_ruler_bridge,
+        "ironing_board": build_ironing_board,
+        "pallet_ramp": build_pallet_ramp,
+        "kitchen_island": build_kitchen_island,
+        "display_pyramid": build_display_pyramid,
     }
     for name, fn in builders.items():
         mesh = fn()

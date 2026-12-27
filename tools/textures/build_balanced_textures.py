@@ -2209,6 +2209,869 @@ def make_mall_fountain() -> Image.Image:
     return img
 
 
+def make_skateboard_90s() -> Image.Image:
+    """90s radical street skateboard ramp/prop atlas (64x64).
+    Top half (x=0..63, y=0..31): dark charcoal speckled grip tape w/ shoe scuffs, 2x4 truck bolts & 1px maple trim.
+    Bottom-left (x=0..39, y=32..63): radical 90s teal, hot magenta & electric yellow flame/zigzag deck art on deep purple-black.
+    Bottom-right upper (x=40..63, y=32..47): 3px maple ply edge strip (y=32..34) + brushed cast-aluminum truck metal w/ bolts.
+    Bottom-right lower (x=40..63, y=48..63): vibrant crimson-red urethane wheel patch w/ cream/gold bearing hub at (52, 56).
+    """
+    img = Image.new("RGB", (64, 64), (34, 36, 40))
+    px = img.load()
+
+    # Top half (x=0..63, y=0..31): Dark charcoal speckled grip tape (~34, 36, 40)
+    for y in range(32):
+        for x in range(64):
+            h = (x * 41 + y * 73 + (x ^ y) * 29) % 31
+            if h == 0:
+                v = 92  # crisp quartz sparkle grit
+            elif h in (3, 11, 19):
+                v = 58  # light salt grit fleck
+            elif h in (6, 15, 24):
+                v = 22  # deep pepper pore
+            else:
+                v = 34 + ((x * 7 + y * 13) % 3 - 1) * 3
+            px[x, y] = (_clamp8(v), _clamp8(v + 2), _clamp8(v + 6))
+
+    # Subtle pale-grey skate shoe ollie scuff lines across middle of grip tape
+    scuffs = [
+        (19, 12, 31, 7), (21, 16, 35, 10), (24, 22, 37, 16),
+        (35, 19, 45, 14), (17, 24, 28, 19), (30, 13, 42, 8),
+    ]
+    for x0, y0, x1, y1 in scuffs:
+        steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for s in range(steps + 1):
+            sx = int(round(x0 + (x1 - x0) * s / steps))
+            sy = int(round(y0 + (y1 - y0) * s / steps))
+            for dy in (0, 1):
+                ny = sy + dy
+                if 1 <= sx <= 62 and 1 <= ny <= 30:
+                    boost = 34 if dy == 0 else 16
+                    if (sx + ny) % 4 != 0:
+                        r, g, b = px[sx, ny]
+                        px[sx, ny] = (_clamp8(r + boost), _clamp8(g + boost), _clamp8(b + boost - 2))
+
+    # Bottom-left (x=0..39, y=32..63): Radical 90s flame/zigzag deck underside on deep purple-black (~28, 22, 46)
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(40):
+            # Subtle gloss sheen on deep purple-black lacquer base
+            sheen = int(math.sin((x * 0.16 + ly * 0.22)) * 5)
+            grain = ((x * 5 + y * 11) % 3 - 1) * 2
+            px[x, y] = (_clamp8(28 + sheen + grain), _clamp8(22 + sheen + grain), _clamp8(46 + sheen + grain))
+
+    d = ImageDraw.Draw(img)
+    # Sweeping 90s electric teal outer zigzag/flame wave
+    teal_flame = [
+        (1, 35), (13, 35), (8, 41), (25, 37), (18, 44), (36, 40), (27, 48),
+        (38, 49), (26, 55), (34, 59), (16, 57), (22, 61), (1, 61),
+    ]
+    d.polygon(teal_flame, fill=(24, 188, 182))
+    # Bright cyan flame-edge highlight along upper crest
+    d.line([(2, 36), (12, 36), (9, 40), (23, 38), (19, 43), (34, 41)], fill=(96, 238, 232))
+
+    # Hot magenta mid flame/lightning jagged layer
+    magenta_flame = [
+        (1, 38), (11, 39), (6, 44), (21, 41), (14, 48), (31, 45), (22, 52),
+        (33, 54), (19, 57), (10, 56), (14, 60), (1, 59),
+    ]
+    d.polygon(magenta_flame, fill=(226, 48, 138))
+    d.line([(2, 39), (10, 40), (7, 44), (19, 42), (15, 47), (29, 46)], fill=(252, 114, 186))
+
+    # Electric yellow inner lightning/flame core
+    yellow_flame = [
+        (1, 42), (9, 43), (5, 47), (17, 46), (11, 51), (25, 49), (17, 54),
+        (23, 56), (9, 56), (1, 55),
+    ]
+    d.polygon(yellow_flame, fill=(252, 218, 46))
+    d.line([(2, 46), (14, 47), (10, 51), (21, 50)], fill=(255, 248, 162))
+
+    # 90s Memphis accent sparks in the purple-black field
+    d.polygon([(33, 34), (35, 36), (33, 38), (31, 36)], fill=(252, 218, 46))
+    d.rectangle([35, 55, 37, 57], fill=(24, 188, 182))
+    d.point((28, 34), fill=(226, 48, 138))
+    d.point((37, 45), fill=(252, 218, 46))
+    d.rectangle([0, 32, 39, 63], outline=(18, 14, 32))
+
+    # Bottom-right upper (x=40..63, y=32..47):
+    # Top 3px (y=32..34): thin warm laminated maple wood ply edge strip
+    ply_colors = [(222, 174, 108), (166, 106, 58), (206, 154, 90)]
+    for row_i, (pr, pg, pb) in enumerate(ply_colors):
+        y = 32 + row_i
+        for x in range(40, 64):
+            g = int(math.sin(x * 0.45 + row_i * 1.7) * 7)
+            px[x, y] = (_clamp8(pr + g), _clamp8(pg + int(g * 0.8)), _clamp8(pb + int(g * 0.6)))
+
+    # y=35..47, x=40..63: Brushed cast-aluminum skate truck metal (~176, 184, 192)
+    for y in range(35, 48):
+        ly = y - 35
+        cyl = math.sin((ly / 12.0) * math.pi)
+        for x in range(40, 64):
+            lx = x - 40
+            diag = int(math.sin((lx * 0.28 + ly * 0.22)) * 12)
+            brush = (((x * 5 + y * 11) % 3) - 1) * 3
+            glint = 32 if ly in (3, 4) else (-20 if ly in (9, 10) else 0)
+            v = int(146 + cyl * 38) + diag + brush + glint
+            px[x, y] = (_clamp8(v - 6), _clamp8(v), _clamp8(v + 8))
+
+    # Crisp truck metal border + kingpin & baseplate hex bolts
+    d.rectangle([40, 35, 63, 47], outline=(94, 102, 114))
+    for bx, by in ((47, 41), (56, 41)):
+        d.rectangle([bx - 2, by - 2, bx + 2, by + 2], fill=(96, 104, 116))
+        d.rectangle([bx - 1, by - 1, bx + 1, by + 1], fill=(208, 216, 226))
+        d.point((bx - 1, by - 1), fill=(246, 250, 255))
+        d.point((bx, by), fill=(68, 74, 84))
+
+    # Bottom-right lower (x=40..63, y=48..63): Vibrant crimson-red urethane wheel patch (~224, 48, 52)
+    # Bright cream/gold concentric bearing hub ring centered at (52, 56) -> UV (0.8125, 0.875)
+    cx, cy = 52.0, 56.0
+    for y in range(48, 64):
+        for x in range(40, 64):
+            dx = x - cx
+            dy = y - cy
+            dist = math.hypot(dx, dy)
+            if dist <= 1.5:
+                # Steel axle nut
+                r, g, b = (198, 206, 216) if (dx < 0 and dy < 0) else (52, 56, 66)
+            elif dist <= 3.3:
+                # Bright cream/gold concentric bearing hub ring
+                if dist <= 2.3:
+                    r, g, b = 224, 174, 58   # warm gold bearing race
+                else:
+                    r, g, b = (255, 246, 202) if (dx + dy < 0.5) else (242, 212, 116)
+            elif dist <= 4.3:
+                # Deep crimson bearing recess ring
+                r, g, b = 128, 20, 26
+            else:
+                # Glossy crimson-red urethane wheel body with specular highlight
+                shade = int(max(-36, min(28, -(dx * 2.2 + dy * 2.4))))
+                rim = -22 if dist > 7.6 else 0
+                r = _clamp8(224 + shade + rim)
+                g = _clamp8(48 + max(0, shade) + (rim // 2))
+                b = _clamp8(52 + max(0, shade) + (rim // 2))
+                if 5.0 <= dist <= 6.8 and dx < -1.0 and dy < -1.0:
+                    r, g, b = 252, 128, 126  # crisp urethane gloss glint
+            px[x, y] = (r, g, b)
+    d.rectangle([40, 48, 63, 63], outline=(136, 22, 28))
+
+    # Grip tape 2 clusters of 4 tiny silver deck truck-bolt dots
+    for cx_base in (12, 47):
+        for bx in (cx_base, cx_base + 4):
+            for by in (11, 19):
+                d.rectangle([bx, by, bx + 1, by + 1], fill=(78, 84, 94))
+                d.point((bx, by), fill=(224, 232, 240))
+
+    # Crisp 1px warm maple deck edge trim around grip tape top half (x=0..63, y=0..31)
+    d.rectangle([0, 0, 63, 31], outline=(206, 158, 96))
+    d.line([(0, 0), (63, 0)], fill=(228, 184, 120))
+    d.line([(0, 31), (63, 31)], fill=(168, 122, 68))
+
+    return img
+
+
+def make_book_steps() -> Image.Image:
+    """90s stacked hardcover textbooks & encyclopedia atlas (64x64).
+    Top-left (x=0..31, y=0..23): Crimson Encyclopedia cover w/ gold foil title band & embossed frame.
+    Top-right (x=32..63, y=0..23): Collegiate Navy Textbook w/ yellow/cream spine stripe & 90s math emblem.
+    Mid-left (x=0..31, y=24..47): Emerald Biology/Science Textbook w/ bright teal/white header & serif bars.
+    Mid-right (x=32..63, y=24..47): Warm Ochre/Mustard History Atlas w/ burgundy spine band & gold ribs.
+    Bottom strip (x=0..63, y=48..63): Warm cream/ivory stacked paper page edges w/ crisp horizontal strata.
+    """
+    img = Image.new("RGB", (64, 64), (186, 38, 44))
+    px = img.load()
+
+    def _fill_cloth(x0: int, y0: int, x1: int, y1: int, base_rgb: tuple[int, int, int]) -> None:
+        br, bg, bb = base_rgb
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                weave = (((x * 11 + y * 17) % 3) - 1) * 3
+                linen = 3 if ((x + y) % 2 == 0) else -2
+                px[x, y] = (_clamp8(br + weave + linen), _clamp8(bg + weave + linen), _clamp8(bb + weave + linen))
+
+    # Fill 4 hardcover book quadrants with subtle buckram cloth texture
+    _fill_cloth(0, 0, 31, 23, (186, 38, 44))     # Crimson Encyclopedia
+    _fill_cloth(32, 0, 63, 23, (34, 66, 146))    # Collegiate Navy Textbook
+    _fill_cloth(0, 24, 31, 47, (32, 134, 86))    # Emerald Biology/Science
+    _fill_cloth(32, 24, 63, 47, (214, 154, 38))  # Warm Ochre History Atlas
+
+    # Bottom strip (x=0..63, y=48..63): Warm cream/ivory stacked paper page edges (~238, 230, 206)
+    for y in range(48, 64):
+        ly = y - 48
+        if y == 48:
+            br, bg, bb = 136, 124, 102  # subtle top cover overhang shadow
+        elif y == 49:
+            br, bg, bb = 178, 168, 144
+        elif y == 62:
+            br, bg, bb = 178, 168, 144
+        elif y == 63:
+            br, bg, bb = 132, 120, 98   # subtle bottom cover shadow
+        elif ly % 2 == 1:
+            br, bg, bb = 194, 184, 160  # crisp fine horizontal lined page strata
+        elif ly % 4 == 0:
+            br, bg, bb = 244, 238, 214  # sunlit page crest
+        else:
+            br, bg, bb = 236, 228, 202
+        for x in range(64):
+            n = ((x * 7 + y * 13) % 3 - 1) * 3
+            px[x, y] = (_clamp8(br + n), _clamp8(bg + n), _clamp8(bb + n))
+
+    d = ImageDraw.Draw(img)
+
+    # 1) Top-left (x=0..31, y=0..23): Crimson Encyclopedia cover
+    d.rectangle([0, 0, 31, 23], outline=(108, 18, 24))
+    d.line([(1, 1), (30, 1)], fill=(224, 78, 82))
+    d.line([(1, 1), (1, 22)], fill=(218, 72, 76))
+    # Spine hinge groove
+    d.line([(3, 2), (3, 21)], fill=(124, 22, 28))
+    d.line([(4, 2), (4, 21)], fill=(216, 68, 72))
+    # Embossed gold foil frame border
+    d.rectangle([6, 3, 28, 20], outline=(236, 190, 58))
+    d.line([(6, 3), (28, 3)], fill=(254, 228, 118))
+    d.rectangle([7, 4, 27, 19], outline=(136, 24, 30))
+    # Gold foil title band + crimson serif bars
+    d.rectangle([8, 6, 26, 11], fill=(238, 194, 62))
+    d.line([(8, 6), (26, 6)], fill=(255, 234, 134))
+    d.line([(10, 8), (24, 8)], fill=(142, 24, 30))
+    d.line([(12, 10), (22, 10)], fill=(142, 24, 30))
+    # Gold encyclopedia crest diamond below title
+    d.polygon([(17, 13), (20, 15), (17, 17), (14, 15)], fill=(248, 212, 86))
+    d.point((17, 15), fill=(186, 38, 44))
+
+    # 2) Top-right (x=32..63, y=0..23): Collegiate Navy Textbook cover
+    d.rectangle([32, 0, 63, 23], outline=(18, 36, 88))
+    d.line([(33, 1), (62, 1)], fill=(72, 108, 194))
+    d.line([(33, 1), (33, 22)], fill=(66, 102, 188))
+    # Crisp yellow/cream collegiate spine stripe
+    d.rectangle([35, 1, 38, 22], fill=(248, 208, 56))
+    d.line([(35, 1), (35, 22)], fill=(252, 242, 206))
+    d.line([(39, 1), (39, 22)], fill=(20, 42, 98))
+    # Crisp header text bar
+    d.rectangle([42, 3, 60, 5], fill=(246, 238, 210))
+    d.line([(44, 4), (58, 4)], fill=(34, 66, 146))
+    # Geometric 90s math/science emblem (orbital circle + cyan triangle + axis)
+    d.ellipse([44, 8, 57, 19], outline=(98, 214, 226), width=1)
+    d.polygon([(51, 8), (58, 18), (44, 18)], outline=(248, 208, 56))
+    d.line([(42, 14), (60, 14)], fill=(246, 238, 210))
+    d.rectangle([50, 13, 52, 15], fill=(248, 208, 56))
+
+    # 3) Mid-left (x=0..31, y=24..47): Emerald Biology/Science Textbook cover
+    d.rectangle([0, 24, 31, 47], outline=(16, 78, 48))
+    d.line([(1, 25), (30, 25)], fill=(72, 184, 128))
+    d.line([(1, 25), (1, 46)], fill=(66, 176, 122))
+    # Bright teal & white header block
+    d.rectangle([3, 27, 28, 34], fill=(246, 248, 242))
+    d.rectangle([3, 27, 28, 29], fill=(42, 204, 188))
+    d.line([(3, 27), (28, 27)], fill=(124, 242, 230))
+    # Crisp serif-style text bars inside header
+    d.line([(6, 31), (25, 31)], fill=(22, 92, 58))
+    d.line([(8, 33), (22, 33)], fill=(32, 134, 86))
+    # Lower cover crisp white serif text bars + stylized bio-leaf diamond icon
+    d.line([(5, 37), (16, 37)], fill=(238, 244, 234))
+    d.line([(5, 39), (14, 39)], fill=(164, 228, 198))
+    d.line([(5, 42), (17, 42)], fill=(238, 244, 234))
+    d.line([(5, 44), (13, 44)], fill=(164, 228, 198))
+    # Stylized science leaf/helix emblem on right
+    d.polygon([(23, 36), (27, 40), (23, 45), (19, 40)], fill=(42, 204, 188))
+    d.line([(23, 37), (23, 44)], fill=(246, 248, 242))
+
+    # 4) Mid-right (x=32..63, y=24..47): Warm Ochre/Mustard History Atlas cover
+    d.rectangle([32, 24, 63, 47], outline=(136, 92, 18))
+    d.line([(33, 25), (62, 25)], fill=(246, 198, 92))
+    d.line([(33, 25), (33, 46)], fill=(240, 190, 84))
+    # Burgundy spine band with embossed gold foil ribs
+    d.rectangle([33, 25, 39, 46], fill=(124, 28, 44))
+    d.line([(34, 25), (34, 46)], fill=(164, 48, 66))
+    d.line([(39, 25), (39, 46)], fill=(78, 16, 26))
+    for rib_y in (28, 32, 39, 43):
+        d.line([(33, rib_y), (39, rib_y)], fill=(248, 212, 86))
+        d.line([(33, rib_y + 1), (39, rib_y + 1)], fill=(86, 18, 30))
+    # Embossed atlas cartouche/globe panel
+    d.rectangle([43, 28, 59, 43], fill=(242, 232, 198), outline=(124, 28, 44))
+    d.rectangle([44, 29, 58, 42], outline=(206, 152, 42))
+    d.ellipse([46, 30, 56, 40], fill=(78, 146, 168), outline=(124, 28, 44))
+    # Tiny warm ochre map continents on atlas globe
+    d.rectangle([48, 32, 51, 34], fill=(214, 154, 38))
+    d.rectangle([52, 35, 55, 38], fill=(214, 154, 38))
+    d.point((49, 37), fill=(214, 154, 38))
+
+    return img
+
+
+def make_binder_office() -> Image.Image:
+    """90s corporate 3-ring office binder & manila folder prop atlas (64x64).
+    Top half (x=0..63, y=0..31): deep corporate navy pebbled vinyl w/ heat-sealed seam & white label patch.
+    Mid-left (x=0..31, y=32..47): burgundy corporate spine/interior vinyl w/ white spine label card.
+    Bottom-left (x=0..31, y=48..63): warm manila folder tan w/ folder-tab shadow seams & creases.
+    Mid-right (x=32..63, y=32..47): bright brushed chrome/silver steel for 3-ring metal spine & rings.
+    Bottom-right (x=32..63, y=48..63): cream fanned notebook/printer paper pages w/ thin grey lines & cyan/pink rules.
+    """
+    img = Image.new("RGB", (64, 64), (36, 56, 108))
+    px = img.load()
+
+    # Top half (x=0..63, y=0..31): Deep corporate navy-blue pebbled vinyl (~36, 56, 108)
+    for y in range(32):
+        sheen = int(math.sin((y / 31.0) * math.pi) * 8)
+        for x in range(64):
+            pebble = (((x * 19 + y * 37 + (x ^ y) * 11) % 7) - 3) * 3
+            px[x, y] = (
+                _clamp8(36 + sheen + pebble),
+                _clamp8(56 + sheen + pebble),
+                _clamp8(108 + sheen + pebble),
+            )
+
+    # Mid-left (x=0..31, y=32..47): Burgundy corporate spine/interior vinyl (~124, 34, 48)
+    for y in range(32, 48):
+        ly = y - 32
+        sheen = int(math.sin((ly / 15.0) * math.pi) * 10)
+        for x in range(32):
+            pebble = (((x * 17 + y * 31 + (x ^ y) * 7) % 5) - 2) * 3
+            px[x, y] = (
+                _clamp8(124 + sheen + pebble),
+                _clamp8(34 + (sheen // 2) + pebble),
+                _clamp8(48 + (sheen // 2) + pebble),
+            )
+
+    # Bottom-left (x=0..31, y=48..63): Warm manila folder tan (~224, 194, 132)
+    for y in range(48, 64):
+        ly = y - 48
+        for x in range(32):
+            grain = ((x * 9 + y * 15) % 3 - 1) * 3
+            # Subtle warm paper fold/crease diagonal shading
+            crease = -8 if abs((x - 16) - ly * 2) <= 1 else (4 if abs((x - 18) - ly * 2) == 0 else 0)
+            px[x, y] = (
+                _clamp8(224 + grain + crease),
+                _clamp8(194 + grain + crease),
+                _clamp8(132 + grain + crease),
+            )
+
+    # Mid-right (x=32..63, y=32..47): Bright brushed chrome/silver steel (~196, 204, 214)
+    for y in range(32, 48):
+        ly = y - 32
+        cyl = math.sin((ly / 15.0) * math.pi)
+        for x in range(32, 64):
+            lx = x - 32
+            diag = int(math.sin(lx * 0.24 + ly * 0.28) * 14)
+            brush = (((x * 3 + y * 13) % 3) - 1) * 3
+            spec = 38 if ly in (4, 5) else (-24 if ly in (11, 12) else 0)
+            v = int(162 + cyl * 42) + diag + brush + spec
+            px[x, y] = (_clamp8(v - 6), _clamp8(v), _clamp8(v + 10))
+
+    # Bottom-right (x=32..63, y=48..63): Cream fanned printer/notebook paper pages (~244, 240, 224)
+    for y in range(48, 64):
+        ly = y - 48
+        for x in range(32, 64):
+            n = ((x * 5 + y * 11) % 3 - 1) * 2
+            if ly % 2 == 1:
+                # Crisp thin grey sheet edge line
+                r, g, b = 196 + n, 194 + n, 184 + n
+            elif ly % 4 == 0:
+                # Faint cyan ruled notebook hint
+                r, g, b = 220 + n, 236 + n, 234 + n
+            else:
+                r, g, b = 244 + n, 240 + n, 224 + n
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    d = ImageDraw.Draw(img)
+
+    # Top half: Crisp heat-sealed vinyl edge seam + corporate label patch (x=14..50, y=7..24)
+    d.rectangle([0, 0, 63, 31], outline=(18, 30, 64))
+    d.rectangle([2, 2, 61, 29], outline=(20, 32, 68))
+    d.line([(3, 3), (60, 3)], fill=(68, 94, 158))
+    d.line([(3, 3), (3, 28)], fill=(62, 88, 150))
+    d.line([(3, 28), (60, 28)], fill=(24, 38, 78))
+    # Drop shadow under clear vinyl label pocket
+    d.rectangle([15, 8, 51, 25], fill=(20, 32, 68))
+    # Bold white rectangular corporate label patch (x=14..50, y=7..24)
+    d.rectangle([14, 7, 50, 24], fill=(246, 244, 236), outline=(146, 162, 194))
+    d.line([(15, 8), (49, 8)], fill=(255, 255, 252))
+    # Red corporate accent stripe
+    d.rectangle([16, 9, 48, 11], fill=(214, 42, 50))
+    d.line([(16, 9), (48, 9)], fill=(244, 92, 98))
+    # Dark blue corporate title bars
+    d.rectangle([17, 14, 44, 15], fill=(28, 48, 102))
+    d.rectangle([17, 18, 39, 19], fill=(44, 68, 128))
+    d.line([(17, 21), (33, 21)], fill=(96, 112, 148))
+    d.rectangle([42, 20, 47, 22], fill=(214, 42, 50))
+
+    # Mid-left: Burgundy spine seam & crisp white spine label card (x=8..24, y=35..44)
+    d.rectangle([0, 32, 31, 47], outline=(72, 18, 28))
+    d.line([(1, 33), (30, 33)], fill=(166, 62, 78))
+    d.rectangle([8, 35, 24, 44], fill=(246, 244, 236), outline=(74, 18, 28))
+    d.rectangle([9, 36, 23, 37], fill=(198, 42, 54))
+    d.line([(10, 39), (22, 39)], fill=(36, 56, 108))
+    d.line([(10, 41), (19, 41)], fill=(96, 104, 122))
+
+    # Bottom-left: Manila folder stepped tabs & shadow seams
+    d.rectangle([0, 48, 31, 63], outline=(146, 120, 74))
+    # Upper stepped folder tab ridge
+    d.line([(1, 52), (10, 52), (12, 50), (22, 50), (24, 52), (30, 52)], fill=(154, 126, 78))
+    d.line([(1, 53), (10, 53), (12, 51), (22, 51), (24, 53), (30, 53)], fill=(244, 220, 164))
+    # Lower stepped folder seam
+    d.line([(1, 58), (30, 58)], fill=(152, 124, 76))
+    d.line([(1, 59), (30, 59)], fill=(242, 218, 160))
+
+    # Mid-right: Brushed chrome 3-ring spine border & rivets
+    d.rectangle([32, 32, 63, 47], outline=(104, 112, 124))
+    for rx in (39, 48, 57):
+        d.rectangle([rx - 1, 39, rx + 1, 41], fill=(112, 120, 132))
+        d.point((rx, 40), fill=(244, 248, 255))
+
+    # Bottom-right: Faint pink margin line hint & clean sheet edge border
+    d.line([(38, 49), (38, 62)], fill=(236, 188, 196))
+    d.rectangle([32, 48, 63, 63], outline=(172, 168, 156))
+
+    return img
+
+
+def make_ruler_wood() -> Image.Image:
+    """90s wooden school/office yardstick ruler w/ brass edge atlas (64x64).
+    Top 2/3 (x=0..63, y=0..43): warm varnished honey-maple wood w/ crisp dark-ink inch/cm ticks along
+                                BOTH top (y=1..11) and bottom (y=32..42), numeral dots & '12 IN' mark.
+    Mid-lower band (x=0..63, y=44..53): clean warm varnished maple woodgrain without ticks (underside/ends).
+    Bottom band (x=0..63, y=54..63): gleaming warm beveled metallic brass edge strip.
+    """
+    img = Image.new("RGB", (64, 64), (224, 178, 106))
+    px = img.load()
+
+    # Top 2/3 (x=0..63, y=0..43): Warm varnished honey-maple wood (~224, 178, 106)
+    for y in range(44):
+        varnish = int(math.exp(-((y - 21.0) ** 2) / 140.0) * 10)
+        for x in range(64):
+            grain = int(
+                math.sin(y * 0.85 + math.sin(x * 0.11) * 1.4) * 7
+                + math.sin(y * 2.4 + x * 0.05) * 3
+            )
+            streak = -7 if ((x * 13 + y * 29) % 47 == 0) else 0
+            r = _clamp8(224 + grain + varnish + streak)
+            g = _clamp8(178 + int((grain + varnish + streak) * 0.80))
+            b = _clamp8(106 + int((grain + varnish + streak) * 0.56))
+            px[x, y] = (r, g, b)
+
+    # Mid-lower band (x=0..63, y=44..53): Clean warm varnished maple woodgrain (no ticks)
+    for y in range(44, 54):
+        ly = y - 44
+        for x in range(64):
+            grain = int(math.sin(ly * 0.95 + math.sin(x * 0.13) * 1.3) * 7)
+            r = _clamp8(216 + grain)
+            g = _clamp8(170 + int(grain * 0.80))
+            b = _clamp8(98 + int(grain * 0.56))
+            px[x, y] = (r, g, b)
+
+    # Bottom band (x=0..63, y=54..63): Gleaming warm beveled metallic brass edge strip (~214, 176, 68)
+    for y in range(54, 64):
+        ly = y - 54
+        for x in range(64):
+            wave = int(math.sin(x * 0.22 + ly * 0.35) * 14)
+            brush = (((x * 5 + y * 11) % 3) - 1) * 3
+            if ly == 0:
+                r, g, b = 144 + wave // 3, 108 + wave // 3, 34 + wave // 4
+            elif ly in (1, 2):
+                # Bright gold highlight streak (~248, 224, 124)
+                r, g, b = 248 + wave // 2, 224 + wave // 2, 124 + wave
+            elif ly in (3, 4, 5, 6):
+                # Rich warm brass mid-band (~214, 176, 68)
+                r, g, b = 214 + wave + brush, 176 + wave + brush, 68 + wave // 2 + brush
+            elif ly in (7, 8):
+                # Warm bronze bevel shadow (~156, 118, 38)
+                r, g, b = 156 + wave // 2, 118 + wave // 2, 38 + wave // 3
+            else:
+                r, g, b = 122 + wave // 3, 88 + wave // 3, 26 + wave // 4
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    d = ImageDraw.Draw(img)
+    ink = (42, 28, 16)
+    ink_soft = (76, 52, 30)
+
+    # Subtle top/bottom wood edge bevels on ruler face (y=0..43)
+    d.line([(0, 0), (63, 0)], fill=(244, 206, 138))
+    d.line([(0, 43), (63, 43)], fill=(154, 112, 56))
+    d.line([(0, 44), (63, 44)], fill=(238, 198, 130))
+    d.line([(0, 53), (63, 53)], fill=(146, 104, 50))
+
+    # Crisp dark-ink inch/cm graduation tick marks along BOTH top (y=1..11) and bottom (y=32..42)
+    for x in range(2, 63, 2):
+        offset = x - 4
+        if offset >= 0 and offset % 8 == 0:
+            # Tall 1-inch graduation tick
+            d.line([(x, 1), (x, 11)], fill=ink)
+            d.line([(x, 32), (x, 42)], fill=ink)
+            # Clean pixel numeral marks adjacent to each tall inch tick
+            d.rectangle([x - 1, 13, x + 1, 14], fill=ink_soft)
+            d.point((x, 15), fill=ink)
+            d.rectangle([x - 1, 29, x + 1, 30], fill=ink_soft)
+            d.point((x, 28), fill=ink)
+        elif offset >= 0 and offset % 4 == 0:
+            # Medium 1/2-inch tick
+            d.line([(x, 1), (x, 7)], fill=ink)
+            d.line([(x, 36), (x, 42)], fill=ink)
+        else:
+            # Short 1/4-inch tick
+            d.line([(x, 1), (x, 4)], fill=ink_soft)
+            d.line([(x, 39), (x, 42)], fill=ink_soft)
+
+    # Center "12 IN" vintage wooden ruler maker mark (y=19..24)
+    d.line([(9, 21), (18, 21)], fill=ink_soft)
+    d.line([(45, 21), (54, 21)], fill=ink_soft)
+    glyphs = {
+        "1": ["010", "110", "010", "010", "111"],
+        "2": ["111", "001", "111", "100", "111"],
+        "I": ["111", "010", "010", "010", "111"],
+        "N": ["1001", "1101", "1011", "1001", "1001"],
+    }
+    text_layout = [("1", 21), ("2", 26), ("I", 33), ("N", 38)]
+    for ch, gx0 in text_layout:
+        rows = glyphs[ch]
+        for ry, row in enumerate(rows):
+            for rx, bit in enumerate(row):
+                if bit == "1":
+                    px[gx0 + rx, 19 + ry] = ink
+
+    return img
+
+
+def make_ironing_board() -> Image.Image:
+    """90s retro apartment ironing board ramp/prop atlas (64x64).
+    Top 5/8 (x=0..63, y=0..39): pastel-blue & warm-cream striped quilted cotton pad w/ coral/teal micro-florals.
+    Mid-lower strip (x=0..63, y=40..49): soft blue-grey quilted edge skirt & stitched piping.
+    Bottom-left/mid (x=0..47, y=50..63): metallic chrome/brushed tubular steel X-legs w/ specular highlight.
+    Bottom-right (x=48..63, y=50..63): dark charcoal non-slip rubber foot-cap patch w/ rib tread.
+    """
+    img = Image.new("RGB", (64, 64), (244, 238, 220))
+    px = img.load()
+
+    # Top 5/8 (x=0..63, y=0..39): Pastel-blue (~156, 198, 224) & warm-cream (~244, 238, 220) striped quilted cotton
+    for y in range(40):
+        for x in range(64):
+            band = x % 16
+            weave = 3 if ((x + y) % 2 == 0) else -3
+            grain = ((x * 7 + y * 13) % 3 - 1) * 2
+            if band < 8:
+                # Pastel-blue stripe with subtle pale-sky pinstripe & edge shadow
+                if band in (0, 7):
+                    br, bg, bb = 134, 178, 206
+                elif band in (3, 4):
+                    br, bg, bb = 172, 210, 232
+                else:
+                    br, bg, bb = 156, 198, 224
+            else:
+                # Warm-cream stripe
+                br, bg, bb = 244, 238, 220
+
+            # Subtle quilted cotton diamond stitch lines every 16px
+            if ((x + y) % 16 == 0 or (x - y) % 16 == 0) and ((x + y) % 2 == 0):
+                br, bg, bb = br - 16, bg - 14, bb - 12
+
+            px[x, y] = (_clamp8(br + weave + grain), _clamp8(bg + weave + grain), _clamp8(bb + weave + grain))
+
+    # Dainty coral-pink & retro teal micro-floral diamond accents in cream stripes + cream dots in blue stripes
+    for fy in (6, 16, 26, 35):
+        for stripe_idx in range(4):
+            cx = stripe_idx * 16 + 12
+            if 1 <= cx <= 62 and 1 <= fy <= 38:
+                # Tiny coral-pink diamond flower + teal leaf tips
+                px[cx, fy] = (236, 108, 132)
+                px[cx - 1, fy] = (244, 148, 164)
+                px[cx + 1, fy] = (244, 148, 164)
+                px[cx, fy - 1] = (244, 148, 164)
+                px[cx, fy + 1] = (244, 148, 164)
+                if cx - 2 >= 0 and fy + 1 <= 38:
+                    px[cx - 2, fy + 1] = (62, 168, 166)
+                if cx + 2 <= 63 and fy - 1 >= 0:
+                    px[cx + 2, fy - 1] = (62, 168, 166)
+            # Dainty cream diamond pip in the pastel-blue stripe
+            bx = stripe_idx * 16 + 4
+            by = fy + 4
+            if 1 <= bx <= 62 and 1 <= by <= 38:
+                px[bx, by] = (244, 238, 220)
+                px[bx - 1, by] = (206, 226, 238)
+                px[bx + 1, by] = (206, 226, 238)
+
+    # Mid-lower strip (x=0..63, y=40..49): Soft blue-grey quilted edge skirt & stitched piping (~112, 146, 172)
+    for y in range(40, 50):
+        ly = y - 40
+        for x in range(64):
+            pleat = int(math.sin(x * 0.78) * 7)
+            weave = 2 if ((x + y) % 2 == 0) else -2
+            if ly == 0:
+                r, g, b = 186 + pleat // 2, 212 + pleat // 2, 228 + pleat // 2  # piped cord highlight
+            elif ly == 1:
+                r, g, b = 78, 108, 132  # piping welt shadow
+            elif ly == 6 and (x % 3 != 2):
+                r, g, b = 226, 232, 234  # crisp dashed stitched hem thread
+            elif ly >= 8:
+                r, g, b = 74 + pleat // 2, 102 + pleat // 2, 126 + pleat // 2
+            else:
+                r, g, b = 112 + pleat + weave, 146 + pleat + weave, 172 + pleat + weave
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # Bottom-left/mid (x=0..47, y=50..63): Metallic chrome/brushed tubular steel X-legs (~188, 196, 206)
+    for y in range(50, 64):
+        ly = y - 50
+        cyl = math.sin((ly / 13.0) * math.pi)
+        for x in range(48):
+            diag = int(math.sin(x * 0.20 + ly * 0.24) * 10)
+            brush = (((x * 5 + y * 9) % 3) - 1) * 3
+            if ly in (3, 4):
+                v = 242 + diag // 2  # crisp specular tubular highlight line
+            elif ly >= 10:
+                v = 104 + diag // 2 - (ly - 10) * 10  # dark steel underside shadow
+            else:
+                v = int(154 + cyl * 42) + diag + brush
+            px[x, y] = (_clamp8(v - 6), _clamp8(v), _clamp8(v + 10))
+
+    # Bottom-right (x=48..63, y=50..63): Dark charcoal non-slip rubber foot-cap patch (~40, 42, 48)
+    for y in range(50, 64):
+        ly = y - 50
+        for x in range(48, 64):
+            lx = x - 48
+            grain = ((x * 7 + y * 13) % 3 - 1) * 2
+            rib = 14 if (ly % 3 == 1 and 2 <= lx <= 13) else (-10 if (ly % 3 == 2 and 2 <= lx <= 13) else 0)
+            px[x, y] = (_clamp8(40 + rib + grain), _clamp8(42 + rib + grain), _clamp8(48 + rib + grain))
+
+    d = ImageDraw.Draw(img)
+    d.line([(0, 0), (63, 0)], fill=(252, 248, 236))
+    d.line([(0, 39), (63, 39)], fill=(116, 148, 174))
+    d.rectangle([0, 50, 47, 63], outline=(84, 92, 104))
+    d.rectangle([48, 50, 63, 63], outline=(22, 24, 28))
+
+    return img
+
+
+def make_pallet_wood() -> Image.Image:
+    """Weathered strip-mall pine wood shipping pallet atlas (64x64).
+    Top 2/3 (x=0..63, y=0..41): 4 horizontal weathered pine deck planks w/ crisp seams, grain/knots & nailheads.
+    Bottom 1/3 (x=0..63, y=42..63): darker rough-sawn support stringer lumber w/ bevels & faded blue stencil.
+    """
+    img = Image.new("RGB", (64, 64), (178, 138, 88))
+    px = img.load()
+
+    # 4 horizontal deck plank bands across y=0..41 alternating warm weathered pine & darker aged pine
+    planks = [
+        (0, 9, (178, 138, 88), 0.0),
+        (11, 19, (158, 118, 72), 1.9),
+        (21, 30, (176, 136, 86), 3.4),
+        (32, 40, (156, 116, 70), 5.1),
+    ]
+    knots = [(18, 5, 3.2, 1.8), (44, 15, 2.8, 1.6), (25, 26, 3.4, 1.9), (49, 36, 2.6, 1.5)]
+
+    for py0, py1, (br, bg, bb), phase in planks:
+        for y in range(py0, py1 + 1):
+            for x in range(64):
+                grain = int(
+                    math.sin(y * 0.92 + math.sin(x * 0.14 + phase) * 1.5) * 9
+                    + math.sin(y * 2.3 + x * 0.06 + phase) * 3
+                )
+                weather = -7 if ((x * 17 + y * 31) % 37 == 0) else 0
+                edge_lit = 14 if y == py0 else (-14 if y == py1 else 0)
+                r = _clamp8(br + grain + weather + edge_lit)
+                g = _clamp8(bg + int((grain + weather + edge_lit) * 0.80))
+                b = _clamp8(bb + int((grain + weather + edge_lit) * 0.56))
+                # Organic weathered wood knots
+                for kx, ky, rx_k, ry_k in knots:
+                    kd = math.hypot((x - kx) / rx_k, (y - ky) / ry_k)
+                    if kd < 0.65:
+                        r, g, b = 88, 60, 34
+                    elif kd < 1.15:
+                        r, g, b = _clamp8(r - 28), _clamp8(g - 24), _clamp8(b - 18)
+                px[x, y] = (r, g, b)
+
+    # Bottom 1/3 (x=0..63, y=42..63): Darker rough-sawn support stringer lumber (~134, 98, 58)
+    for y in range(42, 64):
+        ly = y - 42
+        for x in range(64):
+            grain = int(math.sin(ly * 0.78 + math.sin(x * 0.16) * 1.7) * 10)
+            saw = -8 if (x % 3 == 0 and ((x + y) % 2 == 0)) else 4
+            bevel = 14 if ly == 1 else (-18 if ly >= 20 else 0)
+            end_shade = -24 if (x <= 2 or x >= 61) else (-10 if (x == 3 or x == 60) else 0)
+            delta = grain + saw + bevel + end_shade
+            px[x, y] = (
+                _clamp8(134 + delta),
+                _clamp8(98 + int(delta * 0.80)),
+                _clamp8(58 + int(delta * 0.56)),
+            )
+
+    d = ImageDraw.Draw(img)
+    # Crisp dark plank separator seams
+    for seam_y in (10, 20, 31, 41):
+        d.line([(0, seam_y), (63, seam_y)], fill=(56, 38, 22))
+    d.line([(0, 42), (63, 42)], fill=(72, 50, 28))
+    d.line([(0, 63), (63, 63)], fill=(64, 44, 24))
+
+    # Pairs of dark galvanized nailhead dots near the ends & center of each plank
+    for py0, py1, _, _ in planks:
+        ny1 = py0 + 2
+        ny2 = py1 - 2
+        for nx in (5, 31, 57):
+            for ny in (ny1, ny2):
+                d.rectangle([nx, ny, nx + 1, ny + 1], fill=(44, 46, 50))
+                d.point((nx, ny), fill=(134, 138, 144))
+
+    # Subtle faded corporate-blue shipping stencil mark (x=40..58, y=47..57) blended over rough lumber
+    def _stencil_px(sx: int, sy: int, alpha: float = 0.62) -> None:
+        if 40 <= sx <= 58 and 47 <= sy <= 57:
+            # Slight dry-brush weathered breaks
+            if (sx * 13 + sy * 7) % 11 == 0:
+                return
+            r, g, b = px[sx, sy]
+            tr, tg, tb = 42, 76, 138
+            px[sx, sy] = (
+                _clamp8(int(r * (1.0 - alpha) + tr * alpha)),
+                _clamp8(int(g * (1.0 - alpha) + tg * alpha)),
+                _clamp8(int(b * (1.0 - alpha) + tb * alpha)),
+            )
+
+    # Outer stencil frame box
+    for sx in range(40, 59):
+        _stencil_px(sx, 47)
+        _stencil_px(sx, 57)
+    for sy in range(47, 58):
+        _stencil_px(40, sy)
+        _stencil_px(58, sy)
+    # Blocky stencil letters "PAL" inside frame (y=50..54)
+    stencil_glyphs = [
+        (43, ["111", "101", "111", "100", "100"]),  # P
+        (48, ["010", "101", "111", "101", "101"]),  # A
+        (53, ["100", "100", "100", "100", "111"]),  # L
+    ]
+    for gx0, rows in stencil_glyphs:
+        for ry, row in enumerate(rows):
+            for rx, bit in enumerate(row):
+                if bit == "1":
+                    _stencil_px(gx0 + rx, 50 + ry, alpha=0.72)
+
+    return img
+
+
+def make_display_pyramid() -> Image.Image:
+    """90s Blockbuster video-store display pyramid atlas (64x64).
+    Top-left (x=0..31, y=0..31): deep royal-blue speckled laminate tier-top deck w/ 2px inset golden-yellow rim trim.
+    Top-right (x=32..63, y=0..31): iconic 90s Blockbuster gold & navy 'NEW RELEASES' neon header marquee.
+    Bottom half (x=0..63, y=32..63): vibrant 90s VHS tape box-art & spine display frieze inside royal-blue rails.
+    """
+    img = Image.new("RGB", (64, 64), (28, 62, 138))
+    px = img.load()
+
+    # Top-left (x=0..31, y=0..31): Deep Blockbuster-royal-blue speckled laminate/carpet deck (~28, 62, 138)
+    for y in range(32):
+        for x in range(32):
+            h = (x * 37 + y * 71 + (x ^ y) * 19) % 37
+            if h in (0, 17):
+                px[x, y] = (46, 176, 184)   # crisp subtle teal laminate fleck
+            elif h in (9, 28):
+                px[x, y] = (238, 194, 54)   # crisp subtle gold carpet fleck
+            elif h == 22:
+                px[x, y] = (18, 42, 102)    # deep navy weave pore
+            else:
+                n = ((x * 5 + y * 11) % 3 - 1) * 4
+                px[x, y] = (_clamp8(28 + n), _clamp8(62 + n), _clamp8(138 + n))
+
+    # Top-right (x=32..63, y=0..31): Vibrant Blockbuster gold banner backdrop (~248, 198, 38)
+    for y in range(32):
+        for x in range(32, 64):
+            grad = int(math.sin((y / 31.0) * math.pi) * 14)
+            px[x, y] = (_clamp8(248 + grad // 2), _clamp8(198 + grad), _clamp8(38 + grad))
+
+    d = ImageDraw.Draw(img)
+
+    # Top-left: Clean royal-blue 2px outer lip + bold golden-yellow outer rim trim border (2px inset)
+    d.rectangle([0, 0, 31, 31], outline=(16, 36, 90))
+    d.rectangle([1, 1, 30, 30], outline=(28, 62, 138))
+    d.rectangle([2, 2, 29, 29], outline=(255, 224, 76))
+    d.rectangle([3, 3, 28, 28], outline=(238, 184, 30))
+    d.rectangle([4, 4, 27, 27], outline=(18, 40, 98))
+
+    # Top-right: Deep navy top/bottom rails + electric cyan/magenta 90s pinstripes + bold blue marquee letter blocks
+    navy_rail = (18, 38, 92)
+    d.rectangle([32, 0, 63, 4], fill=navy_rail)
+    d.rectangle([32, 27, 63, 31], fill=navy_rail)
+    d.line([(32, 0), (32, 31)], fill=navy_rail)
+    d.line([(63, 0), (63, 31)], fill=navy_rail)
+    # Crisp 90s electric cyan & hot magenta neon accent pinstripes
+    d.line([(33, 5), (62, 5)], fill=(32, 232, 236))
+    d.line([(33, 6), (62, 6)], fill=(236, 52, 154))
+    d.line([(33, 25), (62, 25)], fill=(236, 52, 154))
+    d.line([(33, 26), (62, 26)], fill=(32, 232, 236))
+    # Glossy top gold shine strip
+    d.line([(33, 7), (62, 7)], fill=(255, 234, 118))
+
+    # Bold royal-blue pixel marquee lettering ("NEW" top row + stylized "RELEASES" blocks bottom row)
+    marquee_blue = (18, 42, 112)
+    marquee_shadow = (176, 128, 20)
+    new_glyphs = [
+        (38, ["1001", "1101", "1011", "1001", "1001"]),   # N
+        (44, ["111", "100", "110", "100", "111"]),        # E
+        (49, ["10001", "10001", "10101", "11011", "10001"]),  # W
+        (56, ["1", "1", "1", "0", "1"]),                  # !
+    ]
+    for gx0, rows in new_glyphs:
+        for ry, row in enumerate(rows):
+            for rx, bit in enumerate(row):
+                if bit == "1":
+                    px[gx0 + rx + 1, 10 + ry] = marquee_shadow
+    for gx0, rows in new_glyphs:
+        for ry, row in enumerate(rows):
+            for rx, bit in enumerate(row):
+                if bit == "1":
+                    px[gx0 + rx, 9 + ry] = marquee_blue
+    bot_blocks = [(34, 37), (39, 41), (43, 46), (48, 50), (52, 55), (57, 61)]  # "RELEASES"
+    for idx, (bx0, bx1) in enumerate(bot_blocks):
+        d.rectangle([bx0 + 1, 18, bx1 + 1, 23], fill=marquee_shadow)
+        d.rectangle([bx0, 17, bx1, 22], fill=marquee_blue)
+        d.point((bx0 + 1, 19 + (idx % 2)), fill=(248, 198, 38))
+
+    # Bottom half (x=0..63, y=32..63): Vibrant 1990s VHS tape box-art & spine display frieze
+    # Deep royal-blue video-store shelf rails at y=32..34 and y=60..63
+    d.rectangle([0, 32, 63, 34], fill=(24, 54, 128))
+    d.line([(0, 32), (63, 32)], fill=(66, 108, 204))
+    d.line([(0, 34), (63, 34)], fill=(12, 26, 66))
+
+    # Dark shelf recess interior (y=35..59)
+    d.rectangle([0, 35, 63, 59], fill=(14, 22, 48))
+
+    # Packed upright colorful 90s rental VHS sleeves & front-facing mini cover-art boxes
+    # Colors: crimson red, electric teal, bright yellow, hot magenta, crisp white, royal blue, neon orange
+    vhs_tapes = [
+        (5, 0, (218, 36, 48), (248, 96, 102), (252, 222, 58), (248, 246, 238)),   # crimson red
+        (5, 1, (22, 196, 190), (96, 238, 234), (226, 48, 138), (252, 236, 86)),   # electric teal
+        (4, 0, (250, 214, 42), (255, 240, 128), (24, 52, 132), (218, 36, 48)),    # bright yellow
+        (5, 1, (226, 46, 138), (252, 114, 184), (34, 228, 228), (248, 246, 240)), # hot magenta
+        (5, 0, (244, 244, 238), (255, 255, 255), (218, 38, 52), (34, 72, 168)),   # crisp white
+        (4, 1, (36, 78, 198), (94, 138, 242), (252, 214, 46), (244, 244, 238)),   # royal blue
+        (5, 0, (246, 116, 28), (255, 168, 86), (26, 42, 104), (252, 236, 94)),    # neon orange
+        (5, 1, (214, 34, 54), (246, 94, 108), (246, 244, 236), (34, 202, 198)),   # crimson red
+        (4, 0, (24, 192, 188), (96, 238, 234), (252, 218, 46), (26, 38, 92)),     # electric teal
+        (5, 1, (248, 212, 44), (255, 238, 124), (226, 46, 138), (24, 48, 122)),   # bright yellow
+        (5, 0, (244, 244, 238), (255, 255, 255), (246, 116, 28), (28, 188, 184)), # crisp white
+    ]
+    tx = 1
+    for idx, (w, drop, base_c, hi_c, art1_c, art2_c) in enumerate(vhs_tapes):
+        x0 = tx
+        x1 = min(62, tx + w - 1)
+        if x0 > 61:
+            break
+        y0 = 36 + drop
+        y1 = 59
+        d.rectangle([x0, y0, x1, y1], fill=base_c)
+        d.line([(x0, y0), (x0, y1)], fill=hi_c)
+        d.line([(x0, y0), (x1, y0)], fill=hi_c)
+        # Tiny cover-art stripes & title graphics on each VHS sleeve
+        d.rectangle([x0 + 1, y0 + 2, x1 - 1, y0 + 5], fill=art1_c)
+        d.line([(x0 + 1, y0 + 7), (x1 - 1, y0 + 7)], fill=art2_c)
+        d.rectangle([x0 + 1, y0 + 10, x1 - 1, y0 + 15], fill=art2_c)
+        d.line([(x0 + 1, y0 + 12 + (idx % 2)), (x1 - 1, y0 + 12 + (idx % 2))], fill=art1_c)
+        # Bottom Blockbuster yellow/blue rental sticker pip
+        d.rectangle([x0 + 1, y1 - 3, x1 - 1, y1 - 1], fill=(248, 206, 44) if idx % 2 == 0 else art1_c)
+        tx = x1 + 2  # leaves crisp 1px dark separator
+
+    # Bottom royal-blue shelf rail (y=60..63) with signature Blockbuster gold lip
+    d.rectangle([0, 60, 63, 63], fill=(24, 54, 128))
+    d.line([(0, 60), (63, 60)], fill=(248, 202, 42))
+    d.line([(0, 61), (63, 61)], fill=(54, 96, 188))
+    d.line([(0, 63), (63, 63)], fill=(12, 24, 62))
+
+    return img
+
+
 def main() -> None:
     textures = {
         # Re-balanced calm environment floors & walls
@@ -2260,6 +3123,14 @@ def main() -> None:
         "prop_copy_machine.png": make_copy_machine(),
         "prop_mall_bench.png": make_mall_bench(),
         "prop_mall_fountain.png": make_mall_fountain(),
+        # 7 Sprint 4 climbable ramp & landmark prop atlas textures
+        "prop_skateboard_90s.png": make_skateboard_90s(),
+        "prop_book_steps.png": make_book_steps(),
+        "prop_binder_office.png": make_binder_office(),
+        "prop_ruler_wood.png": make_ruler_wood(),
+        "prop_ironing_board.png": make_ironing_board(),
+        "prop_pallet_wood.png": make_pallet_wood(),
+        "prop_display_pyramid.png": make_display_pyramid(),
     }
     for name, img in textures.items():
         save_both(name, img)
@@ -2268,5 +3139,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
-

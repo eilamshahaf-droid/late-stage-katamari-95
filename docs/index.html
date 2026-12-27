@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1d182b" />
-  <title>Late-Stage Katamari '95 — 3 Maps, 53 Sculpted Neo-PS1 Models</title>
+  <title>Late-Stage Katamari '95 — 3 Maps, 61 Sculpted Neo-PS1 Models</title>
   <style>
     :root {
       --ink-dark: #150f29;
@@ -527,6 +527,13 @@
     #elevation-badge.ramp {
       border-color: rgba(255, 59, 154, 0.85);
       color: #ffd3ea;
+    }
+
+    #elevation-badge.crown {
+      border-color: var(--gold);
+      background: linear-gradient(135deg, rgba(44, 24, 84, 0.94) 0%, rgba(22, 14, 48, 0.94) 100%);
+      color: var(--gold);
+      box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55), 0 0 14px rgba(255, 235, 64, 0.5);
     }
 
     /* ============================================================
@@ -1139,7 +1146,7 @@
           </svg>
           <div class="size-center">
             <div id="size-readout">12 cm</div>
-            <div id="quota-target-readout">GOAL 78cm</div>
+            <div id="quota-target-readout">GOAL 68cm</div>
           </div>
         </div>
         <div id="items-readout">0 ITEMS</div>
@@ -1161,7 +1168,7 @@
               transform="rotate(-90 50 50)"
             />
           </svg>
-          <div id="timer-readout">01:45</div>
+          <div id="timer-readout">02:15</div>
         </div>
         <div class="mini-btns">
           <button id="cam-btn" class="mini-btn" type="button">CAM: LOW</button>
@@ -1178,8 +1185,8 @@
       <span id="compass-dist">12m</span>
     </div>
 
-    <!-- Subtle Floating Elevation Pill (shown when riding ramps, desktops & sky-bridges) -->
-    <div id="elevation-badge" aria-live="polite">▲ DESKTOP · 76cm</div>
+    <!-- Subtle Floating Elevation Pill (shown when riding natural climbs, landmarks & ruler bridges) -->
+    <div id="elevation-badge" aria-live="polite">▲ STUDY DESK · 76cm</div>
 
     <!-- Bottom-Right Ergonomic Action Cluster (Momentum Arc + Dash Orb + Camera Turn Pills) -->
     <div id="action-cluster">
@@ -1211,12 +1218,12 @@
             stroke-width="6"
             stroke-linecap="round"
           />
-          <!-- High-speed RAM threshold tick (~72%) -->
+          <!-- High-speed RAM threshold tick (~80%) -->
           <line
-            x1="85.3"
-            y1="29.1"
-            x2="92.2"
-            y2="25.1"
+            x1="89.4"
+            y1="38.2"
+            x2="96.9"
+            y2="36.2"
             stroke="#ff3b9a"
             stroke-width="2.6"
             stroke-linecap="round"
@@ -1253,7 +1260,7 @@
     <!-- Playful Angled 90s Clearance Sticker Quip Ribbon -->
     <div id="ticker">
       <div id="ticker-title">SHIFT STARTED!</div>
-      <div id="ticker-quip">Climb ramps &amp; desk bridges OR bump desks &amp; shelves to shake items down!</div>
+      <div id="ticker-quip">Climb skateboards, book steps &amp; yardstick bridges up onto islands &amp; pyramids — or bump shelves to shake loot down!</div>
     </div>
 
     <!-- Title Overlay (Neo-PS1 Disc-Manual Sticker Card) -->
@@ -1261,15 +1268,15 @@
       <div class="modal">
         <div class="disc-badge">NEO-PS1 DISC '95 ★ 3 MAPS</div>
         <h1>LATE-STAGE<br />KATAMARI '95</h1>
-        <p>Start as a <strong>12 cm tiny ball</strong>! <strong>Climb ramps &amp; desk bridges</strong> OR <strong>bump desks &amp; shelves to shake items down</strong> and sweep cluttered rooms!</p>
+        <p>Start as a <strong>12 cm tiny ball</strong>! <strong>Climb skateboards, book steps &amp; ruler bridges</strong> across central islands &amp; 3-tier pyramids — or <strong>bump furniture to shake loot down</strong>!</p>
         <div class="map-picker" id="map-picker"></div>
         <div id="map-brief"></div>
         <div class="controls-card">
-          <div class="ctrl-line"><span class="ctrl-tag">ROLL</span> Left-Thumb drag (or <strong>WASD / Arrows</strong>)</div>
+          <div class="ctrl-line"><span class="ctrl-tag">ROLL</span> Left-Thumb drag (or <strong>WASD / Arrows</strong>) — gentle bridge guide keeps you centered up high!</div>
           <div class="ctrl-line"><span class="ctrl-tag gold">TURN CAMERA</span> Swipe upper/right screen, hold <strong>⟲ / ⟳</strong>, or <strong>Q / E</strong> &amp; Right-Click drag!</div>
-          <div class="ctrl-line"><span class="ctrl-tag pink">⚡ DASH &amp; SHAKE</span> Tap orb (or <strong>Space / Shift</strong>) — climb ramps &amp; desk bridges OR <strong>bump/dash desks &amp; shelves</strong> to shake loot down!</div>
+          <div class="ctrl-line"><span class="ctrl-tag pink">⚡ DASH &amp; SHAKE</span> Tap orb (or <strong>Space / Shift</strong>) — climb natural paths OR <strong>bump/dash desks &amp; shelves</strong> for loot! Zone checkpoints grant <strong>+20s</strong>!</div>
         </div>
-        <div id="loading-status">Loading 53 sculpted Neo-PS1 .glb models &amp; textures...</div>
+        <div id="loading-status">Loading 61 sculpted Neo-PS1 .glb models &amp; textures...</div>
         <button id="start-btn" class="ps1-btn" type="button" disabled>LOADING...</button>
       </div>
     </div>

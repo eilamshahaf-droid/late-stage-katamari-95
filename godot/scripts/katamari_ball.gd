@@ -1,18 +1,20 @@
 class_name KatamariBall
 extends CharacterBody3D
-## Weighted Katamari sphere controller synced with Sprint 3 docs/game.js:
+## Weighted Katamari sphere controller synced with Sprint 4 docs/game.js:
 ## - 12 cm tiny starting diameter (start_radius = 0.06) with cubic volume growth.
 ## - Nimble micro-scale speed curve (base_max_speed = 4.35, 0.76 + r * 1.15),
 ##   weighty mass-scaled acceleration ramp (2.05 -> 1.48 m/s^2), silky rolling
 ##   coast (decel = 1.45), crisp counter-steer braking (brake_decel = 4.6),
 ##   pow(mag, 1.55) analog curve, and DASH boost (Space/Shift/ui_accept).
 ## - Dynamic Furniture Bump-to-Shake: bump (>= 1.45 m/s) or dash into shakable
-##   desks, bookshelves, counters & tables to rattle them for 0.26s and launch
-##   1-3 (up to 4 when dashing!) tabletop/shelf props tumbling to the floor with
-##   ZERO self-scatter penalty.
-## - Smart normal-velocity impact tiers: slow brush slides (0 loss), medium bump
-##   bounces cleanly (0 loss), high-speed head-on slam triggers 45ms hitstop + scatter!
-## - Smooth gravity (-18 m/s^2) for rolling up multi-level ramps & sky-bridges.
+##   desks, bookshelves, counters, kitchen_island, display_pyramid & tables to
+##   rattle them for 0.26s and launch 1-3 (up to 4 when dashing!) tabletop/shelf
+##   props tumbling to the floor with ZERO self-scatter penalty.
+## - Forgiving normal-velocity impact tiers: slow brush slides (0 loss), medium
+##   bump (< 4.4 m/s) bounces cleanly (0 loss), high-speed head-on slam triggers
+##   45ms hitstop + max 1-item scatter on walls/furniture/oversized props!
+## - Generous vertical climbing (54 deg max slope, 0.16m floor snap, subtle
+##   ramp/bridge centering assist) + Sprint 4 +20s checkpoint overtime bonus.
 
 signal size_changed(new_diameter_m: float, item_count: int)
 signal item_picked_up(prop: PickupProp, new_diameter_m: float)
@@ -20,7 +22,20 @@ signal items_knocked_loose(count: int, impact_strength: float)
 signal bumped_obstacle(impact_strength: float)
 signal furniture_shaken(furniture_name: String, dropped_count: int)
 
-const SPAWN_XZ := Vector2(-6.0, 8.8)
+const SPAWN_XZ := Vector2(-6.0, 9.4)
+const CHECKPOINT_OVERTIME_BONUS_SEC := 20.0
+const SHAKABLE_FURNITURE_TYPES := [
+	"study_desk",
+	"bookshelf",
+	"kitchen_counter",
+	"kitchen_island",
+	"display_pyramid",
+	"dining_table",
+	"tv_stand",
+	"coffee_table",
+	"file_cabinet",
+	"vhs_shelf",
+]
 
 @export var start_radius: float = 0.06       # 12 cm tiny starting diameter
 @export var max_radius: float = 1.65         # 330 cm cap
@@ -30,13 +45,14 @@ const SPAWN_XZ := Vector2(-6.0, 8.8)
 @export var brake_decel: float = 4.6
 @export var gravity: float = 18.0
 @export var brush_impact_max: float = 2.2
-@export var slam_impact_min: float = 3.8
+@export var slam_impact_min: float = 4.4
 @export var hitstop_duration: float = 0.045
 @export var dash_cooldown_sec: float = 3.0
 @export var dash_active_duration: float = 0.38
 @export var shake_impact_min: float = 1.45
 @export var shake_cooldown_sec: float = 1.1
 @export var shake_anim_duration: float = 0.26
+@export var checkpoint_overtime_bonus_sec: float = CHECKPOINT_OVERTIME_BONUS_SEC
 @export var room_half_size: float = 12.0
 
 var current_radius: float = 0.06
@@ -53,6 +69,7 @@ var _bump_cooldown: float = 0.0
 var _hitstop_timer: float = 0.0
 var _shift_was_down: bool = false
 var _was_on_floor: bool = true
+var _current_climb_body: StaticBody3D = null
 var _collision_shape: CollisionShape3D = null
 var _sphere_shape: SphereShape3D = null
 var _ball_visual: Node3D = null
@@ -67,8 +84,8 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 1 | 2 # Collide with walls/floor/furniture/ramps (1) and oversized props (2)
 	up_direction = Vector3.UP
-	floor_max_angle = deg_to_rad(50.0)
-	floor_snap_length = 0.12
+	floor_max_angle = deg_to_rad(54.0)
+	floor_snap_length = 0.16
 	floor_stop_on_slope = false
 	floor_constant_speed = true
 
@@ -164,6 +181,7 @@ func reset_ball() -> void:
 	dash_cooldown = 0.0
 	dash_active_timer = 0.0
 	_was_on_floor = true
+	_current_climb_body = null
 	global_position = Vector3(SPAWN_XZ.x, current_radius, SPAWN_XZ.y)
 	_ball_visual.rotation = Vector3.ZERO
 	size_changed.emit(get_diameter(), 0)
@@ -210,13 +228,14 @@ func _physics_process(delta: float) -> void:
 	var max_spd := get_max_speed()
 	var size_t := clampf((current_radius - start_radius) / maxf(0.01, max_radius - start_radius), 0.0, 1.0)
 	var cur_spd := _horiz_vel.length()
+	var wish_dir := Vector3.ZERO
 
 	if raw_mag > 0.02:
 		var curved_mag := pow(raw_mag, 1.55)
 		var cam_yaw := camera_rig.global_rotation.y if camera_rig != null else 0.0
 		var forward := Vector3(-sin(cam_yaw), 0.0, -cos(cam_yaw))
 		var right := Vector3(cos(cam_yaw), 0.0, -sin(cam_yaw))
-		var wish_dir := (right * input_vec.x - forward * input_vec.y).normalized()
+		wish_dir = (right * input_vec.x - forward * input_vec.y).normalized()
 
 		var target_spd := max_spd * curved_mag
 		var v_along := _horiz_vel.dot(wish_dir)
@@ -253,6 +272,35 @@ func _physics_process(delta: float) -> void:
 		else:
 			_horiz_vel *= (cur_spd - coast_loss) / cur_spd
 
+	# 1b. Gentle Bridge / Ramp Centering Assist (Sprint 4):
+	# When rolling along an elevated yardstick bridge or sloped climb, subtly guide toward
+	# the centerline so portrait thumbstick rolling stays breezy without fighting turns!
+	if controls_enabled and _was_on_floor and _current_climb_body != null and is_instance_valid(_current_climb_body):
+		var along_x := bool(_current_climb_body.get_meta("climb_along_x", false))
+		var is_bridge := bool(_current_climb_body.get_meta("is_bridge", false))
+		var climb_center: Vector2 = _current_climb_body.get_meta("climb_center", Vector2.ZERO)
+		var half_lat := maxf(0.18, float(_current_climb_body.get_meta("climb_half_lat", 0.42)) * 0.72)
+		var spd := _horiz_vel.length()
+		if spd > 0.35:
+			var ax := 1.0 if along_x else 0.0
+			var az := 0.0 if along_x else 1.0
+			var vel_align := absf(_horiz_vel.x * ax + _horiz_vel.z * az) / spd
+			var steer_align := absf(wish_dir.x * ax + wish_dir.z * az) if raw_mag > 0.12 else 1.0
+			if vel_align > 0.62 and steer_align > 0.58:
+				var off := (global_position.z - climb_center.y) if along_x else (global_position.x - climb_center.x)
+				var norm_off := clampf(off / half_lat, -1.0, 1.0)
+				var guide_spd := 0.68 if is_bridge else 0.54
+				var nudge := -norm_off * guide_spd * delta
+				var lat_damp := maxf(0.0, 1.0 - 2.2 * delta)
+				if along_x:
+					global_position.z += nudge
+					if off * _horiz_vel.z > 0.0:
+						_horiz_vel.z *= lat_damp
+				else:
+					global_position.x += nudge
+					if off * _horiz_vel.x > 0.0:
+						_horiz_vel.x *= lat_damp
+
 	# 2. Pre-move sweep: disable blockers on props we can already absorb so rolling feels buttery
 	_check_props_interaction()
 
@@ -288,26 +336,33 @@ func _physics_process(delta: float) -> void:
 	var best_shakable: StaticBody3D = null
 	var best_shakable_into := -1.0
 	var best_shakable_normal := Vector3.ZERO
+	var next_climb_body: StaticBody3D = null
 
 	for i in range(get_slide_collision_count()):
 		var col := get_slide_collision(i)
 		var raw_n := col.get_normal()
-		# Ignore floors and climbable ramps (ramp slope <= 23 deg -> ny >= 0.92)
+		var collider := col.get_collider()
+		# Track elevated climb/bridge surfaces under the ball; ignore floor/ramp normals for horizontal impacts
 		if raw_n.y > 0.55:
+			if collider is StaticBody3D and bool((collider as StaticBody3D).get_meta("is_climb_surface", false)):
+				next_climb_body = collider as StaticBody3D
 			continue
 		var n := Vector3(raw_n.x, 0.0, raw_n.z)
 		if n.length_squared() > 0.01:
 			n = n.normalized()
 			var into := -_horiz_vel.dot(n)
-			var collider := col.get_collider()
-			if collider is StaticBody3D and (collider as StaticBody3D).has_meta("shakable") and bool((collider as StaticBody3D).get_meta("shakable")):
-				if into > best_shakable_into:
+			if collider is StaticBody3D:
+				var sb := collider as StaticBody3D
+				var is_shakable := (sb.has_meta("shakable") and bool(sb.get_meta("shakable"))) or (sb.has_meta("furniture_type") and str(sb.get_meta("furniture_type")) in SHAKABLE_FURNITURE_TYPES)
+				if is_shakable and into > best_shakable_into:
 					best_shakable_into = into
 					best_shakable_normal = n
-					best_shakable = collider as StaticBody3D
+					best_shakable = sb
 			if into > best_into:
 				best_into = into
 				best_normal = n
+
+	_current_climb_body = next_climb_body if grounded_now else null
 
 	var shook_loot := 0
 	var shook_any := false
@@ -666,7 +721,7 @@ func _absorb_prop(prop: PickupProp) -> void:
 	size_changed.emit(get_diameter(), attached_props.size())
 
 
-func _handle_smart_impact(normal: Vector3, into_speed: float) -> void:
+func _handle_smart_impact(normal: Vector3, into_speed: float, max_scatter: int = 1) -> void:
 	if into_speed <= 0.02:
 		return
 
@@ -678,7 +733,7 @@ func _handle_smart_impact(normal: Vector3, into_speed: float) -> void:
 		_horiz_vel = tangent_vel
 		return
 
-	# Tier 2: Medium bump (2.2 .. 3.8 m/s) -> crisp elastic bounce, ZERO items lost
+	# Tier 2: Medium bump (2.2 .. 4.4 m/s) -> crisp elastic bounce, ZERO items lost
 	if into_speed < slam_impact_min:
 		if _bump_cooldown > 0.0:
 			_horiz_vel = tangent_vel
@@ -692,7 +747,7 @@ func _handle_smart_impact(normal: Vector3, into_speed: float) -> void:
 			Input.vibrate_handheld(16)
 		return
 
-	# Tier 3: High-speed head-on slam (>= 3.8 m/s) -> 45ms hitstop + bounce + knock 1-2 items loose!
+	# Tier 3: High-speed head-on slam (>= 4.4 m/s) -> 45ms hitstop + bounce + cap scatter to 1 item (2 only for patrol bots)!
 	if _bump_cooldown > 0.0:
 		_horiz_vel = tangent_vel
 		return
@@ -704,7 +759,7 @@ func _handle_smart_impact(normal: Vector3, into_speed: float) -> void:
 	var slam_strength := clampf(into_speed / maxf(get_max_speed(), 1.0), 0.45, 1.0)
 
 	if not attached_props.is_empty() and props_container != null:
-		var drop_count := 2 if (into_speed >= 5.2 and attached_props.size() >= 2) else 1
+		var drop_count := 2 if (max_scatter >= 2 and into_speed >= 5.2 and attached_props.size() >= 2) else 1
 		var popped := 0
 		for _i in range(drop_count):
 			if attached_props.is_empty():
