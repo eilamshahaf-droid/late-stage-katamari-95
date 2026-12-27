@@ -438,8 +438,177 @@ def build_futon_bed() -> LowPolyMeshBuilder:
     return m
 
 
+def build_penny_coin() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    m.add_cylinder(0.0, 0.0, 0.0, 0.065, 0.065, 0.014, segments=10, cap_uv_scale=0.48)
+    return m
+
+
+def build_sticky_note() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    m.add_box(0.0, 0.0, 0.0, 0.14, 0.014, 0.14)
+    return m
+
+
+def build_arcade_token() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    m.add_cylinder(0.0, 0.0, 0.0, 0.075, 0.075, 0.016, segments=10, cap_uv_scale=0.48)
+    return m
+
+
+def build_battery_pack() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    m.add_cylinder(0.0, -0.005, 0.0, 0.045, 0.045, 0.14, segments=8, cap_uv_scale=0.16)
+    m.add_cylinder(0.0, 0.073, 0.0, 0.022, 0.022, 0.018, segments=8, cap_uv_scale=0.1, wrap_uv_y=(0.1, 0.02))
+    return m
+
+
+def build_floppy_disk() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    edge_uv = ((0.05, 0.12), (0.14, 0.12), (0.14, 0.04), (0.05, 0.04))
+    m.add_box(0.0, 0.0, 0.0, 0.19, 0.02, 0.20, uv_front=edge_uv, uv_side=edge_uv)
+    return m
+
+
+def build_coffee_mug() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    m.add_cylinder(0.0, 0.0, 0.0, 0.085, 0.09, 0.19, segments=10, cap_uv_scale=0.12)
+    # Chunky mug handle on +X side
+    m.add_box(0.115, 0.045, 0.0, 0.06, 0.025, 0.03)
+    m.add_box(0.115, -0.045, 0.0, 0.06, 0.025, 0.03)
+    m.add_box(0.14, 0.0, 0.0, 0.025, 0.115, 0.03)
+    return m
+
+
+def build_stapler() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # Dark base + red angled top lever
+    m.add_box(0.0, -0.04, 0.0, 0.09, 0.035, 0.28)
+    m.add_box(0.0, 0.015, 0.01, 0.085, 0.06, 0.26)
+    m.add_box(0.0, -0.01, -0.10, 0.08, 0.05, 0.06)
+    return m
+
+
+def build_mouse_ball() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    m.add_box(0.0, -0.01, 0.0, 0.15, 0.055, 0.23)
+    m.add_box(0.0, 0.028, -0.02, 0.135, 0.032, 0.17)
+    return m
+
+
+def build_keyboard_90s() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    side_uv = ((0.02, 0.12), (0.12, 0.12), (0.12, 0.02), (0.02, 0.02))
+    m.add_box(0.0, -0.01, 0.0, 0.48, 0.048, 0.21, uv_front=side_uv, uv_side=side_uv)
+    m.add_box(0.0, 0.018, -0.04, 0.46, 0.025, 0.11, uv_front=side_uv, uv_side=side_uv)
+    return m
+
+
+def build_cardboard_box() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    m.add_box(0.0, 0.0, 0.0, 0.56, 0.50, 0.56)
+    return m
+
+
+def build_crt_monitor() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    beige_uv = ((0.02, 0.12), (0.12, 0.12), (0.12, 0.02), (0.02, 0.02))
+    # Monitor screen chassis (+Z front)
+    m.add_box(0.0, 0.06, 0.10, 0.58, 0.50, 0.26, uv_top=beige_uv, uv_side=beige_uv)
+    # Tapered CRT rear hump
+    m.add_tapered_frustum(0.0, 0.06, -0.16, 0.50, 0.42, 0.28, 0.26, 0.28, uv_front=beige_uv, uv_side=beige_uv)
+    # Swivel neck & pedestal base
+    m.add_cylinder(0.0, -0.22, 0.02, 0.12, 0.10, 0.09, segments=8, cap_uv_scale=0.08, wrap_uv_y=(0.12, 0.02))
+    m.add_box(0.0, -0.275, 0.02, 0.40, 0.045, 0.36, uv_top=beige_uv, uv_front=beige_uv, uv_side=beige_uv)
+    return m
+
+
+def build_office_chair() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    metal_uv = ((0.02, 0.08), (0.08, 0.08), (0.08, 0.02), (0.02, 0.02))
+    # Seat cushion
+    m.add_box(0.0, -0.02, 0.04, 0.56, 0.11, 0.54)
+    # Backrest
+    m.add_box(0.0, 0.34, -0.22, 0.50, 0.52, 0.11)
+    # Armrests
+    m.add_box(-0.29, 0.14, 0.02, 0.07, 0.24, 0.36, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
+    m.add_box(0.29, 0.14, 0.02, 0.07, 0.24, 0.36, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
+    # Center pneumatic pole + 4 caster legs
+    m.add_cylinder(0.0, -0.24, 0.0, 0.05, 0.05, 0.36, segments=8, cap_uv_scale=0.05)
+    m.add_box(0.0, -0.43, 0.0, 0.64, 0.06, 0.09, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
+    m.add_box(0.0, -0.43, 0.0, 0.09, 0.06, 0.64, uv_top=metal_uv, uv_front=metal_uv, uv_side=metal_uv)
+    return m
+
+
+def build_microwave() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    side_uv = ((0.02, 0.12), (0.12, 0.12), (0.12, 0.02), (0.02, 0.02))
+    m.add_box(0.0, 0.0, 0.0, 0.68, 0.42, 0.48, uv_top=side_uv, uv_side=side_uv)
+    return m
+
+
+def build_water_cooler() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    white_uv = ((0.05, 0.95), (0.25, 0.95), (0.25, 0.65), (0.05, 0.65))
+    # Lower dispenser body
+    m.add_box(0.0, -0.22, 0.0, 0.46, 0.78, 0.46, uv_top=white_uv, uv_side=white_uv)
+    # Upper blue 5-gallon water jug
+    m.add_cylinder(0.0, 0.38, 0.0, 0.19, 0.19, 0.44, segments=10, cap_uv_scale=0.14, wrap_uv_y=(0.45, 0.02))
+    return m
+
+
+def build_arcade_cabinet() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    side_uv = ((0.02, 0.16), (0.14, 0.16), (0.14, 0.02), (0.02, 0.02))
+    # Main upright body (+Z front displays marquee, screen & buttons)
+    m.add_box(0.0, 0.0, -0.04, 0.86, 1.66, 0.78, uv_top=side_uv, uv_side=side_uv)
+    # Protruding control deck shelf
+    m.add_box(0.0, -0.06, 0.40, 0.88, 0.14, 0.24, uv_top=side_uv, uv_front=side_uv, uv_side=side_uv)
+    # Overhanging top marquee hood
+    m.add_box(0.0, 0.72, 0.36, 0.88, 0.22, 0.16, uv_top=side_uv, uv_side=side_uv)
+    return m
+
+
+def build_vending_machine() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    red_uv = ((0.02, 0.12), (0.10, 0.12), (0.10, 0.02), (0.02, 0.02))
+    m.add_box(0.0, 0.0, 0.0, 1.06, 1.84, 0.84, uv_top=red_uv, uv_side=red_uv)
+    return m
+
+
+def build_executive_desk() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    wood_uv = ((0.02, 0.18), (0.18, 0.18), (0.18, 0.02), (0.02, 0.02))
+    # Wide mahogany tabletop with green leather blotter UV on top
+    m.add_box(0.0, 0.36, 0.0, 1.94, 0.12, 1.06, uv_front=wood_uv, uv_side=wood_uv)
+    # Left & right drawer pedestals
+    m.add_box(-0.68, -0.06, 0.0, 0.52, 0.74, 0.94, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    m.add_box(0.68, -0.06, 0.0, 0.52, 0.74, 0.94, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    # Modesty panel across back
+    m.add_box(0.0, -0.04, -0.38, 1.24, 0.68, 0.10, uv_top=wood_uv, uv_front=wood_uv, uv_side=wood_uv)
+    return m
+
+
+def build_retro_sedan() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    paint_uv = ((0.1, 0.65), (0.9, 0.65), (0.9, 0.40), (0.1, 0.40))
+    glass_uv = ((0.1, 0.35), (0.9, 0.35), (0.9, 0.05), (0.1, 0.05))
+    wheel_uv = ((0.1, 0.95), (0.3, 0.95), (0.3, 0.78), (0.1, 0.78))
+    # Lower boxy 1994 sedan chassis (+Z front has headlights/grille)
+    m.add_box(0.0, -0.08, 0.0, 1.54, 0.54, 2.52, uv_top=paint_uv, uv_side=paint_uv)
+    # Upper greenhouse cabin
+    m.add_box(0.0, 0.36, -0.10, 1.32, 0.44, 1.24, uv_top=paint_uv, uv_front=glass_uv, uv_side=glass_uv)
+    # 4 chunky low-poly tires
+    for wx in (-0.74, 0.74):
+        for wz in (-0.76, 0.76):
+            m.add_box(wx, -0.34, wz, 0.22, 0.38, 0.42, uv_top=wheel_uv, uv_front=wheel_uv, uv_side=wheel_uv)
+    return m
+
+
 def main() -> None:
+    docs_out = Path(__file__).resolve().parents[2] / "docs" / "assets" / "models"
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    docs_out.mkdir(parents=True, exist_ok=True)
     builders = {
         "exposure_buck": build_exposure_buck,
         "trial_cd": build_trial_cd,
@@ -455,11 +624,31 @@ def main() -> None:
         "crt_tv": build_crt_tv,
         "nightstand": build_nightstand,
         "futon_bed": build_futon_bed,
+        # 18 new multi-scale props
+        "penny_coin": build_penny_coin,
+        "sticky_note": build_sticky_note,
+        "arcade_token": build_arcade_token,
+        "battery_pack": build_battery_pack,
+        "floppy_disk": build_floppy_disk,
+        "coffee_mug": build_coffee_mug,
+        "stapler": build_stapler,
+        "mouse_ball": build_mouse_ball,
+        "keyboard_90s": build_keyboard_90s,
+        "cardboard_box": build_cardboard_box,
+        "crt_monitor": build_crt_monitor,
+        "office_chair": build_office_chair,
+        "microwave": build_microwave,
+        "water_cooler": build_water_cooler,
+        "arcade_cabinet": build_arcade_cabinet,
+        "vending_machine": build_vending_machine,
+        "executive_desk": build_executive_desk,
+        "retro_sedan": build_retro_sedan,
     }
     for name, fn in builders.items():
         mesh = fn()
         out_path = OUT_DIR / f"{name}.glb"
         mesh.export_glb(out_path, name)
+        mesh.export_glb(docs_out / f"{name}.glb", name)
         tri_count = len(mesh.indices) // 3
         print(f"[GLB] {out_path.name:22s} | {tri_count:3d} tris | {out_path.stat().st_size:5d} bytes")
 

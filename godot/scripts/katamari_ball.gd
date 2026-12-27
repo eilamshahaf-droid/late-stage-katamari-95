@@ -10,14 +10,14 @@ signal item_picked_up(prop: PickupProp, new_diameter_m: float)
 signal items_knocked_loose(count: int, impact_strength: float)
 signal bumped_obstacle(impact_strength: float)
 
-@export var start_radius: float = 0.24 # 48 cm starting diameter
-@export var max_radius: float = 1.45   # 290 cm cap
-@export var base_max_speed: float = 5.4
-@export var acceleration: float = 16.0
-@export var deceleration: float = 11.0
-@export var bump_knockoff_speed: float = 3.1
+@export var start_radius: float = 0.14 # 28 cm tiny starting diameter
+@export var max_radius: float = 1.65   # 330 cm cap
+@export var base_max_speed: float = 5.1
+@export var acceleration: float = 16.5
+@export var deceleration: float = 11.5
+@export var bump_knockoff_speed: float = 3.2
 
-var current_radius: float = 0.24
+var current_radius: float = 0.14
 var attached_props: Array[PickupProp] = []
 var world_props: Array[PickupProp] = []
 var props_container: Node3D = null
@@ -61,7 +61,7 @@ func _ready() -> void:
 	)
 	_ball_visual.add_child(_core_mesh)
 
-	global_position = Vector3(0.0, current_radius, 0.0)
+	global_position = Vector3(-6.2, current_radius, 6.4)
 
 
 func get_diameter() -> float:
@@ -82,7 +82,7 @@ func reset_ball() -> void:
 	_horiz_vel = Vector3.ZERO
 	velocity = Vector3.ZERO
 	_bump_cooldown = 0.0
-	global_position = Vector3(0.0, current_radius, 0.0)
+	global_position = Vector3(-6.2, current_radius, 6.4)
 	_ball_visual.rotation = Vector3.ZERO
 	size_changed.emit(get_diameter(), 0)
 
