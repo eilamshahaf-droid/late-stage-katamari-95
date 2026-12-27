@@ -1,28 +1,35 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { PROP_CATALOG, MAPS } from "./maps.js";
+import { PROP_CATALOG, FURNITURE_CATALOG, MAPS } from "./maps.js";
 
 /**
- * Late-Stage Katamari '95 — v2 Multi-Zone & Dramatic POV Build
- * - 3 distinct multi-zone maps with interior partition walls, doorways,
- *   size-gated barricades, and glowing Zone Beacons (+15s overtime each).
- * - 32 low-poly UV-mapped .glb props spanning 28 cm tiny start to 290+ cm cars.
- * - Calm, color-balanced matte floors + Hemisphere/Directional shading +
- *   contact shadows + crisp Neo-PS1 render sharpness (zero visual blur!).
- * - Dramatic low over-the-shoulder Katamari POV + CAM: LOW / MID / HIGH toggle.
+ * Late-Stage Katamari '95 — Indie-Studio Polish Build
+ * - Weighted Katamari momentum physics (mass-scaled acceleration ramp, rolling coast,
+ *   carving inertia, pow(mag, 1.35) analog steering, right-thumb / Space DASH boost).
+ * - Smart normal-velocity impact tiers: glancing brush slides safely (0 loss),
+ *   medium bump bounces cleanly (0 loss), head-on ram triggers 45ms hitstop + scatter!
+ * - Architectural furniture OBB collision, climbable tabletops, sloped cardboard ramps,
+ *   gravity/landing dust puffs, and roll-up furniture & patrolling security bots!
+ * - Lightweight 3D pooled particles, dynamic FOV surge, combo pitch-scaling SFX,
+ *   and speed-reactive Web Audio rolling rumble.
  */
 
 const MAX_RADIUS = 1.65; // 330 cm max diameter
-const BASE_MAX_SPEED = 5.1;
-const ACCEL = 16.5;
-const DECEL = 11.5;
-const BUMP_KNOCKOFF_SPEED = 3.2;
+const BASE_MAX_SPEED = 4.65;
+const BASE_ACCEL = 4.55;
+const DECEL = 2.6;
+const GRAVITY = 18.0;
+const BRUSH_IMPACT_MAX = 2.2;
+const SLAM_IMPACT_MIN = 3.8;
+const HITSTOP_DURATION = 0.045;
+const DASH_COOLDOWN = 3.0;
+const DASH_ACTIVE_DURATION = 0.38;
 
-// 3 Camera POV presets (LOW = authentic close low-angle Katamari scale feel!)
+// 3 Camera POV presets tuned for the tiny 18 cm starting Katamari!
 const CAM_MODES = [
-  { label: "LOW", fov: 54, baseDist: 0.95, distPerR: 4.15, baseH: 0.44, hPerR: 2.10, lookYMult: 1.05 },
-  { label: "MID", fov: 58, baseDist: 1.55, distPerR: 4.45, baseH: 1.08, hPerR: 2.55, lookYMult: 0.60 },
-  { label: "HIGH", fov: 62, baseDist: 2.35, distPerR: 4.85, baseH: 2.05, hPerR: 3.10, lookYMult: 0.25 },
+  { label: "LOW", fov: 54, baseDist: 0.72, distPerR: 4.30, baseH: 0.34, hPerR: 2.10, lookYMult: 1.05 },
+  { label: "MID", fov: 58, baseDist: 1.32, distPerR: 4.50, baseH: 0.96, hPerR: 2.55, lookYMult: 0.60 },
+  { label: "HIGH", fov: 62, baseDist: 2.10, distPerR: 4.90, baseH: 1.92, hPerR: 3.10, lookYMult: 0.25 },
 ];
 
 function createRng(seed) {
@@ -36,43 +43,187 @@ function createRng(seed) {
 }
 
 class RetroAudio {
-  constructor() { this.ctx = null; }
+  constructor() {
+    this.ctx = null;
+    this.rumbleGain = null;
+    this.rumbleFilter = null;
+    this.rumbleOsc = null;
+    this.noiseBuffer = null;
+  }
+
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ctx = new AC();
+      if (AC) {
+        this.ctx = new AC();
+        this._initRumbleAndNoise();
+      }
     }
     if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
   }
-  playPickup(tier) {
+
+  _initRumbleAndNoise() {
+    if (!this.ctx) return;
+    // Create reusable 1-second noise buffer for rolling rumble & dash whoosh
+    const sampleRate = this.ctx.sampleRate;
+    const buf = this.ctx.createBuffer(1, sampleRate, sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < sampleRate; i++) data[i] = Math.random() * 2 - 1;
+    this.noiseBuffer = buf;
+
+    // Speed-reactive low rolling rumble (filtered noise + subtle sub triangle)
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 110;
+    filter.Q.value = 1.4;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.0;
+
+    const sub = this.ctx.createOscillator();
+    sub.type = "triangle";
+    sub.frequency.value = 46;
+    const subGain = this.ctx.createGain();
+    subGain.gain.value = 0.22;
+
+    src.connect(filter);
+    sub.connect(subGain).connect(filter);
+    filter.connect(gain).connect(this.ctx.destination);
+
+    src.start();
+    sub.start();
+    this.rumbleGain = gain;
+    this.rumbleFilter = filter;
+    this.rumbleOsc = sub;
+  }
+
+  updateRumble(speedRatio, radius, grounded, active) {
+    if (!this.ctx || !this.rumbleGain) return;
+    const now = this.ctx.currentTime;
+    const targetGain = active && grounded && speedRatio > 0.06
+      ? Math.min(0.068, speedRatio * speedRatio * 0.052)
+      : 0.0;
+    const sizeDepth = Math.min(1, radius / 1.4);
+    const targetFreq = 85 + speedRatio * 145 - sizeDepth * 35;
+    const targetPitch = 56 - sizeDepth * 22 + speedRatio * 18;
+    this.rumbleGain.gain.setTargetAtTime(targetGain, now, 0.05);
+    this.rumbleFilter.frequency.setTargetAtTime(Math.max(55, targetFreq), now, 0.06);
+    this.rumbleOsc.frequency.setTargetAtTime(Math.max(30, targetPitch), now, 0.06);
+  }
+
+  playPickup(tier, combo = 0) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = "square";
-    const base = 340 + tier * 70 + Math.random() * 40;
+    const comboMult = Math.pow(1.055, Math.min(12, combo));
+    const base = (310 + tier * 58 + Math.random() * 24) * comboMult;
     osc.frequency.setValueAtTime(base, now);
     osc.frequency.exponentialRampToValueAtTime(base * (tier >= 3 ? 1.85 : 1.5), now + 0.085);
-    gain.gain.setValueAtTime(0.075, now);
+    gain.gain.setValueAtTime(0.072, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.105);
     osc.connect(gain).connect(this.ctx.destination);
     osc.start(now);
     osc.stop(now + 0.11);
   }
-  playBump(scattered) {
+
+  playBrush() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = scattered ? "sawtooth" : "triangle";
-    osc.frequency.setValueAtTime(scattered ? 185 : 135, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + (scattered ? 0.21 : 0.12));
-    gain.gain.setValueAtTime(scattered ? 0.13 : 0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (scattered ? 0.23 : 0.13));
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(105, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.065);
+    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
     osc.connect(gain).connect(this.ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.24);
+    osc.stop(now + 0.075);
   }
+
+  playLand() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(118, now);
+    osc.frequency.exponentialRampToValueAtTime(44, now + 0.09);
+    gain.gain.setValueAtTime(0.075, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.10);
+  }
+
+  playDash() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    // Rising synth punch
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(520, now + 0.14);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.19);
+
+    // Bandpass noise whoosh
+    if (this.noiseBuffer) {
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(420, now);
+      bp.frequency.exponentialRampToValueAtTime(1400, now + 0.16);
+      bp.Q.value = 1.6;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.085, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
+      n.connect(bp).connect(ng).connect(this.ctx.destination);
+      n.start(now);
+      n.stop(now + 0.21);
+    }
+  }
+
+  playBump(heavy) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = heavy ? "sawtooth" : "triangle";
+    osc.frequency.setValueAtTime(heavy ? 190 : 140, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + (heavy ? 0.22 : 0.12));
+    gain.gain.setValueAtTime(heavy ? 0.135 : 0.085, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.24 : 0.13));
+    osc.connect(gain).connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+
+    if (heavy && this.noiseBuffer) {
+      const n = this.ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 680;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.11, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      n.connect(lp).connect(ng).connect(this.ctx.destination);
+      n.start(now);
+      n.stop(now + 0.15);
+    }
+  }
+
   playArpeggio(notes) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -101,10 +252,15 @@ const camBtn = document.getElementById("cam-btn");
 const sizeReadout = document.getElementById("size-readout");
 const quotaFill = document.getElementById("quota-bar-fill");
 const itemsReadout = document.getElementById("items-readout");
+const speedLabel = document.getElementById("speed-label");
+const speedBarFill = document.getElementById("speed-bar-fill");
 const timerReadout = document.getElementById("timer-readout");
 const compassArrow = document.getElementById("compass-arrow");
 const compassText = document.getElementById("compass-text");
 const compassDist = document.getElementById("compass-dist");
+const dashBtn = document.getElementById("dash-btn");
+const dashCdFill = document.getElementById("dash-cd-fill");
+const dashText = document.getElementById("dash-text");
 const tickerEl = document.getElementById("ticker");
 const tickerTitle = document.getElementById("ticker-title");
 const tickerQuip = document.getElementById("ticker-quip");
@@ -123,27 +279,26 @@ const nextMapBtn = document.getElementById("next-map-btn");
 
 const sfx = new RetroAudio();
 
-// Renderer with crisp Neo-PS1 sharpness (no blurry sub-240p soup!)
+// Renderer with crisp Neo-PS1 sharpness
 const renderer = new THREE.WebGLRenderer({ canvas: threeCanvas, antialias: false, powerPreference: "high-performance" });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 let crtEnabled = true;
 let camModeIdx = 0; // Default: LOW dramatic Katamari POV
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(CAM_MODES[0].fov, 9 / 16, 0.08, 95);
+const camera = new THREE.PerspectiveCamera(CAM_MODES[0].fov, 9 / 16, 0.05, 95);
 
 // Balanced 3-point-style Hemisphere + Warm Sun lighting for strong 3D face separation
-const hemiLight = new THREE.HemisphereLight(0xfff8ee, 0x3b445e, 1.05);
+const hemiLight = new THREE.HemisphereLight(0xfff8ee, 0x3b445e, 1.08);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xfff1dc, 1.35);
+const dirLight = new THREE.DirectionalLight(0xfff1dc, 1.38);
 dirLight.position.set(10, 18, 9);
 scene.add(dirLight);
 
 function resize() {
   const w = wrapEl.clientWidth;
   const h = wrapEl.clientHeight;
-  // Crisp Neo-PS1 resolution (0.95 keeps texels blocky via NearestFilter without blur!)
   const pixelScale = crtEnabled ? 0.95 : Math.min(window.devicePixelRatio || 1, 1.75);
   renderer.setPixelRatio(pixelScale);
   renderer.setSize(w, h, false);
@@ -167,6 +322,7 @@ camBtn.addEventListener("click", () => {
   camModeIdx = (camModeIdx + 1) % CAM_MODES.length;
   const m = CAM_MODES[camModeIdx];
   camBtn.textContent = `CAM: ${m.label}`;
+  currentFov = m.fov;
   camera.fov = m.fov;
   camera.updateProjectionMatrix();
 });
@@ -177,6 +333,10 @@ const gltfLoader = new GLTFLoader();
 const textureCache = new Map();
 const materialCache = new Map();
 const geometryCache = new Map();
+const furnitureMatCache = new Map();
+const furnitureGeomCache = new Map();
+const hazardMatCache = new Map();
+const hazardGeomCache = new Map();
 
 function loadPs1Texture(url, repeatX = 1, repeatY = 1, flipY = true) {
   return new Promise((resolve, reject) => {
@@ -234,39 +394,95 @@ async function preloadAllAssets() {
     textureCache.set(key, await loadPs1Texture(url, rx, ry, true));
   }
 
-  const ids = Object.keys(PROP_CATALOG);
+  const propIds = Object.keys(PROP_CATALOG);
+  const furnIds = Object.keys(FURNITURE_CATALOG || {});
+  const hazardPairs = new Map();
+  hazardPairs.set("./assets/models/patrol_hazard.glb|./assets/textures/prop_patrol_bot.png", {
+    model: "./assets/models/patrol_hazard.glb",
+    texture: "./assets/textures/prop_patrol_bot.png",
+  });
+  for (const m of MAPS) {
+    for (const h of (m.hazards || [])) {
+      const mUrl = h.model || "./assets/models/patrol_hazard.glb";
+      const tUrl = h.texture || "./assets/textures/prop_patrol_bot.png";
+      hazardPairs.set(`${mUrl}|${tUrl}`, { model: mUrl, texture: tUrl });
+    }
+  }
+
+  const totalModels = propIds.length + furnIds.length + hazardPairs.size;
   let loaded = 0;
-  await Promise.all(
-    ids.map(async (id) => {
-      const spec = PROP_CATALOG[id];
-      const [tex, geoms] = await Promise.all([
-        loadPs1Texture(spec.texture, 1, 1, false),
-        loadGlbGeometries(spec.model),
-      ]);
-      textureCache.set(id, tex);
-      materialCache.set(
-        id,
-        new THREE.MeshLambertMaterial({
-          map: tex,
-          flatShading: true,
-          emissive: spec.emissive > 0 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
-          emissiveMap: spec.emissive > 0 ? tex : null,
-          emissiveIntensity: spec.emissive,
-        })
-      );
-      geometryCache.set(id, geoms);
-      loaded++;
-      loadingStatus.textContent = `Loaded ${loaded}/${ids.length} Neo-PS1 .glb props...`;
-    })
-  );
+
+  const propTasks = propIds.map(async (id) => {
+    const spec = PROP_CATALOG[id];
+    const [tex, geoms] = await Promise.all([
+      loadPs1Texture(spec.texture, 1, 1, false),
+      loadGlbGeometries(spec.model),
+    ]);
+    textureCache.set(id, tex);
+    materialCache.set(
+      id,
+      new THREE.MeshLambertMaterial({
+        map: tex,
+        flatShading: true,
+        emissive: spec.emissive > 0 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
+        emissiveMap: spec.emissive > 0 ? tex : null,
+        emissiveIntensity: spec.emissive || 0,
+      })
+    );
+    geometryCache.set(id, geoms);
+    loaded++;
+    loadingStatus.textContent = `Loaded ${loaded}/${totalModels} Neo-PS1 .glb models...`;
+  });
+
+  const furnTasks = furnIds.map(async (id) => {
+    const spec = FURNITURE_CATALOG[id];
+    const [tex, geoms] = await Promise.all([
+      loadPs1Texture(spec.texture, 1, 1, false),
+      loadGlbGeometries(spec.model),
+    ]);
+    furnitureMatCache.set(
+      id,
+      new THREE.MeshLambertMaterial({
+        map: tex,
+        flatShading: true,
+      })
+    );
+    furnitureGeomCache.set(id, geoms);
+    loaded++;
+    loadingStatus.textContent = `Loaded ${loaded}/${totalModels} Neo-PS1 .glb models...`;
+  });
+
+  const hazardTasks = Array.from(hazardPairs.entries()).map(async ([key, pair]) => {
+    const [tex, geoms] = await Promise.all([
+      loadPs1Texture(pair.texture, 1, 1, false),
+      loadGlbGeometries(pair.model),
+    ]);
+    hazardMatCache.set(
+      key,
+      new THREE.MeshLambertMaterial({
+        map: tex,
+        flatShading: true,
+        emissive: new THREE.Color(0x330808),
+        emissiveIntensity: 0.25,
+      })
+    );
+    hazardGeomCache.set(key, geoms);
+    loaded++;
+    loadingStatus.textContent = `Loaded ${loaded}/${totalModels} Neo-PS1 .glb models...`;
+  });
+
+  await Promise.all([...propTasks, ...furnTasks, ...hazardTasks]);
 }
 
 // Scene Groups
 const envGroup = new THREE.Group();
+const furnitureGroup = new THREE.Group();
 const propsGroup = new THREE.Group();
+const hazardsGroup = new THREE.Group();
 const shadowGroup = new THREE.Group();
 const beaconGroup = new THREE.Group();
-scene.add(envGroup, shadowGroup, propsGroup, beaconGroup);
+const particlesGroup = new THREE.Group();
+scene.add(envGroup, shadowGroup, furnitureGroup, propsGroup, hazardsGroup, beaconGroup, particlesGroup);
 
 const ballRoot = new THREE.Group();
 const ballVisual = new THREE.Group();
@@ -279,7 +495,142 @@ let starterHalo = null;
 let beaconRing = null;
 let beaconDiamond = null;
 const propShadowGeo = new THREE.CircleGeometry(1.0, 12);
+const rectShadowGeo = new THREE.PlaneGeometry(1.0, 1.0);
 const propShadowMat = new THREE.MeshBasicMaterial({ color: 0x0b0a14, transparent: true, opacity: 0.34, depthWrite: false });
+const hazardRingGeo = new THREE.RingGeometry(0.42, 0.56, 20);
+const hazardBeamGeo = new THREE.ConeGeometry(0.24, 0.95, 8, 1, true);
+const hazardCapGeo = new THREE.OctahedronGeometry(0.11, 0);
+
+// Lightweight 3D Pooled Particle System (Zero GC in hot loop!)
+const PARTICLE_POOL_SIZE = 96;
+const PARTICLE_GEO = new THREE.BoxGeometry(0.065, 0.065, 0.065);
+const PARTICLE_MATS = {
+  gold: new THREE.MeshBasicMaterial({ color: 0xffeb40 }),
+  cyan: new THREE.MeshBasicMaterial({ color: 0x00f2e0 }),
+  pink: new THREE.MeshBasicMaterial({ color: 0xff388f }),
+  orange: new THREE.MeshBasicMaterial({ color: 0xff8c2b }),
+  dust: new THREE.MeshBasicMaterial({ color: 0xe9dec8, transparent: true, opacity: 0.78 }),
+};
+const SPARKLE_KEYS = ["gold", "cyan", "pink"];
+const SPARK_KEYS = ["orange", "gold", "pink"];
+
+const particlePool = [];
+let particleCursor = 0;
+
+function initParticlePool() {
+  for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+    const mesh = new THREE.Mesh(PARTICLE_GEO, PARTICLE_MATS.dust);
+    mesh.visible = false;
+    particlesGroup.add(mesh);
+    particlePool.push({
+      mesh,
+      active: false,
+      life: 0,
+      maxLife: 0.4,
+      vx: 0, vy: 0, vz: 0,
+      grav: 9.0,
+      baseScale: 1.0,
+      grow: false,
+      spin: 6.0,
+    });
+  }
+}
+
+function spawnParticle(x, y, z, vx, vy, vz, matKey, maxLife, baseScale, grav, grow = false) {
+  const p = particlePool[particleCursor];
+  particleCursor = (particleCursor + 1) % PARTICLE_POOL_SIZE;
+  p.active = true;
+  p.life = maxLife;
+  p.maxLife = maxLife;
+  p.vx = vx; p.vy = vy; p.vz = vz;
+  p.grav = grav;
+  p.baseScale = baseScale;
+  p.grow = grow;
+  p.spin = (Math.random() - 0.5) * 14;
+  p.mesh.material = PARTICLE_MATS[matKey];
+  p.mesh.position.set(x, y, z);
+  p.mesh.scale.setScalar(baseScale);
+  p.mesh.visible = true;
+}
+
+function spawnBurst(x, y, z, count, kind, scaleMult = 1.0) {
+  for (let i = 0; i < count; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    if (kind === "pickup") {
+      const spd = (1.1 + Math.random() * 1.8) * scaleMult;
+      const key = SPARKLE_KEYS[i % SPARKLE_KEYS.length];
+      spawnParticle(
+        x + (Math.random() - 0.5) * 0.14 * scaleMult,
+        y + Math.random() * 0.12 * scaleMult,
+        z + (Math.random() - 0.5) * 0.14 * scaleMult,
+        Math.cos(ang) * spd,
+        1.8 + Math.random() * 2.0,
+        Math.sin(ang) * spd,
+        key,
+        0.34 + Math.random() * 0.18,
+        (0.75 + Math.random() * 0.55) * Math.min(2.2, scaleMult),
+        7.5,
+        false
+      );
+    } else if (kind === "spark") {
+      const spd = (2.2 + Math.random() * 3.0) * scaleMult;
+      const key = SPARK_KEYS[i % SPARK_KEYS.length];
+      spawnParticle(
+        x, y + 0.08, z,
+        Math.cos(ang) * spd,
+        1.6 + Math.random() * 2.8,
+        Math.sin(ang) * spd,
+        key,
+        0.32 + Math.random() * 0.22,
+        (0.85 + Math.random() * 0.6) * Math.min(2.0, scaleMult),
+        12.0,
+        false
+      );
+    } else {
+      // dust puff (landing, dash, medium bump, acceleration)
+      const spd = (0.7 + Math.random() * 1.4) * scaleMult;
+      spawnParticle(
+        x + Math.cos(ang) * 0.12 * scaleMult,
+        y + 0.04,
+        z + Math.sin(ang) * 0.12 * scaleMult,
+        Math.cos(ang) * spd,
+        0.55 + Math.random() * 1.1,
+        Math.sin(ang) * spd,
+        "dust",
+        0.30 + Math.random() * 0.20,
+        (0.9 + Math.random() * 0.55) * Math.min(2.2, scaleMult),
+        2.5,
+        true
+      );
+    }
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+    const p = particlePool[i];
+    if (!p.active) continue;
+    p.life -= dt;
+    if (p.life <= 0) {
+      p.active = false;
+      p.mesh.visible = false;
+      continue;
+    }
+    p.vy -= p.grav * dt;
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    p.mesh.position.z += p.vz * dt;
+    if (p.mesh.position.y < 0.02) {
+      p.mesh.position.y = 0.02;
+      p.vy *= -0.3;
+    }
+    p.mesh.rotation.x += p.spin * dt;
+    p.mesh.rotation.y += p.spin * 0.8 * dt;
+    const t = p.life / p.maxLife;
+    const s = p.grow ? p.baseScale * (1.35 - t * 0.45) * Math.min(1, t * 2.5) : p.baseScale * t;
+    p.mesh.scale.setScalar(Math.max(0.01, s));
+  }
+}
 
 function buildCoreAndIndicators() {
   coreMesh = new THREE.Mesh(
@@ -296,10 +647,10 @@ function buildCoreAndIndicators() {
   blobShadow.position.y = 0.015;
   scene.add(blobShadow);
 
-  // Clean yellow halo ring around the tiny starter ball so it's unmistakable when 28 cm!
+  // Clean yellow halo ring around the tiny starter ball so it's unmistakable at 18 cm!
   starterHalo = new THREE.Mesh(
-    new THREE.RingGeometry(1.15, 1.48, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffeb40, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+    new THREE.RingGeometry(1.15, 1.52, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffeb40, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false })
   );
   starterHalo.rotation.x = -Math.PI / 2;
   starterHalo.position.y = 0.022;
@@ -320,27 +671,52 @@ function buildCoreAndIndicators() {
   );
   beaconDiamond.position.y = 1.6;
   beaconGroup.add(beaconDiamond);
+
+  initParticlePool();
 }
 
 // Runtime Map & Gameplay State
 let currentMapIdx = 0;
 let activeMap = MAPS[0];
 let interiorColliders = [];
+let activeFurniture = [];
+let activeRamps = [];
+let activeHazards = [];
 let worldProps = [];
 let attachedProps = [];
-let currentRadius = 0.14;
+let totalRolledCount = 0;
+
+let currentRadius = 0.09;
 let horizVel = new THREE.Vector3();
+let verticalVel = 0;
+let currentSupportY = 0;
+let isGrounded = true;
+
 let bumpCooldown = 0;
+let softThudCooldown = 0;
+let hitstopTimer = 0;
+let dashCooldown = 0;
+let dashActiveTimer = 0;
+let dustEmitTimer = 0;
+let pickupCombo = 0;
+let pickupComboTimer = 0;
+
 let camYaw = 0;
 let camPivot = new THREE.Vector3();
 let camLookAhead = new THREE.Vector3();
 let camShake = 0;
+let currentFov = CAM_MODES[0].fov;
+
 let timeLeft = 105;
 let roundActive = false;
 let quotaReached = false;
 let currentCheckpointIdx = 0;
 let runSeed = 1995;
 let tickerTimer = 0;
+
+function getMaxSpeed(r = currentRadius) {
+  return BASE_MAX_SPEED * (0.94 + r * 0.68);
+}
 
 function showTicker(title, quip, color = "#00f2e0") {
   tickerTitle.textContent = title;
@@ -357,7 +733,7 @@ function updateHudSize() {
   sizeReadout.textContent = `${cm} cm`;
   sizeReadout.classList.toggle("met", diam >= activeMap.targetDiameter);
   quotaFill.style.width = `${Math.min(100, (diam / activeMap.targetDiameter) * 100)}%`;
-  itemsReadout.textContent = `QUOTA: ${targetCm} cm | ITEMS: ${attachedProps.length}`;
+  itemsReadout.textContent = `QUOTA: ${targetCm} cm | ITEMS: ${totalRolledCount}`;
 }
 
 function updateHudTimer() {
@@ -366,6 +742,39 @@ function updateHudTimer() {
   const sec = s % 60;
   timerReadout.textContent = `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
   timerReadout.classList.toggle("urgent", timeLeft <= 15);
+}
+
+function updateHudSpeedAndDash(speed, maxSpd) {
+  // Ramming threshold is 3.8 m/s (marker sits at 72% on bar -> bar full at ~5.3 m/s or maxSpd*1.35)
+  const barCap = Math.max(5.28, maxSpd * 1.15);
+  const pct = Math.min(100, (speed / barCap) * 100);
+  speedBarFill.style.width = `${pct.toFixed(1)}%`;
+
+  const isRam = speed >= SLAM_IMPACT_MIN;
+  const isCruise = !isRam && speed >= BRUSH_IMPACT_MAX;
+  speedBarFill.classList.toggle("ram", isRam);
+  speedBarFill.classList.toggle("cruise", isCruise);
+  speedLabel.classList.toggle("ram", isRam);
+  speedLabel.classList.toggle("cruise", isCruise);
+  speedLabel.textContent = isRam ? "RAM!" : "SPD";
+
+  // Dash button cooldown display
+  if (dashActiveTimer > 0) {
+    dashBtn.classList.add("active-boost");
+    dashBtn.classList.remove("cooling");
+    dashCdFill.style.height = "100%";
+    dashText.textContent = "GO!!";
+  } else if (dashCooldown > 0) {
+    dashBtn.classList.remove("active-boost");
+    dashBtn.classList.add("cooling");
+    const readyRatio = 1 - dashCooldown / DASH_COOLDOWN;
+    dashCdFill.style.height = `${(readyRatio * 100).toFixed(0)}%`;
+    dashText.textContent = `${dashCooldown.toFixed(1)}s`;
+  } else {
+    dashBtn.classList.remove("active-boost", "cooling");
+    dashCdFill.style.height = "100%";
+    dashText.textContent = "DASH";
+  }
 }
 
 function updateBeaconAndCompass(nowSec) {
@@ -391,7 +800,6 @@ function updateBeaconAndCompass(nowSec) {
   const dz = cp.z - ballRoot.position.z;
   const dist = Math.hypot(dx, dz);
 
-  // Rotate compass arrow relative to camera forward direction
   const worldAngle = Math.atan2(dx, -dz); // 0 = -Z (North)
   const relAngle = worldAngle + camYaw;
   compassArrow.textContent = "▲";
@@ -399,13 +807,13 @@ function updateBeaconAndCompass(nowSec) {
   compassText.textContent = `ZONE ${currentCheckpointIdx + 1}/${cps.length}: ${cp.name}`;
   compassDist.textContent = `${Math.max(0, Math.round(dist))}m`;
 
-  // Trigger Checkpoint Reached!
   if (roundActive && dist <= cp.radius + currentRadius) {
     currentCheckpointIdx++;
     timeLeft += 15.0;
     updateHudTimer();
     sfx.playArpeggio([523.25, 659.25, 783.99, 1046.5]);
     camShake = Math.min(1, camShake + 0.28);
+    spawnBurst(ballRoot.position.x, ballRoot.position.y + currentRadius, ballRoot.position.z, 16, "pickup", 1.5);
     const nextHint = currentCheckpointIdx < cps.length ? cps[currentCheckpointIdx].hint : "Crush the rest of the map for S-Rank!";
     showTicker(`REACHED ${cp.name}! (+15s BONUS)`, nextHint, "#ffeb40");
   }
@@ -413,6 +821,17 @@ function updateBeaconAndCompass(nowSec) {
 
 function clearGroup(g) {
   while (g.children.length > 0) g.remove(g.children[0]);
+}
+
+function parseRampDir(dir) {
+  if (typeof dir === "string") {
+    const d = dir.toLowerCase();
+    if (d === "-z" || d === "north") return { axis: "-z", yaw: 0, swapXZ: false };
+    if (d === "+z" || d === "south") return { axis: "+z", yaw: Math.PI, swapXZ: false };
+    if (d === "-x" || d === "west") return { axis: "-x", yaw: Math.PI / 2, swapXZ: true };
+    if (d === "+x" || d === "east") return { axis: "+x", yaw: -Math.PI / 2, swapXZ: true };
+  }
+  return { axis: "-z", yaw: typeof dir === "number" ? dir : 0, swapXZ: false };
 }
 
 function buildMapEnvironment(map) {
@@ -436,8 +855,8 @@ function buildMapEnvironment(map) {
   floor.rotation.x = -Math.PI / 2;
   envGroup.add(floor);
 
-  // Distinct Zone Floor Patches (Kitchen linoleum, Parking Lot asphalt, etc.)
-  for (const fp of map.floorPatches) {
+  // Distinct Zone Floor Patches
+  for (const fp of (map.floorPatches || [])) {
     const pTex = textureCache.get(fp.tex).clone();
     pTex.needsUpdate = true;
     pTex.repeat.set(fp.rx, fp.ry);
@@ -450,7 +869,7 @@ function buildMapEnvironment(map) {
     envGroup.add(patch);
   }
 
-  // Yellow Parking Lines in Mall Parking Lot for extra visual storytelling
+  // Yellow Parking Lines in Mall Parking Lot
   if (map.id === "mall") {
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xdcc04c });
     for (let sx = -10; sx <= 10; sx += 4) {
@@ -480,8 +899,8 @@ function buildMapEnvironment(map) {
     envGroup.add(w);
   }
 
-  // Solid Interior Partition Walls & Doorways (real 3D boxes + AABB colliders!)
-  for (const iw of map.interiorWalls) {
+  // Solid Interior Partition Walls & Doorways
+  for (const iw of (map.interiorWalls || [])) {
     const iTex = textureCache.get(iw.tex).clone();
     iTex.needsUpdate = true;
     iTex.repeat.set(Math.max(1, Math.round(Math.max(iw.w, iw.d) / 3.5)), 1);
@@ -500,7 +919,7 @@ function buildMapEnvironment(map) {
   }
 
   // Wall Posters
-  for (const ps of map.posters) {
+  for (const ps of (map.posters || [])) {
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(ps.w, ps.h),
       new THREE.MeshLambertMaterial({ map: textureCache.get(ps.tex) })
@@ -511,29 +930,214 @@ function buildMapEnvironment(map) {
   }
 }
 
-function createPropNode(id, x, z, yaw) {
+function buildFurnitureAndRamps(map) {
+  clearGroup(furnitureGroup);
+  activeFurniture = [];
+  activeRamps = [];
+
+  // 1. Architectural Furniture
+  for (const f of (map.furniture || [])) {
+    const spec = FURNITURE_CATALOG[f.type];
+    if (!spec) continue;
+    const node = new THREE.Group();
+    const mat = furnitureMatCache.get(f.type);
+    for (const geom of (furnitureGeomCache.get(f.type) || [])) {
+      node.add(new THREE.Mesh(geom, mat));
+    }
+    const yaw = f.yaw || 0;
+    node.position.set(f.x, spec.h / 2, f.z);
+    node.rotation.y = yaw;
+    furnitureGroup.add(node);
+
+    // Subtle grounded contact shadow beneath furniture
+    const sh = new THREE.Mesh(rectShadowGeo, propShadowMat);
+    sh.rotation.x = -Math.PI / 2;
+    sh.rotation.z = -yaw;
+    sh.position.set(f.x, 0.011, f.z);
+    sh.scale.set(spec.w * 1.04, spec.d * 1.04, 1);
+    shadowGroup.add(sh);
+
+    const swapXZ = Math.abs(Math.sin(yaw)) > 0.5;
+    const worldHalfW = (swapXZ ? spec.d : spec.w) / 2;
+    const worldHalfD = (swapXZ ? spec.w : spec.d) / 2;
+
+    activeFurniture.push({
+      type: f.type,
+      name: spec.name || f.type.replace(/_/g, " ").toUpperCase(),
+      spec,
+      node,
+      shadowMesh: sh,
+      x: f.x,
+      z: f.z,
+      yaw,
+      cosY: Math.cos(yaw),
+      sinY: Math.sin(yaw),
+      halfW: spec.w / 2,
+      halfD: spec.d / 2,
+      worldHalfW,
+      worldHalfD,
+      topY: spec.h,
+      climbable: !!spec.climbable,
+      rollableSize: typeof spec.rollableSize === "number" ? spec.rollableSize : Infinity,
+      growthVolume: spec.growthVolume || Math.max(0.14, spec.w * spec.h * spec.d * 0.14),
+      quips: spec.quips || ["WHOLE FURNITURE ACQUIRED!", "Security deposit: OBLITERATED!", "Now THAT'S interior design!"],
+      attached: false,
+      popScaleAnim: 0,
+    });
+  }
+
+  // 2. Sloped Climbable Ramps
+  const rampSpec = FURNITURE_CATALOG && FURNITURE_CATALOG.ramp_wedge
+    ? FURNITURE_CATALOG.ramp_wedge
+    : { w: 1.10, h: 0.42, d: 1.40 };
+  const rampGeoms = furnitureGeomCache.get("ramp_wedge") || [];
+  const rampMat = furnitureMatCache.get("ramp_wedge");
+
+  for (const r of (map.ramps || [])) {
+    const parsed = parseRampDir(r.dir);
+    const lowY = r.lowY ?? 0;
+    const highY = r.highY ?? rampSpec.h;
+    const hSpan = Math.max(0.05, highY - lowY);
+
+    const node = new THREE.Group();
+    if (rampMat && rampGeoms.length > 0) {
+      for (const geom of rampGeoms) node.add(new THREE.Mesh(geom, rampMat));
+      // ramp_wedge local X = rampSpec.w, local Y = rampSpec.h, local Z = rampSpec.d (rises +Z -> -Z)
+      const sx = (parsed.swapXZ ? r.d : r.w) / rampSpec.w;
+      const sy = hSpan / rampSpec.h;
+      const sz = (parsed.swapXZ ? r.w : r.d) / rampSpec.d;
+      node.scale.set(sx, sy, sz);
+    } else {
+      const fallback = new THREE.Mesh(
+        new THREE.BoxGeometry(parsed.swapXZ ? r.d : r.w, hSpan, parsed.swapXZ ? r.w : r.d),
+        new THREE.MeshLambertMaterial({ color: 0xc9965b })
+      );
+      node.add(fallback);
+    }
+    node.position.set(r.x, (lowY + highY) * 0.5, r.z);
+    node.rotation.y = parsed.yaw;
+    furnitureGroup.add(node);
+
+    activeRamps.push({
+      x: r.x,
+      z: r.z,
+      w: r.w,
+      d: r.d,
+      halfW: r.w / 2,
+      halfD: r.d / 2,
+      lowY,
+      highY,
+      axis: parsed.axis,
+      node,
+    });
+  }
+}
+
+function buildHazards(map) {
+  clearGroup(hazardsGroup);
+  activeHazards = [];
+
+  for (const h of (map.hazards || [])) {
+    const mUrl = h.model || "./assets/models/patrol_hazard.glb";
+    const tUrl = h.texture || "./assets/textures/prop_patrol_bot.png";
+    const cacheKey = `${mUrl}|${tUrl}`;
+    const geoms = hazardGeomCache.get(cacheKey) || [];
+    const mat = hazardMatCache.get(cacheKey);
+
+    const node = new THREE.Group();
+    for (const geom of geoms) node.add(new THREE.Mesh(geom, mat));
+
+    // Spinning red alert beacon & dual light cones on top of the patrol bot!
+    const beaconSpinner = new THREE.Group();
+    beaconSpinner.position.y = 0.24;
+
+    const beaconCapMat = new THREE.MeshBasicMaterial({ color: 0xff2846 });
+    const cap = new THREE.Mesh(hazardCapGeo, beaconCapMat);
+    beaconSpinner.add(cap);
+
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0xff2a48,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const beam1 = new THREE.Mesh(hazardBeamGeo, beamMat);
+    beam1.rotation.z = Math.PI / 2;
+    beam1.position.x = 0.46;
+    beaconSpinner.add(beam1);
+
+    const beam2 = new THREE.Mesh(hazardBeamGeo, beamMat);
+    beam2.rotation.z = -Math.PI / 2;
+    beam2.position.x = -0.46;
+    beaconSpinner.add(beam2);
+
+    node.add(beaconSpinner);
+
+    const wps = h.waypoints && h.waypoints.length > 0 ? h.waypoints : [{ x: 0, z: 0 }];
+    const startWp = wps[0];
+    node.position.set(startWp.x, 0.20, startWp.z);
+    hazardsGroup.add(node);
+
+    // Floor danger ring around patrol bot (switches to bright gold/green when rollable!)
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xff2e55,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(hazardRingGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(startWp.x, 0.024, startWp.z);
+    const rad = h.colliderRadius || 0.34;
+    ring.scale.setScalar(rad / 0.44);
+    hazardsGroup.add(ring);
+
+    activeHazards.push({
+      name: h.name || "Patrol Bot",
+      quip: h.quip || "AUTHORIZED PERSONNEL ONLY!",
+      waypoints: wps,
+      wpIdx: wps.length > 1 ? 1 : 0,
+      speed: h.speed || 2.0,
+      colliderRadius: rad,
+      rollableSize: h.rollableSize || 1.10,
+      growthVolume: h.growthVolume || 0.08,
+      node,
+      beaconSpinner,
+      beaconCapMat,
+      ring,
+      ringMat,
+      attached: false,
+      popScaleAnim: 0,
+    });
+  }
+}
+
+function createPropNode(id, x, z, yaw, surfaceY = 0) {
   const spec = PROP_CATALOG[id];
   const node = new THREE.Group();
   const mat = materialCache.get(id);
   for (const geom of geometryCache.get(id)) {
     node.add(new THREE.Mesh(geom, mat));
   }
-  node.position.set(x, spec.yOffset, z);
+  node.position.set(x, surfaceY + spec.yOffset, z);
   node.rotation.y = yaw;
   propsGroup.add(node);
 
-  // Subtle grounded contact shadow for medium/big props so they pop cleanly off floor!
+  // Grounded contact shadow for medium/big props (rests cleanly on surfaceY!)
   let shadowMesh = null;
   if (spec.tier >= 1) {
     shadowMesh = new THREE.Mesh(propShadowGeo, propShadowMat);
     shadowMesh.rotation.x = -Math.PI / 2;
-    shadowMesh.position.set(x, 0.012, z);
+    shadowMesh.position.set(x, surfaceY + 0.012, z);
     shadowMesh.scale.setScalar(spec.colliderRadius * 1.15);
     shadowGroup.add(shadowMesh);
   }
 
   return {
     id, spec, node, shadowMesh,
+    surfaceY,
     attached: false,
     popCooldown: 0,
     flying: false,
@@ -550,17 +1154,48 @@ function overlapsWall(x, z, r) {
   return false;
 }
 
+function overlapsFurnitureOrRamp(x, z, r) {
+  for (const f of activeFurniture) {
+    if (Math.abs(x - f.x) < f.worldHalfW + r && Math.abs(z - f.z) < f.worldHalfD + r) return true;
+  }
+  for (const rp of activeRamps) {
+    if (Math.abs(x - rp.x) < rp.halfW + r && Math.abs(z - rp.z) < rp.halfD + r) return true;
+  }
+  return false;
+}
+
+function getPropLandingY(x, z) {
+  let y = 0.0;
+  for (const f of activeFurniture) {
+    if (f.attached || !f.climbable) continue;
+    const dx = x - f.x;
+    const dz = z - f.z;
+    const lx = dx * f.cosY - dz * f.sinY;
+    const lz = dx * f.sinY + dz * f.cosY;
+    if (Math.abs(lx) <= f.halfW && Math.abs(lz) <= f.halfD) {
+      y = Math.max(y, f.topY);
+    }
+  }
+  return y;
+}
+
 function populateMapProps(map, seed) {
   clearGroup(propsGroup);
   clearGroup(shadowGroup);
   while (ballVisual.children.length > 1) ballVisual.remove(ballVisual.children[ballVisual.children.length - 1]);
   worldProps = [];
   attachedProps = [];
+  totalRolledCount = 0;
+
+  // Rebuild furniture, ramps & patrol hazards cleanly each run (since furniture & bots can be rolled up!)
+  buildFurnitureAndRamps(map);
+  buildHazards(map);
 
   const rng = createRng(seed);
-  const occupied = [{ x: map.spawn.x, z: map.spawn.z, r: 0.72 }];
+  const occupied = [{ x: map.spawn.x, z: map.spawn.z, r: 0.56 }];
   const isClear = (x, z, r) => {
-    if (overlapsWall(x, z, r + 0.15)) return false;
+    if (overlapsWall(x, z, r + 0.14)) return false;
+    if (overlapsFurnitureOrRamp(x, z, r + 0.12)) return false;
     for (const o of occupied) {
       const dx = x - o.x;
       const dz = z - o.z;
@@ -570,44 +1205,51 @@ function populateMapProps(map, seed) {
     return true;
   };
 
-  // 1. Starter Micro-Trail Donut right around Spawn (instant dopamine at 28 cm!)
+  // 1. Starter Micro-Trail right around Spawn (instant dopamine at 18 cm!)
   const microIds = map.id === "mall"
-    ? ["arcade_token", "penny_coin", "floppy_disk", "trial_cd"]
+    ? ["arcade_token", "penny_coin", "floppy_disk", "sticky_note"]
     : map.id === "office"
       ? ["sticky_note", "penny_coin", "floppy_disk", "battery_pack"]
       : ["penny_coin", "battery_pack", "sticky_note", "floppy_disk"];
-  for (let i = 0; i < 16; i++) {
-    const ang = (i / 16) * Math.PI * 2 + (rng() - 0.5) * 0.2;
-    const dist = 0.85 + rng() * 1.35;
+  for (let i = 0; i < 14; i++) {
+    const ang = (i / 14) * Math.PI * 2 + (rng() - 0.5) * 0.22;
+    const dist = 0.62 + rng() * 1.15;
     const px = map.spawn.x + Math.cos(ang) * dist;
     const pz = map.spawn.z + Math.sin(ang) * dist;
     const id = microIds[i % microIds.length];
-    if (!overlapsWall(px, pz, 0.25)) {
-      const p = createPropNode(id, px, pz, rng() * Math.PI * 2);
+    if (!overlapsWall(px, pz, 0.22) && !overlapsFurnitureOrRamp(px, pz, 0.16)) {
+      const p = createPropNode(id, px, pz, rng() * Math.PI * 2, 0);
       worldProps.push(p);
-      occupied.push({ x: px, z: pz, r: p.spec.colliderRadius + 0.08 });
+      occupied.push({ x: px, z: pz, r: p.spec.colliderRadius + 0.06 });
     }
   }
 
-  // 2. Hand-placed Gate Barricades & Climax Landmark Props
-  for (const fp of map.fixedProps) {
-    const p = createPropNode(fp.id, fp.x, fp.z, fp.yaw);
+  // 2. Hand-authored Clutter Vignettes, Tabletop Loot, Gate Barricades & Climax Landmarks
+  for (const fp of (map.fixedProps || [])) {
+    if (!PROP_CATALOG[fp.id]) continue;
+    const sy = fp.surfaceY || 0;
+    const p = createPropNode(fp.id, fp.x, fp.z, fp.yaw || 0, sy);
     worldProps.push(p);
-    occupied.push({ x: fp.x, z: fp.z, r: p.spec.colliderRadius + 0.25 });
+    // Floor fixed props block random floor scatter; tabletop props sit elevated above floor
+    if (sy < 0.05) {
+      occupied.push({ x: fp.x, z: fp.z, r: p.spec.colliderRadius + 0.18 });
+    }
   }
 
-  // 3. Zone-Scoped Props
-  for (const zone of map.zoneSpawns) {
+  // 3. Purposeful Zone-Scoped Clusters (strictly clear of walls, furniture & ramps!)
+  for (const zone of (map.zoneSpawns || [])) {
     const [minX, maxX, minZ, maxZ] = zone.bounds;
     for (const [id, count] of zone.items) {
-      const rad = PROP_CATALOG[id].colliderRadius;
+      const spec = PROP_CATALOG[id];
+      if (!spec) continue;
+      const rad = spec.colliderRadius;
       for (let k = 0; k < count; k++) {
-        for (let attempt = 0; attempt < 34; attempt++) {
+        for (let attempt = 0; attempt < 36; attempt++) {
           const px = minX + rng() * (maxX - minX);
           const pz = minZ + rng() * (maxZ - minZ);
-          if (isClear(px, pz, rad + 0.12)) {
-            worldProps.push(createPropNode(id, px, pz, rng() * Math.PI * 2));
-            occupied.push({ x: px, z: pz, r: rad + 0.12 });
+          if (isClear(px, pz, rad + 0.10)) {
+            worldProps.push(createPropNode(id, px, pz, rng() * Math.PI * 2, 0));
+            occupied.push({ x: px, z: pz, r: rad + 0.10 });
             break;
           }
         }
@@ -627,9 +1269,24 @@ function resetRun() {
   currentRadius = activeMap.startRadius;
   coreMesh.scale.setScalar(activeMap.startRadius);
   horizVel.set(0, 0, 0);
+  verticalVel = 0;
+  currentSupportY = 0;
+  isGrounded = true;
+
   bumpCooldown = 0;
+  softThudCooldown = 0;
+  hitstopTimer = 0;
+  dashCooldown = 0;
+  dashActiveTimer = 0;
+  pickupCombo = 0;
+  pickupComboTimer = 0;
+
   camYaw = 0;
   camShake = 0;
+  currentFov = CAM_MODES[camModeIdx].fov;
+  camera.fov = currentFov;
+  camera.updateProjectionMatrix();
+
   currentCheckpointIdx = 0;
   quotaReached = false;
   timeLeft = activeMap.durationSec;
@@ -642,6 +1299,7 @@ function resetRun() {
   populateMapProps(activeMap, runSeed + currentMapIdx * 97);
   updateHudSize();
   updateHudTimer();
+  updateHudSpeedAndDash(0, getMaxSpeed());
   updateBeaconAndCompass(0);
 }
 
@@ -664,13 +1322,73 @@ function renderMapPicker() {
   mapBriefEl.innerHTML = `<strong>${m.title}</strong><br/>${m.subtitle}`;
 }
 
-// Floating One-Thumb Joystick + Keyboard WASD
+// Floating One-Thumb Joystick + Keyboard WASD + Right-Thumb DASH Boost
 const joy = { active: false, pointerId: -1, ox: 0, oy: 0, dx: 0, dy: 0, outX: 0, outY: 0, maxR: 76 };
 const keys = new Set();
+
+function triggerDash() {
+  if (!roundActive || dashCooldown > 0) return;
+  sfx.unlock();
+  dashCooldown = DASH_COOLDOWN;
+  dashActiveTimer = DASH_ACTIVE_DURATION;
+
+  const steer = getSteerInput();
+  const mag = Math.hypot(steer.x, steer.y);
+  let dx = 0, dz = 0;
+  if (mag > 0.08) {
+    const fwdX = -Math.sin(camYaw);
+    const fwdZ = -Math.cos(camYaw);
+    const rgtX = Math.cos(camYaw);
+    const rgtZ = -Math.sin(camYaw);
+    dx = rgtX * steer.x - fwdX * steer.y;
+    dz = rgtZ * steer.x - fwdZ * steer.y;
+  } else if (horizVel.lengthSq() > 0.16) {
+    dx = horizVel.x;
+    dz = horizVel.z;
+  } else {
+    dx = -Math.sin(camYaw);
+    dz = -Math.cos(camYaw);
+  }
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const boostSpd = Math.max(horizVel.length() + 2.35, getMaxSpeed() * 1.46);
+  horizVel.set(ux * boostSpd, 0, uz * boostSpd);
+
+  // Tactile dash burst feedback
+  sfx.playDash();
+  camShake = Math.min(1, camShake + 0.16);
+  if (navigator.vibrate) navigator.vibrate(20);
+  spawnBurst(
+    ballRoot.position.x - ux * currentRadius * 0.8,
+    ballRoot.position.y - currentRadius * 0.45,
+    ballRoot.position.z - uz * currentRadius * 0.8,
+    14,
+    "dust",
+    Math.max(0.85, currentRadius * 2.2)
+  );
+  spawnBurst(
+    ballRoot.position.x - ux * currentRadius * 0.7,
+    ballRoot.position.y,
+    ballRoot.position.z - uz * currentRadius * 0.7,
+    6,
+    "pickup",
+    Math.max(0.8, currentRadius * 1.8)
+  );
+}
+
+dashBtn.addEventListener("pointerdown", (e) => {
+  e.stopPropagation();
+  e.preventDefault();
+  triggerDash();
+});
 
 window.addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.code === "KeyC" && roundActive) camBtn.click();
+  if ((e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") && roundActive && !e.repeat) {
+    e.preventDefault();
+    triggerDash();
+  }
 });
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 
@@ -679,7 +1397,7 @@ threeCanvas.addEventListener("pointerdown", (e) => {
   const rect = wrapEl.getBoundingClientRect();
   const lx = e.clientX - rect.left;
   const ly = e.clientY - rect.top;
-  if (ly < rect.height * 0.19) return;
+  if (ly < rect.height * 0.20) return;
   joy.active = true;
   joy.pointerId = e.pointerId;
   joy.ox = lx;
@@ -704,9 +1422,11 @@ threeCanvas.addEventListener("pointermove", (e) => {
   joy.dx = dx;
   joy.dy = dy;
   const norm = Math.min(1, dist / joy.maxR);
-  if (norm < 0.1) { joy.outX = 0; joy.outY = 0; }
-  else {
-    const scaled = (norm - 0.1) / 0.9;
+  if (norm < 0.08) {
+    joy.outX = 0;
+    joy.outY = 0;
+  } else {
+    const scaled = (norm - 0.08) / 0.92;
     joy.outX = (dx / (dist || 1)) * scaled;
     joy.outY = (dy / (dist || 1)) * scaled;
   }
@@ -725,24 +1445,24 @@ function drawJoystick() {
   joyCtx.clearRect(0, 0, joyCanvas.width, joyCanvas.height);
   if (!roundActive) return;
   if (!joy.active) {
-    const hx = joyCanvas.width * 0.5;
+    const hx = joyCanvas.width * 0.34;
     const hy = joyCanvas.height * 0.80;
     joyCtx.beginPath();
-    joyCtx.arc(hx, hy, 40, 0, Math.PI * 2);
-    joyCtx.strokeStyle = "rgba(255,255,255,0.18)";
+    joyCtx.arc(hx, hy, 38, 0, Math.PI * 2);
+    joyCtx.strokeStyle = "rgba(255,255,255,0.16)";
     joyCtx.lineWidth = 3;
     joyCtx.stroke();
     joyCtx.beginPath();
-    joyCtx.arc(hx, hy, 10, 0, Math.PI * 2);
-    joyCtx.fillStyle = "rgba(255,255,255,0.22)";
+    joyCtx.arc(hx, hy, 9, 0, Math.PI * 2);
+    joyCtx.fillStyle = "rgba(255,255,255,0.20)";
     joyCtx.fill();
     return;
   }
   joyCtx.beginPath();
   joyCtx.arc(joy.ox, joy.oy, joy.maxR, 0, Math.PI * 2);
-  joyCtx.fillStyle = "rgba(12, 10, 26, 0.32)";
+  joyCtx.fillStyle = "rgba(12, 10, 26, 0.30)";
   joyCtx.fill();
-  joyCtx.strokeStyle = "rgba(255, 235, 64, 0.88)";
+  joyCtx.strokeStyle = "rgba(255, 235, 64, 0.86)";
   joyCtx.lineWidth = 3;
   joyCtx.stroke();
 
@@ -751,12 +1471,12 @@ function drawJoystick() {
   joyCtx.beginPath();
   joyCtx.moveTo(joy.ox, joy.oy);
   joyCtx.lineTo(kx, ky);
-  joyCtx.strokeStyle = "rgba(255, 235, 64, 0.85)";
+  joyCtx.strokeStyle = "rgba(255, 235, 64, 0.84)";
   joyCtx.lineWidth = 3;
   joyCtx.stroke();
 
   joyCtx.beginPath();
-  joyCtx.arc(kx, ky, 24, 0, Math.PI * 2);
+  joyCtx.arc(kx, ky, 23, 0, Math.PI * 2);
   joyCtx.fillStyle = "rgba(255, 56, 143, 0.90)";
   joyCtx.fill();
   joyCtx.strokeStyle = "#ffffff";
@@ -778,15 +1498,169 @@ function getSteerInput() {
   return len > 1 ? { x: x / len, y: y / len } : { x, y };
 }
 
-function resolveInteriorWalls(preSpeed) {
-  const bx = ballRoot.position.x;
-  const bz = ballRoot.position.z;
+// Compute elevated surface height under (x, z) given ballBottom = ballY - currentRadius
+function getGroundY(x, z, ballBottom) {
+  let gy = 0.0;
+
+  // 1. Sloped Ramps
+  for (const r of activeRamps) {
+    if (Math.abs(x - r.x) <= r.halfW + 0.08 && Math.abs(z - r.z) <= r.halfD + 0.08) {
+      let t = 0;
+      if (r.axis === "-z") t = (r.z + r.halfD - z) / r.d;
+      else if (r.axis === "+z") t = (z - (r.z - r.halfD)) / r.d;
+      else if (r.axis === "-x") t = (r.x + r.halfW - x) / r.w;
+      else t = (x - (r.x - r.halfW)) / r.w;
+      t = Math.max(0, Math.min(1, t));
+      const ry = r.lowY + t * (r.highY - r.lowY);
+      if (ballBottom >= ry - 0.22) {
+        gy = Math.max(gy, ry);
+      }
+    }
+  }
+
+  // 2. Climbable Furniture Tabletops
+  for (const f of activeFurniture) {
+    if (f.attached || !f.climbable) continue;
+    const dx = x - f.x;
+    const dz = z - f.z;
+    const lx = dx * f.cosY - dz * f.sinY;
+    const lz = dx * f.sinY + dz * f.cosY;
+    if (Math.abs(lx) <= f.halfW + 0.05 && Math.abs(lz) <= f.halfD + 0.05) {
+      if (ballBottom >= f.topY - 0.14) {
+        gy = Math.max(gy, f.topY);
+      }
+    }
+  }
+
+  return gy;
+}
+
+// Smart Normal-Velocity Impact Handler (0 loss on brushes & medium bumps; scatter on head-on rams!)
+function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = null, customQuip = null) {
+  if (impactInto <= 0.02) return;
+
+  const tx = horizVel.x + nx * impactInto;
+  const tz = horizVel.z + nz * impactInto;
+  const contactX = ballRoot.position.x - nx * currentRadius;
+  const contactZ = ballRoot.position.z - nz * currentRadius;
+
+  // Tier 1: Slow / glancing brush (< 2.2 m/s into surface) -> buttery slide, ZERO loss!
+  if (impactInto < BRUSH_IMPACT_MAX) {
+    horizVel.set(tx, 0, tz);
+    if (impactInto > 0.65 && softThudCooldown <= 0) {
+      softThudCooldown = 0.25;
+      sfx.playBrush();
+    }
+    return;
+  }
+
+  // Tier 2: Medium bump (2.2 .. 3.8 m/s) -> crisp elastic bounce + camera thump, ZERO loss!
+  if (impactInto < SLAM_IMPACT_MIN) {
+    if (bumpCooldown > 0) {
+      horizVel.set(tx, 0, tz);
+      return;
+    }
+    bumpCooldown = 0.26;
+    const bounce = Math.min(3.3, Math.max(1.35, impactInto * 0.56));
+    horizVel.set(nx * bounce + tx * 0.54, 0, nz * bounce + tz * 0.54);
+    camShake = Math.min(1, camShake + 0.20);
+    if (navigator.vibrate) navigator.vibrate(16);
+    sfx.playBump(false);
+    spawnBurst(contactX, ballRoot.position.y, contactZ, 6, "dust", Math.max(0.75, currentRadius * 1.8));
+    return;
+  }
+
+  // Tier 3: High-speed head-on slam (>= 3.8 m/s) -> 45ms hitstop + sparks + 1-2 items scatter!
+  if (bumpCooldown > 0) {
+    horizVel.set(tx, 0, tz);
+    return;
+  }
+  bumpCooldown = 0.44;
+  hitstopTimer = HITSTOP_DURATION;
+
+  const bounce = Math.min(5.2, Math.max(2.3, impactInto * 0.64));
+  horizVel.set(nx * bounce + tx * 0.28, 0, nz * bounce + tz * 0.28);
+  camShake = Math.min(1, camShake + 0.48);
+  spawnBurst(contactX, ballRoot.position.y, contactZ, 14, "spark", Math.max(0.85, currentRadius * 2.0));
+
+  if (canScatter && attachedProps.length > 0) {
+    const dropCount = impactInto >= 5.2 && attachedProps.length >= 2 ? 2 : 1;
+    let popped = 0;
+    for (let i = 0; i < dropCount && attachedProps.length > 0; i++) {
+      const loose = attachedProps.pop();
+      loose.attached = false;
+      loose.popCooldown = 1.45;
+      propsGroup.attach(loose.node);
+
+      const ex = nx + (Math.random() - 0.5) * 1.15;
+      const ez = nz + (Math.random() - 0.5) * 1.15;
+      const elen = Math.hypot(ex, ez) || 1;
+      const ux = ex / elen, uz = ez / elen;
+      loose.node.position.set(
+        ballRoot.position.x + ux * currentRadius * 0.9,
+        ballRoot.position.y + 0.14,
+        ballRoot.position.z + uz * currentRadius * 0.9
+      );
+      loose.flying = true;
+      const hSpd = 2.8 + Math.random() * 1.8;
+      loose.flyVel.set(ux * hSpd, 3.4 + Math.random() * 1.6, uz * hSpd);
+      loose.flySpin.set((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+
+      const vol = Math.max(Math.pow(activeMap.startRadius, 3), Math.pow(currentRadius, 3) - loose.spec.growthVolume * 0.85);
+      currentRadius = Math.cbrt(vol);
+      totalRolledCount = Math.max(0, totalRolledCount - 1);
+      popped++;
+    }
+    ballRoot.position.y = Math.max(ballRoot.position.y, currentSupportY + currentRadius);
+    if (navigator.vibrate) navigator.vibrate(45);
+    sfx.playBump(true);
+    const plural = popped > 1 ? "ITEMS" : "ITEM";
+    showTicker(
+      customTitle || `CRUNCH! -${popped} ${plural} KNOCKED LOOSE!`,
+      customQuip || "Slow down around huge obstacles — grazing slides safely!",
+      "#ff4769"
+    );
+    updateHudSize();
+  } else {
+    if (navigator.vibrate) navigator.vibrate(26);
+    sfx.playBump(true);
+    if (customTitle) {
+      showTicker(customTitle, customQuip || "Grow bigger to roll it up!", "#ff4769");
+    }
+  }
+}
+
+function resolveOuterWalls() {
+  const limit = activeMap.halfSize - currentRadius - 0.08;
+  if (ballRoot.position.x < -limit) {
+    ballRoot.position.x = -limit;
+    const into = -horizVel.x;
+    if (into > 0) handleSmartImpact(1, 0, into, true);
+  } else if (ballRoot.position.x > limit) {
+    ballRoot.position.x = limit;
+    const into = horizVel.x;
+    if (into > 0) handleSmartImpact(-1, 0, into, true);
+  }
+  if (ballRoot.position.z < -limit) {
+    ballRoot.position.z = -limit;
+    const into = -horizVel.z;
+    if (into > 0) handleSmartImpact(0, 1, into, true);
+  } else if (ballRoot.position.z > limit) {
+    ballRoot.position.z = limit;
+    const into = horizVel.z;
+    if (into > 0) handleSmartImpact(0, -1, into, true);
+  }
+}
+
+function resolveInteriorWalls() {
   const r = currentRadius;
   for (const w of interiorColliders) {
+    const bx = ballRoot.position.x;
+    const bz = ballRoot.position.z;
     const closestX = Math.max(w.minX, Math.min(bx, w.maxX));
     const closestZ = Math.max(w.minZ, Math.min(bz, w.maxZ));
-    const dx = ballRoot.position.x - closestX;
-    const dz = ballRoot.position.z - closestZ;
+    const dx = bx - closestX;
+    const dz = bz - closestZ;
     const distSq = dx * dx + dz * dz;
     if (distSq < r * r) {
       let nx = 0, nz = 0, pen = 0;
@@ -796,11 +1670,10 @@ function resolveInteriorWalls(preSpeed) {
         nz = dz / dist;
         pen = r - dist;
       } else {
-        // Fallback push out nearest side
-        const dl = Math.abs(ballRoot.position.x - w.minX);
-        const dr = Math.abs(w.maxX - ballRoot.position.x);
-        const dt = Math.abs(ballRoot.position.z - w.minZ);
-        const db = Math.abs(w.maxZ - ballRoot.position.z);
+        const dl = Math.abs(bx - w.minX);
+        const dr = Math.abs(w.maxX - bx);
+        const dt = Math.abs(bz - w.minZ);
+        const db = Math.abs(w.maxZ - bz);
         const m = Math.min(dl, dr, dt, db);
         if (m === dl) { nx = -1; pen = dl + r; }
         else if (m === dr) { nx = 1; pen = dr + r; }
@@ -810,13 +1683,246 @@ function resolveInteriorWalls(preSpeed) {
       ballRoot.position.x += nx * (pen + 0.005);
       ballRoot.position.z += nz * (pen + 0.005);
       const into = -(horizVel.x * nx + horizVel.z * nz);
-      if (into > 1.5 && bumpCooldown <= 0) {
-        handleHardBump(nx, nz, Math.max(into, preSpeed * 0.7), false);
-      } else if (into > 0) {
-        horizVel.x += nx * into;
-        horizVel.z += nz * into;
+      if (into > 0) handleSmartImpact(nx, nz, into, true);
+    }
+  }
+}
+
+function absorbFurniture(f) {
+  f.attached = true;
+  if (f.shadowMesh) f.shadowMesh.visible = false;
+  ballVisual.attach(f.node);
+
+  const dir = f.node.position.clone();
+  if (dir.lengthSq() < 0.001) dir.set(Math.random() - 0.5, 0.5, Math.random() - 0.5);
+  dir.normalize();
+  f.node.position.copy(dir.multiplyScalar(currentRadius * 0.72));
+  f.popScaleAnim = 1.0;
+
+  // Any unattached props that were resting on top of this furniture drop cleanly to floor!
+  for (const p of worldProps) {
+    if (p.attached || p.flying || p.surfaceY < 0.05) continue;
+    const pdx = p.node.position.x - f.x;
+    const pdz = p.node.position.z - f.z;
+    const plx = pdx * f.cosY - pdz * f.sinY;
+    const plz = pdx * f.sinY + pdz * f.cosY;
+    if (Math.abs(plx) <= f.halfW + 0.15 && Math.abs(plz) <= f.halfD + 0.15) {
+      p.flying = true;
+      p.surfaceY = 0;
+      if (p.shadowMesh) p.shadowMesh.visible = false;
+      p.flyVel.set((Math.random() - 0.5) * 1.2, 0.8, (Math.random() - 0.5) * 1.2);
+      p.flySpin.set((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+    }
+  }
+
+  totalRolledCount++;
+  const vol = Math.pow(currentRadius, 3) + f.growthVolume;
+  currentRadius = Math.min(MAX_RADIUS, Math.cbrt(vol));
+  ballRoot.position.y = Math.max(ballRoot.position.y, currentSupportY + currentRadius);
+
+  pickupCombo = Math.min(12, pickupCombo + 2);
+  pickupComboTimer = 1.35;
+  if (navigator.vibrate) navigator.vibrate(28);
+  sfx.playArpeggio([392.0, 523.25, 659.25]);
+  camShake = Math.min(1, camShake + 0.36);
+  spawnBurst(ballRoot.position.x, ballRoot.position.y, ballRoot.position.z, 14, "pickup", Math.max(1.2, currentRadius * 1.5));
+
+  const quip = f.quips[Math.floor(Math.random() * f.quips.length)];
+  showTicker(`+ ROLLED UP ${f.name.toUpperCase()}!`, quip, "#ffeb40");
+  updateHudSize();
+  checkQuotaReached();
+}
+
+function isOnRampToSurface(x, z, r, targetTopY) {
+  for (const rp of activeRamps) {
+    if (rp.highY < targetTopY - 0.06) continue;
+    if (Math.abs(x - rp.x) <= rp.halfW + r + 0.12 && Math.abs(z - rp.z) <= rp.halfD + r + 0.12) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveFurnitureCollisions(dt) {
+  const r = currentRadius;
+  const diam = r * 2;
+  const ballBottom = ballRoot.position.y - r;
+
+  for (const f of activeFurniture) {
+    if (f.popScaleAnim > 0) {
+      f.popScaleAnim = Math.max(0, f.popScaleAnim - dt * 5.0);
+      f.node.scale.setScalar(1.0 + Math.sin(f.popScaleAnim * Math.PI) * 0.22);
+    }
+    if (f.attached) continue;
+
+    // Transform ball center into furniture local frame
+    const dx = ballRoot.position.x - f.x;
+    const dz = ballRoot.position.z - f.z;
+    const lx = dx * f.cosY - dz * f.sinY;
+    const lz = dx * f.sinY + dz * f.cosY;
+
+    const closestX = Math.max(-f.halfW, Math.min(lx, f.halfW));
+    const closestZ = Math.max(-f.halfD, Math.min(lz, f.halfD));
+    const ddx = lx - closestX;
+    const ddz = lz - closestZ;
+    const distSq = ddx * ddx + ddz * ddz;
+
+    if (distSq < r * r) {
+      // Can we roll up the entire piece of furniture?!
+      if (roundActive && diam * 0.88 >= f.rollableSize && ballBottom < f.topY + 0.35) {
+        absorbFurniture(f);
+        continue;
+      }
+
+      // If climbable and we are riding on top (or ascending a connected ramp), skip side blocking!
+      if (f.climbable) {
+        const rampAssist = isOnRampToSurface(ballRoot.position.x, ballRoot.position.z, r, f.topY);
+        const climbMargin = rampAssist ? Math.max(0.22, r * 0.65) : 0.14;
+        if (ballBottom >= f.topY - climbMargin) {
+          continue;
+        }
+      }
+
+      // Solid OBB push-out in local space -> transform normal back to world space
+      let lnx = 0, lnz = 0, pen = 0;
+      if (distSq > 1e-6) {
+        const dist = Math.sqrt(distSq);
+        lnx = ddx / dist;
+        lnz = ddz / dist;
+        pen = r - dist;
+      } else {
+        const dl = Math.abs(lx + f.halfW);
+        const dr = Math.abs(f.halfW - lx);
+        const dtSide = Math.abs(lz + f.halfD);
+        const dbSide = Math.abs(f.halfD - lz);
+        const m = Math.min(dl, dr, dtSide, dbSide);
+        if (m === dl) { lnx = -1; pen = dl + r; }
+        else if (m === dr) { lnx = 1; pen = dr + r; }
+        else if (m === dtSide) { lnz = -1; pen = dtSide + r; }
+        else { lnz = 1; pen = dbSide + r; }
+      }
+
+      const nx = lnx * f.cosY + lnz * f.sinY;
+      const nz = -lnx * f.sinY + lnz * f.cosY;
+      ballRoot.position.x += nx * (pen + 0.005);
+      ballRoot.position.z += nz * (pen + 0.005);
+
+      const into = -(horizVel.x * nx + horizVel.z * nz);
+      if (into > 0) handleSmartImpact(nx, nz, into, true);
+    }
+  }
+}
+
+function absorbHazard(h) {
+  h.attached = true;
+  h.ring.visible = false;
+  h.beaconSpinner.visible = false;
+  ballVisual.attach(h.node);
+
+  const dir = h.node.position.clone();
+  if (dir.lengthSq() < 0.001) dir.set(Math.random() - 0.5, 0.5, Math.random() - 0.5);
+  dir.normalize();
+  h.node.position.copy(dir.multiplyScalar(currentRadius * 0.80));
+  h.popScaleAnim = 1.0;
+
+  totalRolledCount++;
+  const vol = Math.pow(currentRadius, 3) + h.growthVolume;
+  currentRadius = Math.min(MAX_RADIUS, Math.cbrt(vol));
+  ballRoot.position.y = Math.max(ballRoot.position.y, currentSupportY + currentRadius);
+
+  pickupCombo = Math.min(12, pickupCombo + 3);
+  pickupComboTimer = 1.5;
+  if (navigator.vibrate) navigator.vibrate(32);
+  sfx.playArpeggio([523.25, 659.25, 783.99, 1046.5]);
+  camShake = Math.min(1, camShake + 0.35);
+  spawnBurst(ballRoot.position.x, ballRoot.position.y, ballRoot.position.z, 18, "pickup", Math.max(1.2, currentRadius * 1.8));
+  showTicker(`+ ROLLED UP ${h.name.toUpperCase()}!`, "WHO'S PATROLLING WHO NOW?!", "#52ff8f");
+  updateHudSize();
+  checkQuotaReached();
+}
+
+function updateHazards(dt, nowSec) {
+  const diam = currentRadius * 2;
+  const ballBottom = ballRoot.position.y - currentRadius;
+
+  for (const h of activeHazards) {
+    if (h.popScaleAnim > 0) {
+      h.popScaleAnim = Math.max(0, h.popScaleAnim - dt * 5.0);
+      h.node.scale.setScalar(1.0 + Math.sin(h.popScaleAnim * Math.PI) * 0.28);
+    }
+    if (h.attached) continue;
+
+    // Spin alert beacon & pulse warning ring
+    h.beaconSpinner.rotation.y += dt * 7.5;
+    const canEat = diam * 0.88 >= h.rollableSize;
+    h.ringMat.color.setHex(canEat ? 0x52ff8f : 0xff2e55);
+    h.beaconCapMat.color.setHex(canEat ? 0x52ff8f : (Math.sin(nowSec * 14) > 0 ? 0xff2846 : 0xffaa00));
+    h.ring.scale.setScalar((h.colliderRadius / 0.44) * (1.0 + Math.sin(nowSec * 6.0) * 0.10));
+
+    // Patrol along waypoint loop
+    if (h.waypoints.length > 1) {
+      const target = h.waypoints[h.wpIdx];
+      const dx = target.x - h.node.position.x;
+      const dz = target.z - h.node.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.14) {
+        h.wpIdx = (h.wpIdx + 1) % h.waypoints.length;
+      } else {
+        const step = Math.min(dist, h.speed * dt);
+        h.node.position.x += (dx / dist) * step;
+        h.node.position.z += (dz / dist) * step;
+        // patrol_hazard.glb faces +Z -> atan2(dx, dz) aligns +Z with travel direction
+        const targetYaw = Math.atan2(dx, dz);
+        let diff = targetYaw - h.node.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        h.node.rotation.y += diff * Math.min(1, dt * 8.0);
       }
     }
+    h.ring.position.set(h.node.position.x, 0.024, h.node.position.z);
+
+    if (!roundActive) continue;
+
+    // Check interaction with Katamari (respecting vertical height so elevated tables stay safe!)
+    const dx = ballRoot.position.x - h.node.position.x;
+    const dz = ballRoot.position.z - h.node.position.z;
+    const distSq = dx * dx + dz * dz;
+    const reach = currentRadius + h.colliderRadius * 0.92;
+    if (distSq <= reach * reach && ballBottom < 0.55) {
+      if (canEat) {
+        absorbHazard(h);
+      } else {
+        const dist = Math.sqrt(distSq) || 0.001;
+        const nx = dx / dist;
+        const nz = dz / dist;
+        const push = reach - dist + 0.04;
+        ballRoot.position.x += nx * push;
+        ballRoot.position.z += nz * push;
+        const neededCm = Math.ceil((h.rollableSize / 0.88) * 100);
+        // Active hazard strike counts as a heavy hit!
+        handleSmartImpact(
+          nx, nz,
+          Math.max(4.4, horizVel.length() + 1.8),
+          true,
+          `${h.name.toUpperCase()} BUSTED YOU!`,
+          `${h.quip} (Grow to ${neededCm} cm to roll it up!)`
+        );
+      }
+    }
+  }
+}
+
+function checkQuotaReached() {
+  if (!quotaReached && currentRadius * 2 >= activeMap.targetDiameter) {
+    quotaReached = true;
+    sfx.playArpeggio([523.25, 659.25, 783.99, 1046.5]);
+    camShake = Math.min(1, camShake + 0.35);
+    spawnBurst(ballRoot.position.x, ballRoot.position.y + currentRadius, ballRoot.position.z, 20, "pickup", 1.8);
+    showTicker(
+      `QUOTA CRUSHED! (${Math.round(activeMap.targetDiameter * 100)} cm)`,
+      "Keep rolling for S-Rank & devour whole furniture!",
+      "#52ff8f"
+    );
   }
 }
 
@@ -824,88 +1930,45 @@ function absorbProp(p) {
   p.attached = true;
   p.flying = false;
   if (p.shadowMesh) p.shadowMesh.visible = false;
+  const worldPos = p.node.position.clone();
   ballVisual.attach(p.node);
 
   const dir = p.node.position.clone();
   if (dir.lengthSq() < 0.001) dir.set(Math.random() - 0.5, 0.5, Math.random() - 0.5);
   dir.normalize();
-  const embed = Math.max(currentRadius * 0.85, currentRadius - p.spec.colliderRadius * 0.25);
+  const embed = Math.max(currentRadius * 0.84, currentRadius - p.spec.colliderRadius * 0.24);
   p.node.position.copy(dir.multiplyScalar(embed));
   p.popScaleAnim = 1.0;
 
   attachedProps.push(p);
+  totalRolledCount++;
   const vol = Math.pow(currentRadius, 3) + p.spec.growthVolume;
   currentRadius = Math.min(MAX_RADIUS, Math.cbrt(vol));
-  ballRoot.position.y = currentRadius;
+  ballRoot.position.y = Math.max(ballRoot.position.y, currentSupportY + currentRadius);
 
-  if (navigator.vibrate) navigator.vibrate(14);
-  sfx.playPickup(p.spec.tier);
+  // Combo pitch scaling!
+  pickupCombo = Math.min(12, pickupCombo + 1);
+  pickupComboTimer = 1.25;
+
+  if (navigator.vibrate) navigator.vibrate(12);
+  sfx.playPickup(p.spec.tier, pickupCombo);
   if (p.spec.tier >= 4) camShake = Math.min(1, camShake + 0.34);
 
+  const burstCount = p.spec.tier >= 3 ? 10 : 5;
+  spawnBurst(worldPos.x, worldPos.y + 0.05, worldPos.z, burstCount, "pickup", Math.max(0.7, currentRadius * 2.1));
+
   const quip = p.spec.quips[Math.floor(Math.random() * p.spec.quips.length)];
-  showTicker(`+ ${p.spec.name}`, quip, p.spec.tier >= 4 ? "#ffeb40" : "#00f2e0");
+  const comboTag = pickupCombo >= 4 ? ` [x${pickupCombo}]` : "";
+  showTicker(`+ ${p.spec.name}${comboTag}`, quip, p.spec.tier >= 4 ? "#ffeb40" : "#00f2e0");
   updateHudSize();
-
-  if (!quotaReached && currentRadius * 2 >= activeMap.targetDiameter) {
-    quotaReached = true;
-    sfx.playArpeggio([523.25, 659.25, 783.99, 1046.5]);
-    camShake = Math.min(1, camShake + 0.35);
-    showTicker(`QUOTA CRUSHED! (${Math.round(activeMap.targetDiameter * 100)} cm)`, "Keep rolling for S-Rank & unlock the next map!", "#52ff8f");
-  }
-}
-
-function handleHardBump(nx, nz, impactSpeed, canScatter = true) {
-  bumpCooldown = 0.42;
-  const maxSpd = BASE_MAX_SPEED * (0.85 + currentRadius * 0.72);
-  const bounceSpd = Math.min(6.0, Math.max(2.0, impactSpeed * 0.68));
-  horizVel.set(nx * bounceSpd, 0, nz * bounceSpd);
-
-  const strength = Math.min(1, Math.max(0.25, impactSpeed / maxSpd));
-  camShake = Math.min(1, camShake + strength * 0.38);
-
-  if (canScatter && impactSpeed >= BUMP_KNOCKOFF_SPEED && attachedProps.length > 0) {
-    const dropCount = impactSpeed >= BUMP_KNOCKOFF_SPEED * 1.35 && attachedProps.length >= 2 ? 2 : 1;
-    let popped = 0;
-    for (let i = 0; i < dropCount && attachedProps.length > 0; i++) {
-      const loose = attachedProps.pop();
-      loose.attached = false;
-      loose.popCooldown = 1.45;
-      propsGroup.attach(loose.node);
-
-      const ex = nx + (Math.random() - 0.5) * 1.2;
-      const ez = nz + (Math.random() - 0.5) * 1.2;
-      const elen = Math.hypot(ex, ez) || 1;
-      const ux = ex / elen, uz = ez / elen;
-      loose.node.position.set(
-        ballRoot.position.x + ux * currentRadius * 0.9,
-        ballRoot.position.y + 0.15,
-        ballRoot.position.z + uz * currentRadius * 0.9
-      );
-      loose.flying = true;
-      const hSpd = 3.0 + Math.random() * 1.9;
-      loose.flyVel.set(ux * hSpd, 3.5 + Math.random() * 1.6, uz * hSpd);
-      loose.flySpin.set((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
-
-      const vol = Math.max(Math.pow(activeMap.startRadius, 3), Math.pow(currentRadius, 3) - loose.spec.growthVolume * 0.85);
-      currentRadius = Math.cbrt(vol);
-      popped++;
-    }
-    ballRoot.position.y = currentRadius;
-    if (navigator.vibrate) navigator.vibrate(45);
-    sfx.playBump(true);
-    camShake = Math.min(1, camShake + 0.42);
-    const plural = popped > 1 ? "ITEMS" : "ITEM";
-    showTicker(`OUCH! -${popped} ${plural} KNOCKED LOOSE!`, "Too big right now — grow bigger before ramming!", "#ff4769");
-    updateHudSize();
-  } else {
-    if (navigator.vibrate) navigator.vibrate(18);
-    sfx.playBump(false);
-  }
+  checkQuotaReached();
 }
 
 function finishRound() {
   roundActive = false;
   releaseJoy();
+  sfx.updateRumble(0, currentRadius, false, false);
+
   const diam = currentRadius * 2;
   const cm = Math.round(diam * 100);
   const won = diam >= activeMap.targetDiameter;
@@ -920,12 +1983,12 @@ function finishRound() {
     roast = "Quota cleared! Next map is ready for hostile acquisition.";
   } else if (diam >= activeMap.targetDiameter * 0.68) {
     grade = "B - UNPAID INTERN";
-    roast = "Solid hustle, zero equity. Bust through the next zone barricade for bigger loot!";
+    roast = "Solid hustle, zero equity. Climb the ramps & bust the next barricade for bigger loot!";
   }
 
   endMapTitle.textContent = `${activeMap.shortTitle} — REVIEW`;
   endGrade.textContent = grade;
-  endStats.textContent = `SIZE: ${cm} cm | ITEMS: ${attachedProps.length} | ZONES: ${currentCheckpointIdx}/${activeMap.checkpoints.length}`;
+  endStats.textContent = `SIZE: ${cm} cm | ITEMS: ${totalRolledCount} | ZONES: ${currentCheckpointIdx}/${activeMap.checkpoints.length}`;
   endRoast.textContent = roast;
   nextMapBtn.textContent = currentMapIdx < MAPS.length - 1 ? "NEXT MAP →" : "PLAY MAP 1 ↺";
   endOverlay.classList.remove("hidden");
@@ -962,9 +2025,11 @@ nextMapBtn.addEventListener("click", () => {
 const _up = new THREE.Vector3(0, 1, 0);
 const _rollAxis = new THREE.Vector3();
 const _rollQuat = new THREE.Quaternion();
-const _targetVel = new THREE.Vector3();
+const _wishDir = new THREE.Vector3();
+const _perpVel = new THREE.Vector3();
 const _desiredCamPos = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
+const _tmpVec = new THREE.Vector3();
 
 let lastTime = performance.now();
 
@@ -978,6 +2043,27 @@ function animate(now) {
     if (tickerTimer <= 0) tickerEl.classList.remove("show");
   }
   if (bumpCooldown > 0) bumpCooldown = Math.max(0, bumpCooldown - dt);
+  if (softThudCooldown > 0) softThudCooldown = Math.max(0, softThudCooldown - dt);
+  if (dashCooldown > 0) dashCooldown = Math.max(0, dashCooldown - dt);
+  if (dashActiveTimer > 0) dashActiveTimer = Math.max(0, dashActiveTimer - dt);
+  if (pickupComboTimer > 0) {
+    pickupComboTimer -= dt;
+    if (pickupComboTimer <= 0) pickupCombo = 0;
+  }
+
+  // Tactile 45ms Hitstop freeze-frame on heavy head-on slams!
+  if (hitstopTimer > 0) {
+    hitstopTimer = Math.max(0, hitstopTimer - dt);
+    updateParticles(dt * 0.35);
+    if (camShake > 0.001) {
+      const amt = camShake * camShake * 0.22;
+      camera.position.x += (Math.random() * 2 - 1) * amt * 0.45;
+      camera.position.y += (Math.random() * 2 - 1) * amt * 0.45;
+    }
+    renderer.render(scene, camera);
+    drawJoystick();
+    return;
+  }
 
   if (roundActive) {
     timeLeft -= dt;
@@ -985,11 +2071,16 @@ function animate(now) {
     if (timeLeft <= 0) finishRound();
   }
 
-  // 1. Steering & velocity
+  // 1. Weighted Katamari Momentum Steering (analog curve + mass-scaled accel + carving inertia + coast!)
   const steer = getSteerInput();
-  const mag = Math.hypot(steer.x, steer.y);
-  const maxSpd = BASE_MAX_SPEED * (0.84 + currentRadius * 0.72);
-  if (mag > 0.02) {
+  const rawMag = Math.min(1, Math.hypot(steer.x, steer.y));
+  const maxSpd = getMaxSpeed();
+  const sizeT = Math.min(1, Math.max(0, (currentRadius - 0.09) / 1.56));
+  const curSpd = horizVel.length();
+
+  if (rawMag > 0.02) {
+    // Analog joystick speed curve pow(mag, 1.35) for delicate low-speed control!
+    const curvedMag = Math.pow(rawMag, 1.35);
     const fwdX = -Math.sin(camYaw);
     const fwdZ = -Math.cos(camYaw);
     const rgtX = Math.cos(camYaw);
@@ -997,36 +2088,116 @@ function animate(now) {
     const dirX = rgtX * steer.x - fwdX * steer.y;
     const dirZ = rgtZ * steer.x - fwdZ * steer.y;
     const dLen = Math.hypot(dirX, dirZ) || 1;
-    _targetVel.set((dirX / dLen) * maxSpd * mag, 0, (dirZ / dLen) * maxSpd * mag);
-  } else {
-    _targetVel.set(0, 0, 0);
+    _wishDir.set(dirX / dLen, 0, dirZ / dLen);
+
+    const targetSpd = maxSpd * curvedMag;
+    const vAlong = horizVel.dot(_wishDir);
+    _perpVel.copy(horizVel).addScaledVector(_wishDir, -vAlong);
+
+    // Weighty acceleration ramp (~1.3-1.6s to reach full momentum, scaling slightly down with mass)
+    const speedRatio = Math.min(1, Math.max(0, vAlong / maxSpd));
+    const massAccel = BASE_ACCEL - sizeT * 0.65; // ~4.85 -> 4.20 m/s²
+    const effAccel = massAccel * (0.64 + 0.36 * (1 - speedRatio));
+
+    let nextAlong = vAlong;
+    if (vAlong < targetSpd) {
+      const rate = vAlong < 0 ? massAccel * 1.45 : effAccel;
+      nextAlong = Math.min(targetSpd, vAlong + rate * dt);
+    } else if (vAlong > targetSpd && dashActiveTimer <= 0) {
+      // Smooth coast down from dash or eased stick
+      nextAlong = Math.max(targetSpd, vAlong - DECEL * dt);
+    }
+
+    // Carving inertia: turning sharply while moving fast arcs the sphere smoothly!
+    const perpLen = _perpVel.length();
+    if (perpLen > 0.001) {
+      const carveDecel = (4.5 - sizeT * 0.70) * dt;
+      if (perpLen <= carveDecel) _perpVel.set(0, 0, 0);
+      else _perpVel.multiplyScalar((perpLen - carveDecel) / perpLen);
+    }
+
+    horizVel.copy(_perpVel).addScaledVector(_wishDir, nextAlong);
+  } else if (curSpd > 0.001) {
+    // Natural rolling coast / friction when thumb is released!
+    const coastLoss = (DECEL + curSpd * 0.14) * dt;
+    if (curSpd <= coastLoss) horizVel.set(0, 0, 0);
+    else horizVel.multiplyScalar((curSpd - coastLoss) / curSpd);
   }
 
-  const rate = _targetVel.lengthSq() > 0.01 ? ACCEL : DECEL;
-  const dv = _targetVel.clone().sub(horizVel);
-  const dvLen = dv.length();
-  if (dvLen <= rate * dt) horizVel.copy(_targetVel);
-  else horizVel.addScaledVector(dv, (rate * dt) / dvLen);
+  // Subtle acceleration / dash rolling dust puffs
+  const postSteerSpd = horizVel.length();
+  if (roundActive && isGrounded && (dashActiveTimer > 0 || (rawMag > 0.75 && postSteerSpd > 1.2 && postSteerSpd < maxSpd * 0.92))) {
+    dustEmitTimer -= dt;
+    if (dustEmitTimer <= 0) {
+      dustEmitTimer = dashActiveTimer > 0 ? 0.045 : 0.14;
+      spawnBurst(
+        ballRoot.position.x,
+        ballRoot.position.y - currentRadius * 0.85,
+        ballRoot.position.z,
+        dashActiveTimer > 0 ? 2 : 1,
+        "dust",
+        Math.max(0.65, currentRadius * 1.6)
+      );
+    }
+  }
 
-  // 2. Move Katamari & resolve outer + interior partition walls
+  // 2. Move Katamari horizontally, pre-lift onto ramps, & resolve Walls + Architectural Furniture
   const preX = ballRoot.position.x;
   const preZ = ballRoot.position.z;
-  const preSpeed = horizVel.length();
   ballRoot.position.x += horizVel.x * dt;
   ballRoot.position.z += horizVel.z * dt;
-  ballRoot.position.y = currentRadius;
 
-  const limit = activeMap.halfSize - currentRadius - 0.1;
-  if (ballRoot.position.x < -limit) { ballRoot.position.x = -limit; horizVel.x = Math.max(0, horizVel.x); }
-  else if (ballRoot.position.x > limit) { ballRoot.position.x = limit; horizVel.x = Math.min(0, horizVel.x); }
-  if (ballRoot.position.z < -limit) { ballRoot.position.z = -limit; horizVel.z = Math.max(0, horizVel.z); }
-  else if (ballRoot.position.z > limit) { ballRoot.position.z = limit; horizVel.z = Math.min(0, horizVel.z); }
+  // Lift smoothly when climbing a ramp BEFORE furniture side-checks so the ball mounts tabletops seamlessly
+  const preSupportY = getGroundY(ballRoot.position.x, ballRoot.position.z, ballRoot.position.y - currentRadius);
+  if (preSupportY + currentRadius > ballRoot.position.y) {
+    ballRoot.position.y = preSupportY + currentRadius;
+    verticalVel = Math.max(0, verticalVel);
+  }
 
-  resolveInteriorWalls(preSpeed);
+  resolveOuterWalls();
+  resolveInteriorWalls();
+  resolveFurnitureCollisions(dt);
 
-  // 3. Props update, pickup sweep & oversized bounce
+  // 3. Elevated Surfaces, Ramps & Smooth Gravity (-18 m/s²)
+  const ballBottom = ballRoot.position.y - currentRadius;
+  currentSupportY = getGroundY(ballRoot.position.x, ballRoot.position.z, ballBottom);
+  const targetBallY = currentSupportY + currentRadius;
+
+  if (ballRoot.position.y > targetBallY + 0.015) {
+    isGrounded = false;
+    verticalVel -= GRAVITY * dt;
+    ballRoot.position.y += verticalVel * dt;
+    if (ballRoot.position.y <= targetBallY) {
+      const impactV = -verticalVel;
+      ballRoot.position.y = targetBallY;
+      verticalVel = 0;
+      isGrounded = true;
+      if (impactV > 1.6) {
+        // Crisp landing dust puff + soft thump!
+        spawnBurst(
+          ballRoot.position.x,
+          currentSupportY + 0.03,
+          ballRoot.position.z,
+          8,
+          "dust",
+          Math.max(0.85, currentRadius * 2.2)
+        );
+        sfx.playLand();
+        camShake = Math.min(1, camShake + Math.min(0.16, impactV * 0.025));
+      }
+    }
+  } else {
+    ballRoot.position.y = targetBallY;
+    verticalVel = 0;
+    isGrounded = true;
+  }
+
+  // 4. Patrolling Moving Hazards
+  updateHazards(dt, now * 0.001);
+
+  // 5. Props update, 3D vertical-aware pickup sweep & smart bump!
   const diam = currentRadius * 2;
-  const wallLim = activeMap.halfSize - 0.7;
+  const wallLim = activeMap.halfSize - 0.65;
   for (const p of worldProps) {
     if (p.popCooldown > 0) p.popCooldown = Math.max(0, p.popCooldown - dt);
 
@@ -1036,15 +2207,18 @@ function animate(now) {
     }
 
     if (p.flying) {
-      p.flyVel.y -= 16.0 * dt;
+      p.flyVel.y -= 16.5 * dt;
       p.node.position.addScaledVector(p.flyVel, dt);
       p.node.rotation.x += p.flySpin.x * dt;
       p.node.rotation.y += p.flySpin.y * dt;
       p.node.rotation.z += p.flySpin.z * dt;
       p.node.position.x = Math.max(-wallLim, Math.min(wallLim, p.node.position.x));
       p.node.position.z = Math.max(-wallLim, Math.min(wallLim, p.node.position.z));
-      if (p.node.position.y <= p.spec.yOffset) {
-        p.node.position.y = p.spec.yOffset;
+      const landSurface = getPropLandingY(p.node.position.x, p.node.position.z);
+      const minY = landSurface + p.spec.yOffset;
+      if (p.node.position.y <= minY) {
+        p.node.position.y = minY;
+        p.surfaceY = landSurface;
         if (Math.abs(p.flyVel.y) > 1.8) {
           p.flyVel.y = -p.flyVel.y * 0.35;
           p.flyVel.x *= 0.65;
@@ -1052,7 +2226,7 @@ function animate(now) {
         } else {
           p.flying = false;
           if (p.shadowMesh) {
-            p.shadowMesh.position.set(p.node.position.x, 0.012, p.node.position.z);
+            p.shadowMesh.position.set(p.node.position.x, landSurface + 0.012, p.node.position.z);
             p.shadowMesh.visible = true;
           }
         }
@@ -1061,6 +2235,11 @@ function animate(now) {
     }
 
     if (p.attached || !roundActive) continue;
+
+    // 3D vertical separation check so props on high desks can't be vacuumed from underneath!
+    const dy = ballRoot.position.y - p.node.position.y;
+    const maxDy = currentRadius + p.spec.colliderRadius + 0.13;
+    if (Math.abs(dy) > maxDy) continue;
 
     const dx = ballRoot.position.x - p.node.position.x;
     const dz = ballRoot.position.z - p.node.position.z;
@@ -1073,44 +2252,64 @@ function animate(now) {
       } else if (p.popCooldown <= 0) {
         const dist = Math.sqrt(distSq) || 0.001;
         const nx = dx / dist, nz = dz / dist;
-        const push = reach - dist + 0.02;
+        const push = reach - dist + 0.015;
         ballRoot.position.x += nx * push;
         ballRoot.position.z += nz * push;
-        if (bumpCooldown <= 0) handleHardBump(nx, nz, Math.max(preSpeed, horizVel.length()), true);
+        const into = -(horizVel.x * nx + horizVel.z * nz);
+        if (into > 0) handleSmartImpact(nx, nz, into, true);
       }
     }
   }
 
-  // 4. Visual ball rolling + contact shadow + tiny-ball locator halo
+  // 6. Visual ball rolling + grounded contact shadow + tiny-ball locator halo + particles
   const mx = ballRoot.position.x - preX;
   const mz = ballRoot.position.z - preZ;
   const movedDist = Math.hypot(mx, mz);
-  if (movedDist > 0.0004 && currentRadius > 0.04) {
+  if (movedDist > 0.0003 && currentRadius > 0.03) {
     _rollAxis.set(mx / movedDist, 0, mz / movedDist).cross(_up).negate().normalize();
     _rollQuat.setFromAxisAngle(_rollAxis, movedDist / currentRadius);
     ballVisual.quaternion.premultiply(_rollQuat);
   }
-  blobShadow.position.x = ballRoot.position.x;
-  blobShadow.position.z = ballRoot.position.z;
-  blobShadow.scale.setScalar(currentRadius * 1.18);
 
-  const haloAlpha = Math.max(0, Math.min(0.7, (0.34 - currentRadius) * 3.5));
+  const heightAboveGround = Math.max(0, ballRoot.position.y - currentRadius - currentSupportY);
+  const shadowScale = currentRadius * 1.18 * Math.max(0.55, 1.0 - heightAboveGround * 0.35);
+  blobShadow.position.set(ballRoot.position.x, currentSupportY + 0.015, ballRoot.position.z);
+  blobShadow.scale.setScalar(shadowScale);
+
+  const haloAlpha = Math.max(0, Math.min(0.75, (0.28 - currentRadius) * 4.2));
   starterHalo.visible = haloAlpha > 0.03;
   if (starterHalo.visible) {
-    starterHalo.position.x = ballRoot.position.x;
-    starterHalo.position.z = ballRoot.position.z;
-    starterHalo.scale.setScalar(currentRadius * (1.05 + Math.sin(now * 0.008) * 0.08));
+    starterHalo.position.set(ballRoot.position.x, currentSupportY + 0.022, ballRoot.position.z);
+    starterHalo.scale.setScalar(currentRadius * (1.12 + Math.sin(now * 0.009) * 0.10));
     starterHalo.material.opacity = haloAlpha;
   }
 
-  // 5. Dramatic Katamari Scale-Responsive POV Camera
+  updateParticles(dt);
+
+  // Update speed-reactive audio rumble & HUD speed/dash indicators
+  const finalSpd = horizVel.length();
+  const speedRatio = Math.min(1.5, finalSpd / Math.max(1, maxSpd));
+  sfx.updateRumble(speedRatio, currentRadius, isGrounded, roundActive);
+  updateHudSpeedAndDash(finalSpd, maxSpd);
+
+  // 7. Dramatic Katamari Scale-Responsive POV Camera + Dynamic FOV Kick (+5° at full speed/dash!)
   if (Math.abs(steer.x) > 0.24 && steer.y < 0.65) {
     camYaw -= steer.x * 1.75 * dt;
   }
-  camLookAhead.lerp(horizVel.clone().multiplyScalar(0.16), Math.min(1, 5.0 * dt));
-  camPivot.lerp(ballRoot.position.clone().add(camLookAhead), Math.min(1, 9.0 * dt));
+  _tmpVec.copy(horizVel).multiplyScalar(0.16);
+  camLookAhead.lerp(_tmpVec, Math.min(1, 5.0 * dt));
+  _tmpVec.copy(ballRoot.position).add(camLookAhead);
+  camPivot.lerp(_tmpVec, Math.min(1, 9.2 * dt));
 
   const cm = CAM_MODES[camModeIdx];
+  const fovBonus = Math.min(5.5, Math.max(0, speedRatio - 0.55) * 6.5 + (dashActiveTimer > 0 ? 2.5 : 0));
+  const targetFov = cm.fov + fovBonus;
+  currentFov += (targetFov - currentFov) * Math.min(1, 8.0 * dt);
+  if (Math.abs(camera.fov - currentFov) > 0.02) {
+    camera.fov = currentFov;
+    camera.updateProjectionMatrix();
+  }
+
   const dist = cm.baseDist + currentRadius * cm.distPerR;
   const height = cm.baseH + currentRadius * cm.hPerR;
   let sx = 0, sy = 0;
@@ -1118,16 +2317,16 @@ function animate(now) {
     const amt = camShake * camShake * 0.18;
     sx = (Math.random() * 2 - 1) * amt;
     sy = (Math.random() * 2 - 1) * amt;
-    camShake = Math.max(0, camShake - dt * 2.5);
+    camShake = Math.max(0, camShake - dt * 2.6);
   }
 
-  const camBound = activeMap.halfSize - 0.55;
+  const camBound = activeMap.halfSize - 0.50;
   _desiredCamPos.set(
     Math.max(-camBound, Math.min(camBound, camPivot.x + Math.sin(camYaw) * dist + sx)),
     camPivot.y + height + sy,
     Math.max(-camBound, Math.min(camBound, camPivot.z + Math.cos(camYaw) * dist))
   );
-  camera.position.lerp(_desiredCamPos, Math.min(1, 8.0 * dt));
+  camera.position.lerp(_desiredCamPos, Math.min(1, 8.5 * dt));
   _lookTarget.set(camPivot.x, camPivot.y + currentRadius * cm.lookYMult, camPivot.z);
   camera.lookAt(_lookTarget);
 
@@ -1142,7 +2341,7 @@ preloadAllAssets()
   .then(() => {
     buildCoreAndIndicators();
     loadMap(0);
-    loadingStatus.textContent = "Ready! 32 Neo-PS1 .glb props & 3 multi-zone maps";
+    loadingStatus.textContent = "Ready! 39 Neo-PS1 models, furniture, ramps & patrol bots";
     startBtn.textContent = "CLOCK IN (START)";
     startBtn.disabled = false;
     requestAnimationFrame(animate);

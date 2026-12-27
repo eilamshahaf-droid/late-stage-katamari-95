@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1d182b" />
-  <title>Late-Stage Katamari '95 — 3 Maps, 32 Neo-PS1 Props</title>
+  <title>Late-Stage Katamari '95 — 3 Maps, 39 Neo-PS1 Models</title>
   <style>
     * {
       box-sizing: border-box;
@@ -73,6 +73,7 @@
       right: 8px;
       display: flex;
       justify-content: space-between;
+      align-items: flex-start;
       gap: 6px;
       z-index: 10;
       pointer-events: none;
@@ -90,35 +91,85 @@
       min-width: 128px;
     }
     #size-readout {
-      font-size: 25px;
+      font-size: 24px;
       font-weight: 900;
       color: #ffeb40;
-      line-height: 1.05;
+      line-height: 1.02;
     }
     #size-readout.met {
       color: #52ff8f;
     }
     .quota-bar-bg {
       width: 100%;
-      min-width: 148px;
-      height: 10px;
+      min-width: 156px;
+      height: 9px;
       background: #0d0a1a;
       border: 2px solid #cbd2ff;
       margin: 4px 0 3px;
     }
     #quota-bar-fill {
       height: 100%;
-      width: 14%;
+      width: 10%;
       background: linear-gradient(90deg, #ff3d94, #ffeb40);
       transition: width 0.12s linear;
     }
     #items-readout {
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
       color: #d8fbff;
     }
+    /* Compact Speed / Momentum Meter inside left HUD card */
+    .speed-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 4px;
+    }
+    #speed-label {
+      font-size: 9.5px;
+      font-weight: 900;
+      color: #00e5d4;
+      min-width: 30px;
+      letter-spacing: 0.4px;
+    }
+    #speed-label.cruise {
+      color: #ffeb40;
+    }
+    #speed-label.ram {
+      color: #ff388f;
+    }
+    .speed-bar-bg {
+      flex: 1;
+      height: 7px;
+      background: #0d0a1a;
+      border: 1.5px solid #6b72a8;
+      position: relative;
+      overflow: hidden;
+    }
+    .speed-ram-mark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 72%;
+      width: 2px;
+      background: rgba(255, 56, 143, 0.85);
+      z-index: 2;
+    }
+    #speed-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: #00e5d4;
+      transition: background-color 0.08s linear;
+    }
+    #speed-bar-fill.cruise {
+      background: #ffeb40;
+    }
+    #speed-bar-fill.ram {
+      background: #ff2e88;
+      box-shadow: 0 0 8px rgba(255, 46, 136, 0.85);
+    }
     #timer-readout {
-      font-size: 25px;
+      font-size: 24px;
       font-weight: 900;
       line-height: 1.05;
       color: #ffffff;
@@ -150,7 +201,7 @@
     /* Compass Waypoint Strip */
     #compass-bar {
       position: absolute;
-      top: calc(max(8px, env(safe-area-inset-top)) + 84px);
+      top: calc(max(8px, env(safe-area-inset-top)) + 96px);
       left: 8px;
       right: 8px;
       z-index: 9;
@@ -159,17 +210,17 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      background: rgba(16, 14, 30, 0.86);
+      background: rgba(16, 14, 30, 0.84);
       border: 2px solid #ffeb40;
-      padding: 5px 9px;
+      padding: 4px 9px;
       font-size: 11px;
     }
     #compass-arrow {
       display: inline-block;
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 900;
       color: #ffeb40;
-      width: 22px;
+      width: 20px;
       text-align: center;
     }
     #compass-text {
@@ -185,9 +236,72 @@
       font-weight: 900;
       white-space: nowrap;
     }
+    /* Right-Thumb DASH / BOOST Arcade Button */
+    #dash-btn {
+      position: absolute;
+      right: 14px;
+      bottom: calc(max(18px, env(safe-area-inset-bottom)) + 74px);
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      z-index: 11;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 46, 136, 0.92);
+      border: 3px solid #ffeb40;
+      box-shadow: 0 0 14px rgba(255, 46, 136, 0.55), 3px 3px 0 #000000;
+      color: #ffffff;
+      font-family: inherit;
+      font-weight: 900;
+      cursor: pointer;
+      touch-action: none;
+      overflow: hidden;
+      transition: transform 0.08s ease, background-color 0.12s ease, opacity 0.12s ease;
+    }
+    #dash-btn:active:not(.cooling) {
+      transform: scale(0.92);
+    }
+    #dash-btn.active-boost {
+      background: #ffeb40;
+      color: #161028;
+      border-color: #00f2e0;
+      box-shadow: 0 0 22px rgba(255, 235, 64, 0.95), 3px 3px 0 #000000;
+    }
+    #dash-btn.cooling {
+      background: rgba(24, 20, 44, 0.86);
+      border-color: #6b72a8;
+      color: #a9b2de;
+      box-shadow: 2px 2px 0 #000000;
+    }
+    #dash-cd-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 100%;
+      background: rgba(0, 229, 212, 0.24);
+      pointer-events: none;
+      z-index: 0;
+    }
+    #dash-icon, #dash-text {
+      position: relative;
+      z-index: 1;
+      pointer-events: none;
+      line-height: 1.05;
+    }
+    #dash-icon {
+      font-size: 18px;
+    }
+    #dash-text {
+      font-size: 11px;
+      letter-spacing: 0.5px;
+      margin-top: 2px;
+    }
     #ticker {
       position: absolute;
-      bottom: max(18px, env(safe-area-inset-bottom));
+      bottom: max(16px, env(safe-area-inset-bottom));
       left: 12px;
       right: 12px;
       z-index: 9;
@@ -350,9 +464,16 @@
 
     <div class="hud-top">
       <div class="ps1-card">
-        <div id="size-readout">28 cm</div>
+        <div id="size-readout">18 cm</div>
         <div class="quota-bar-bg"><div id="quota-bar-fill"></div></div>
         <div id="items-readout">QUOTA: 190 cm | ITEMS: 0</div>
+        <div class="speed-row">
+          <span id="speed-label">SPD</span>
+          <div class="speed-bar-bg">
+            <div class="speed-ram-mark"></div>
+            <div id="speed-bar-fill"></div>
+          </div>
+        </div>
       </div>
       <div class="ps1-card pink">
         <div id="timer-readout">01:45</div>
@@ -369,22 +490,29 @@
       <span id="compass-dist">12m</span>
     </div>
 
+    <button id="dash-btn" type="button" aria-label="Dash Boost">
+      <div id="dash-cd-fill"></div>
+      <span id="dash-icon">⚡</span>
+      <span id="dash-text">DASH</span>
+    </button>
+
     <div id="ticker">
       <div id="ticker-title">SHIFT STARTED!</div>
-      <div id="ticker-quip">Roll up tiny junk first to grow &amp; smash barricades!</div>
+      <div id="ticker-quip">Roll up tiny junk first, climb ramps &amp; dodge patrol bots!</div>
     </div>
 
     <div id="start-overlay" class="overlay">
       <div class="modal">
         <h1>LATE-STAGE<br />KATAMARI '95</h1>
-        <p>Start as a <strong>28 cm tiny ball</strong>, grow through 32 Neo-PS1 props, smash barricades, and reach new zones!</p>
+        <p>Start as an <strong>18 cm tiny ball</strong>, climb ramps onto cluttered desks, dodge Patrol Bots, and roll up whole rooms!</p>
         <div class="map-picker" id="map-picker"></div>
         <div id="map-brief"></div>
         <p style="font-size:11.5px; color:#cbd5f5;">
-          • <strong>ONE THUMB</strong> drag (or <strong>WASD</strong>) • Tap <strong>CAM</strong> to adjust POV<br />
+          • <strong>LEFT THUMB</strong> drag (or <strong>WASD</strong>) • <strong>⚡ DASH</strong> (or <strong>Space/Shift</strong>)<br />
+          • Slow brushes slide safely — only <strong>RAMMING</strong> knocks items loose!<br />
           • Reach glowing Zone Beacons for <strong>+15s Overtime!</strong>
         </p>
-        <div id="loading-status">Loading 32 Neo-PS1 .glb props &amp; textures...</div>
+        <div id="loading-status">Loading 39 Neo-PS1 .glb models &amp; textures...</div>
         <button id="start-btn" class="ps1-btn" type="button" disabled>LOADING...</button>
       </div>
     </div>

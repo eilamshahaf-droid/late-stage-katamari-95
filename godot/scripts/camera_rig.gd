@@ -1,31 +1,33 @@
 class_name CameraRig
 extends Node3D
 ## Dramatic Katamari-style Portrait 9:16 chase camera with LOW / MID / HIGH POV
-## presets so tiny starter props feel eye-level and furniture looms like towers.
+## presets tuned for the 18 cm starting Katamari, plus smooth dynamic FOV surge.
 
 const POV_MODES := [
-	{"label": "LOW", "fov": 54.0, "base_dist": 0.95, "dist_per_r": 4.15, "base_h": 0.44, "h_per_r": 2.10, "look_y": 1.05},
-	{"label": "MID", "fov": 58.0, "base_dist": 1.55, "dist_per_r": 4.45, "base_h": 1.08, "h_per_r": 2.55, "look_y": 0.60},
-	{"label": "HIGH", "fov": 62.0, "base_dist": 2.35, "dist_per_r": 4.85, "base_h": 2.05, "h_per_r": 3.10, "look_y": 0.25},
+	{"label": "LOW", "fov": 54.0, "base_dist": 0.72, "dist_per_r": 4.30, "base_h": 0.34, "h_per_r": 2.10, "look_y": 1.05},
+	{"label": "MID", "fov": 58.0, "base_dist": 1.32, "dist_per_r": 4.50, "base_h": 0.96, "h_per_r": 2.55, "look_y": 0.60},
+	{"label": "HIGH", "fov": 62.0, "base_dist": 2.10, "dist_per_r": 4.90, "base_h": 1.92, "h_per_r": 3.10, "look_y": 0.25},
 ]
 
 @export var target_path: NodePath
-@export var follow_smooth: float = 9.0
+@export var follow_smooth: float = 9.2
 @export var yaw_follow_speed: float = 1.75
 
 var target: KatamariBall = null
 var mode_index: int = 0
 var _camera: Camera3D = null
 var _current_yaw: float = 0.0
+var _current_fov: float = 54.0
 var _shake_trauma: float = 0.0
 var _look_ahead: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
 	_camera = Camera3D.new()
-	_camera.fov = float(POV_MODES[mode_index]["fov"])
-	_camera.near = 0.08
-	_camera.far = 90.0
+	_current_fov = float(POV_MODES[mode_index]["fov"])
+	_camera.fov = _current_fov
+	_camera.near = 0.05
+	_camera.far = 95.0
 	add_child(_camera)
 
 	if not target_path.is_empty():
@@ -34,7 +36,8 @@ func _ready() -> void:
 
 func cycle_pov_mode() -> String:
 	mode_index = (mode_index + 1) % POV_MODES.size()
-	_camera.fov = float(POV_MODES[mode_index]["fov"])
+	_current_fov = float(POV_MODES[mode_index]["fov"])
+	_camera.fov = _current_fov
 	return str(POV_MODES[mode_index]["label"])
 
 
@@ -46,6 +49,9 @@ func reset_camera() -> void:
 	_current_yaw = 0.0
 	_shake_trauma = 0.0
 	_look_ahead = Vector3.ZERO
+	_current_fov = float(POV_MODES[mode_index]["fov"])
+	if _camera != null:
+		_camera.fov = _current_fov
 	if target != null:
 		global_position = target.global_position
 
@@ -65,21 +71,29 @@ func _process(delta: float) -> void:
 	if absf(steer.x) > 0.24 and steer.y < 0.65:
 		_current_yaw -= steer.x * yaw_follow_speed * delta
 
-	rotation.y = lerp_angle(rotation.y, _current_yaw, 6.5 * delta)
+	rotation.y = lerp_angle(rotation.y, _current_yaw, minf(1.0, 6.5 * delta))
 
 	var vel := target.velocity
 	vel.y = 0.0
-	_look_ahead = _look_ahead.lerp(vel * 0.16, 5.0 * delta)
+	_look_ahead = _look_ahead.lerp(vel * 0.16, minf(1.0, 5.0 * delta))
 
 	var desired_pivot := target.global_position + _look_ahead
-	global_position = global_position.lerp(desired_pivot, follow_smooth * delta)
+	global_position = global_position.lerp(desired_pivot, minf(1.0, follow_smooth * delta))
+
+	# Dynamic FOV kick (up to +5.5 deg at full momentum / dash)
+	var speed_ratio := target.get_speed_ratio()
+	var dash_bonus := 2.5 if target.is_dashing() else 0.0
+	var fov_bonus := minf(5.5, maxf(0.0, speed_ratio - 0.55) * 6.5 + dash_bonus)
+	var target_fov := float(m["fov"]) + fov_bonus
+	_current_fov = lerpf(_current_fov, target_fov, minf(1.0, 8.0 * delta))
+	_camera.fov = _current_fov
 
 	var cam_local := Vector3(0.0, desired_height, desired_dist)
 	if _shake_trauma > 0.001:
 		var shake := _shake_trauma * _shake_trauma * 0.18
 		cam_local.x += randf_range(-shake, shake)
 		cam_local.y += randf_range(-shake, shake)
-		_shake_trauma = maxf(0.0, _shake_trauma - delta * 2.5)
+		_shake_trauma = maxf(0.0, _shake_trauma - delta * 2.6)
 
-	_camera.position = _camera.position.lerp(cam_local, 8.0 * delta)
+	_camera.position = _camera.position.lerp(cam_local, minf(1.0, 8.5 * delta))
 	_camera.look_at(global_position + Vector3.UP * (r * float(m["look_y"])), Vector3.UP)

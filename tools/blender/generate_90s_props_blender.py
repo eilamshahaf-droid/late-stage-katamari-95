@@ -5,8 +5,8 @@ Run inside Blender's Scripting tab OR headless from your terminal:
   blender --background --python tools/blender/generate_90s_props_blender.py -- --out godot/assets/models
 
 What this script does:
-  1. Builds editable, flat-shaded low-poly meshes (12-120 tris each) centered at (0,0,0)
-     so they stick cleanly onto the Katamari ball.
+  1. Builds editable, flat-shaded low-poly meshes (12-160 tris each) centered at (0,0,0)
+     so they stick cleanly onto the Katamari ball or sit flush in the arena.
   2. Applies clean Smart/Box/Cylinder UV unwrapping and wires Nearest-Neighbor texture nodes
      pointing to `godot/assets/textures/`.
   3. Saves an editable `90s_bedroom_props.blend` showcase scene AND exports individual
@@ -68,7 +68,11 @@ def finish_mesh(obj: bpy.types.Object, mat: bpy.types.Material) -> bpy.types.Obj
     return obj
 
 
-def create_box_prop(name: str, parts: list[tuple[tuple[float, float, float], tuple[float, float, float]]], mat: bpy.types.Material) -> bpy.types.Object:
+def create_box_prop(
+    name: str,
+    parts: list[tuple[tuple[float, float, float], tuple[float, float, float]]],
+    mat: bpy.types.Material,
+) -> bpy.types.Object:
     mesh = bpy.data.meshes.new(name)
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
@@ -84,7 +88,14 @@ def create_box_prop(name: str, parts: list[tuple[tuple[float, float, float], tup
     return finish_mesh(obj, mat)
 
 
-def create_cyl_prop(name: str, r_bottom: float, r_top: float, height: float, segments: int, mat: bpy.types.Material) -> bpy.types.Object:
+def create_cyl_prop(
+    name: str,
+    r_bottom: float,
+    r_top: float,
+    height: float,
+    segments: int,
+    mat: bpy.types.Material,
+) -> bpy.types.Object:
     mesh = bpy.data.meshes.new(name)
     obj = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(obj)
@@ -98,6 +109,36 @@ def create_cyl_prop(name: str, r_bottom: float, r_top: float, height: float, seg
         radius2=r_top,
         depth=height,
     )
+    bm.to_mesh(mesh)
+    bm.free()
+    return finish_mesh(obj, mat)
+
+
+def create_wedge_prop(
+    name: str,
+    width: float,
+    depth: float,
+    height: float,
+    mat: bpy.types.Material,
+) -> bpy.types.Object:
+    """Triangular prism ramp in Blender Z-up: low at -Y (+Z in glTF), high at +Y (-Z in glTF)."""
+    mesh = bpy.data.meshes.new(name)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    bm = bmesh.new()
+    hx, hy, hz = width * 0.5, depth * 0.5, height * 0.5
+    v_fl = bm.verts.new((-hx, -hy, -hz))
+    v_fr = bm.verts.new((hx, -hy, -hz))
+    v_bl = bm.verts.new((-hx, hy, -hz))
+    v_br = bm.verts.new((hx, hy, -hz))
+    v_tl = bm.verts.new((-hx, hy, hz))
+    v_tr = bm.verts.new((hx, hy, hz))
+    bm.faces.new((v_fl, v_fr, v_tr, v_tl))  # Sloped top deck
+    bm.faces.new((v_br, v_bl, v_tl, v_tr))  # Vertical back wall
+    bm.faces.new((v_bl, v_br, v_fr, v_fl))  # Bottom
+    bm.faces.new((v_bl, v_fl, v_tl))        # Left triangle
+    bm.faces.new((v_fr, v_br, v_tr))        # Right triangle
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
     return finish_mesh(obj, mat)
@@ -134,33 +175,314 @@ def main() -> None:
     clear_scene()
     args.out.mkdir(parents=True, exist_ok=True)
 
-    # Note: Blender uses Z-up; glTF exporter automatically converts to Godot Y-up!
+    # Note: Blender uses Z-up ((x, -z_gltf, y_gltf), (sx, sz_gltf, sy_gltf));
+    # glTF exporter automatically converts to Godot/Three.js Y-up!
     specs = [
-        ("exposure_buck", "prop_exposure_buck.png", "box", [((-0.055, 0.0, 0.006), (0.11, 0.12, 0.014)), ((0.055, 0.0, -0.004), (0.11, 0.12, 0.014))]),
-        ("trial_cd", "prop_trial_cd.png", "cyl", (0.11, 0.11, 0.014, 12)),
-        ("rent_bill", "prop_final_notice_90s.png", "box", [((0.0, 0.0, 0.0), (0.28, 0.32, 0.035))]),
-        ("soda_can", "prop_soda_can_90s.png", "cyl", (0.085, 0.085, 0.24, 10)),
-        ("vhs_tape", "prop_vhs_sleeve_90s.png", "box", [((0.0, 0.0, 0.0), (0.26, 0.38, 0.065))]),
-        ("ramen_cup", "prop_ramen_cup.png", "cyl", (0.075, 0.105, 0.22, 10)),
-        ("sneaker", "prop_sneaker_90s.png", "box", [((0.0, 0.0, -0.085), (0.20, 0.42, 0.06)), ((0.0, -0.03, -0.02), (0.19, 0.34, 0.09)), ((0.0, 0.08, 0.055), (0.18, 0.19, 0.11))]),
-        ("pizza_box", "prop_pizza_box_90s.png", "box", [((0.0, 0.0, -0.015), (0.56, 0.56, 0.07)), ((0.0, 0.0, 0.03), (0.58, 0.58, 0.024))]),
-        ("textbook", "prop_textbook_cover.png", "box", [((0.0, 0.0, 0.0), (0.36, 0.46, 0.12)), ((0.0, 0.0, 0.068), (0.38, 0.48, 0.018)), ((0.0, 0.0, -0.068), (0.38, 0.48, 0.018))]),
-        ("playdebt_console", "prop_console_plastic.png", "box", [((0.0, 0.0, -0.01), (0.50, 0.38, 0.10)), ((0.0, 0.0, 0.055), (0.26, 0.26, 0.026))]),
-        ("boombox", "prop_console_plastic.png", "box", [((0.0, 0.0, -0.03), (0.72, 0.24, 0.32)), ((-0.25, 0.0, 0.17), (0.05, 0.05, 0.09)), ((0.25, 0.0, 0.17), (0.05, 0.05, 0.09)), ((0.0, 0.0, 0.21), (0.56, 0.05, 0.045))]),
-        ("crt_tv", "prop_crt_screen_90s.png", "box", [((0.0, -0.16, 0.0), (0.88, 0.34, 0.76)), ((0.0, 0.20, 0.0), (0.64, 0.40, 0.54)), ((0.0, -0.12, 0.41), (0.18, 0.12, 0.06))]),
-        ("nightstand", "prop_wood_veneer.png", "box", [((0.0, 0.0, 0.05), (0.88, 0.70, 0.68)), ((0.0, 0.0, 0.42), (0.96, 0.78, 0.07))]),
-        ("futon_bed", "prop_futon_plaid_90s.png", "box", [((0.0, -0.14, -0.10), (1.80, 0.82, 0.26)), ((0.0, 0.34, 0.24), (1.80, 0.26, 0.54)), ((-0.95, 0.0, 0.02), (0.14, 1.06, 0.52)), ((0.95, 0.0, 0.02), (0.14, 1.06, 0.52))]),
+        # Tier 0 — Micro props
+        ("penny_coin", "prop_penny.png", "cyl", (0.032, 0.032, 0.008, 12)),
+        ("arcade_token", "prop_arcade_token.png", "cyl", (0.036, 0.036, 0.009, 12)),
+        ("battery_pack", "prop_battery.png", "cyl", (0.022, 0.022, 0.085, 12)),
+        ("sticky_note", "prop_sticky_note.png", "box", [((0.0, 0.0, 0.0), (0.095, 0.095, 0.008))]),
+        ("floppy_disk", "prop_floppy.png", "box", [((0.0, 0.0, 0.0), (0.11, 0.115, 0.012))]),
+        # Tier 1 — Small props
+        (
+            "exposure_buck",
+            "prop_exposure_buck.png",
+            "box",
+            [((-0.0375, 0.0, 0.0015), (0.075, 0.08, 0.007)), ((0.0375, 0.0, -0.0015), (0.075, 0.08, 0.007))],
+        ),
+        ("trial_cd", "prop_trial_cd.png", "cyl", (0.068, 0.068, 0.008, 12)),
+        (
+            "coffee_mug",
+            "prop_coffee_mug.png",
+            "box",
+            [
+                ((0.0, 0.0, 0.0), (0.11, 0.11, 0.125)),
+                ((0.072, 0.0, 0.030), (0.038, 0.020, 0.016)),
+                ((0.072, 0.0, -0.030), (0.038, 0.020, 0.016)),
+                ((0.086, 0.0, 0.0), (0.016, 0.020, 0.076)),
+            ],
+        ),
+        (
+            "mouse_ball",
+            "prop_mouse_ball.png",
+            "box",
+            [((0.0, 0.0, -0.0085), (0.09, 0.14, 0.028)), ((0.0, 0.012, 0.014), (0.080, 0.105, 0.017))],
+        ),
+        (
+            "stapler",
+            "prop_stapler.png",
+            "box",
+            [
+                ((0.0, 0.0, -0.025), (0.06, 0.18, 0.020)),
+                ((0.0, -0.006, 0.015), (0.056, 0.168, 0.040)),
+                ((0.0, 0.065, -0.005), (0.054, 0.040, 0.032)),
+            ],
+        ),
+        ("rent_bill", "prop_final_notice_90s.png", "box", [((0.0, 0.0, 0.0), (0.21, 0.26, 0.016))]),
+        # Tier 2 — Medium-small props
+        ("soda_can", "prop_soda_can_90s.png", "cyl", (0.055, 0.055, 0.165, 12)),
+        ("ramen_cup", "prop_ramen_cup.png", "cyl", (0.055, 0.075, 0.16, 12)),
+        ("vhs_tape", "prop_vhs_sleeve_90s.png", "box", [((0.0, 0.0, 0.0), (0.14, 0.24, 0.038))]),
+        (
+            "sneaker",
+            "prop_sneaker_90s.png",
+            "box",
+            [
+                ((0.0, 0.0, -0.055), (0.14, 0.30, 0.040)),
+                ((0.0, -0.020, -0.005), (0.132, 0.240, 0.060)),
+                ((0.0, 0.060, 0.040), (0.126, 0.140, 0.070)),
+            ],
+        ),
+        (
+            "keyboard_90s",
+            "prop_keyboard.png",
+            "box",
+            [((0.0, 0.0, -0.0075), (0.44, 0.18, 0.030)), ((0.0, 0.035, 0.015), (0.42, 0.095, 0.015))],
+        ),
+        (
+            "textbook",
+            "prop_textbook_cover.png",
+            "box",
+            [
+                ((0.0, 0.0, 0.0), (0.244, 0.324, 0.061)),
+                ((0.0, 0.0, 0.0365), (0.26, 0.34, 0.012)),
+                ((0.0, 0.0, -0.0365), (0.26, 0.34, 0.012)),
+            ],
+        ),
+        ("cardboard_box", "prop_cardboard_box.png", "box", [((0.0, 0.0, 0.0), (0.50, 0.50, 0.44))]),
+        # Tier 3 — Appliances & office gear
+        (
+            "playdebt_console",
+            "prop_console_plastic.png",
+            "box",
+            [((0.0, 0.0, -0.0085), (0.36, 0.28, 0.068)), ((0.0, 0.0, 0.034), (0.21, 0.21, 0.017))],
+        ),
+        (
+            "pizza_box",
+            "prop_pizza_box_90s.png",
+            "box",
+            [((0.0, 0.0, -0.0095), (0.444, 0.444, 0.056)), ((0.0, 0.0, 0.028), (0.46, 0.46, 0.019))],
+        ),
+        (
+            "crt_monitor",
+            "prop_crt_monitor.png",
+            "box",
+            [
+                ((0.0, -0.125, 0.050), (0.48, 0.21, 0.36)),
+                ((0.0, 0.105, 0.050), (0.36, 0.25, 0.28)),
+                ((0.0, -0.02, -0.160), (0.18, 0.18, 0.065)),
+                ((0.0, -0.02, -0.210), (0.34, 0.30, 0.040)),
+            ],
+        ),
+        ("microwave", "prop_microwave.png", "box", [((0.0, 0.0, 0.0), (0.58, 0.42, 0.36))]),
+        (
+            "boombox",
+            "prop_console_plastic.png",
+            "box",
+            [
+                ((0.0, 0.010, -0.035), (0.62, 0.20, 0.23)),
+                ((-0.185, -0.100, -0.035), (0.16, 0.020, 0.16)),
+                ((0.185, -0.100, -0.035), (0.16, 0.020, 0.16)),
+                ((-0.21, 0.010, 0.105), (0.042, 0.042, 0.055)),
+                ((0.21, 0.010, 0.105), (0.042, 0.042, 0.055)),
+                ((0.0, 0.010, 0.134), (0.47, 0.042, 0.032)),
+            ],
+        ),
+        (
+            "office_chair",
+            "prop_office_chair.png",
+            "box",
+            [
+                ((0.0, -0.04, -0.05), (0.54, 0.52, 0.10)),
+                ((0.0, 0.21, 0.23), (0.48, 0.10, 0.48)),
+                ((-0.28, -0.02, 0.08), (0.06, 0.34, 0.22)),
+                ((0.28, -0.02, 0.08), (0.06, 0.34, 0.22)),
+                ((0.0, 0.0, -0.27), (0.09, 0.09, 0.34)),
+                ((0.0, 0.0, -0.44), (0.64, 0.085, 0.06)),
+                ((0.0, 0.0, -0.44), (0.085, 0.64, 0.06)),
+            ],
+        ),
+        (
+            "water_cooler",
+            "prop_water_cooler.png",
+            "box",
+            [((0.0, 0.0, -0.21), (0.46, 0.46, 0.76)), ((0.0, 0.0, 0.38), (0.37, 0.37, 0.42))],
+        ),
+        # Tier 4 — Large furniture & machines
+        (
+            "crt_tv",
+            "prop_crt_screen_90s.png",
+            "box",
+            [
+                ((0.0, -0.22, -0.06), (0.82, 0.34, 0.60)),
+                ((0.0, 0.17, -0.06), (0.60, 0.44, 0.46)),
+                ((0.0, -0.16, 0.26), (0.16, 0.10, 0.04)),
+                ((-0.14, -0.16, 0.315), (0.028, 0.028, 0.09)),
+                ((0.14, -0.16, 0.315), (0.028, 0.028, 0.09)),
+            ],
+        ),
+        (
+            "nightstand",
+            "prop_wood_veneer.png",
+            "box",
+            [
+                ((0.0, 0.015, 0.02), (0.76, 0.57, 0.60)),
+                ((0.0, 0.0, 0.355), (0.84, 0.66, 0.07)),
+                ((0.0, -0.285, 0.16), (0.66, 0.03, 0.22)),
+                ((0.0, -0.285, -0.10), (0.66, 0.03, 0.22)),
+                ((-0.31, 0.23, -0.335), (0.08, 0.08, 0.11)),
+                ((0.31, 0.23, -0.335), (0.08, 0.08, 0.11)),
+                ((-0.31, -0.20, -0.335), (0.08, 0.08, 0.11)),
+                ((0.31, -0.20, -0.335), (0.08, 0.08, 0.11)),
+            ],
+        ),
+        (
+            "arcade_cabinet",
+            "prop_arcade_cabinet.png",
+            "box",
+            [
+                ((0.0, 0.06, 0.0), (0.84, 0.72, 1.82)),
+                ((0.0, -0.31, -0.06), (0.88, 0.22, 0.14)),
+                ((0.0, -0.32, 0.79), (0.88, 0.18, 0.24)),
+            ],
+        ),
+        ("vending_machine", "prop_vending_machine.png", "box", [((0.0, 0.0, 0.0), (1.12, 0.88, 2.02))]),
+        (
+            "futon_bed",
+            "prop_futon_plaid_90s.png",
+            "box",
+            [
+                ((0.0, -0.15, -0.11), (1.85, 0.82, 0.28)),
+                ((0.0, 0.39, 0.21), (1.85, 0.28, 0.54)),
+                ((-0.995, 0.0, -0.04), (0.16, 1.12, 0.56)),
+                ((0.995, 0.0, -0.04), (0.16, 1.12, 0.56)),
+                ((0.0, 0.0, -0.38), (1.94, 1.06, 0.20)),
+            ],
+        ),
+        # Tier 5 — Macro showstoppers
+        (
+            "executive_desk",
+            "prop_executive_desk.png",
+            "box",
+            [
+                ((0.0, 0.0, 0.38), (2.25, 1.15, 0.12)),
+                ((-0.78, 0.0, -0.06), (0.56, 1.00, 0.76)),
+                ((0.78, 0.0, -0.06), (0.56, 1.00, 0.76)),
+                ((0.0, 0.42, -0.04), (1.40, 0.10, 0.70)),
+            ],
+        ),
+        (
+            "retro_sedan",
+            "prop_retro_sedan.png",
+            "box",
+            [
+                ((0.0, 0.0, -0.08), (1.76, 3.65, 0.64)),
+                ((0.0, 0.18, 0.445), (1.52, 1.78, 0.41)),
+                ((-0.80, -1.12, -0.40), (0.22, 0.56, 0.50)),
+                ((0.80, -1.12, -0.40), (0.22, 0.56, 0.50)),
+                ((-0.80, 1.12, -0.40), (0.22, 0.56, 0.50)),
+                ((0.80, 1.12, -0.40), (0.22, 0.56, 0.50)),
+            ],
+        ),
+        # 7 new architectural furniture, ramp & patrol hazard meshes
+        (
+            "study_desk",
+            "prop_furniture_wood.png",
+            "box",
+            [
+                ((0.0, 0.0, 0.35), (1.60, 0.84, 0.06)),
+                ((-0.72, 0.0, -0.03), (0.08, 0.78, 0.70)),
+                ((0.50, 0.01, -0.03), (0.52, 0.76, 0.70)),
+                ((0.50, -0.385, 0.19), (0.46, 0.03, 0.19)),
+                ((0.50, -0.385, -0.03), (0.46, 0.03, 0.19)),
+                ((0.50, -0.385, -0.25), (0.46, 0.03, 0.19)),
+                ((-0.22, 0.35, 0.02), (0.92, 0.06, 0.56)),
+            ],
+        ),
+        (
+            "coffee_table",
+            "prop_furniture_wood.png",
+            "box",
+            [
+                ((0.0, 0.0, 0.185), (1.40, 0.82, 0.05)),
+                ((-0.61, -0.32, -0.025), (0.09, 0.09, 0.37)),
+                ((0.61, -0.32, -0.025), (0.09, 0.09, 0.37)),
+                ((-0.61, 0.32, -0.025), (0.09, 0.09, 0.37)),
+                ((0.61, 0.32, -0.025), (0.09, 0.09, 0.37)),
+                ((0.0, 0.0, -0.08), (1.22, 0.66, 0.04)),
+            ],
+        ),
+        (
+            "kitchen_counter",
+            "prop_counter_top.png",
+            "box",
+            [
+                ((0.0, 0.02, -0.04), (2.32, 0.78, 0.78)),
+                ((0.0, 0.0, 0.386), (2.40, 0.86, 0.072)),
+                ((0.48, -0.02, 0.426), (0.64, 0.48, 0.008)),
+            ],
+        ),
+        (
+            "vhs_shelf",
+            "prop_vhs_rack.png",
+            "box",
+            [
+                ((0.0, 0.0, 0.66), (2.60, 0.52, 0.20)),
+                ((0.0, 0.0, -0.70), (2.60, 0.52, 0.12)),
+                ((-1.26, 0.0, -0.04), (0.08, 0.52, 1.20)),
+                ((1.26, 0.0, -0.04), (0.08, 0.52, 1.20)),
+                ((0.0, 0.0, -0.04), (2.44, 0.08, 1.20)),
+                ((0.0, 0.0, -0.26), (2.44, 0.50, 0.04)),
+                ((0.0, 0.0, 0.14), (2.44, 0.50, 0.04)),
+                ((0.0, -0.13, -0.49), (2.36, 0.18, 0.30)),
+                ((0.0, 0.13, -0.49), (2.36, 0.18, 0.30)),
+                ((0.0, -0.13, -0.09), (2.36, 0.18, 0.30)),
+                ((0.0, 0.13, -0.09), (2.36, 0.18, 0.30)),
+                ((0.0, -0.13, 0.31), (2.36, 0.18, 0.30)),
+                ((0.0, 0.13, 0.31), (2.36, 0.18, 0.30)),
+            ],
+        ),
+        (
+            "dining_table",
+            "prop_counter_top.png",
+            "box",
+            [
+                ((0.0, 0.0, 0.33), (1.26, 1.26, 0.06)),
+                ((0.0, 0.0, 0.0), (0.18, 0.18, 0.60)),
+                ((0.0, 0.0, -0.33), (0.74, 0.18, 0.06)),
+                ((0.0, 0.0, -0.33), (0.18, 0.74, 0.06)),
+            ],
+        ),
+        ("ramp_wedge", "prop_ramp_cardboard.png", "wedge", (1.10, 1.40, 0.42)),
+        (
+            "patrol_hazard",
+            "prop_patrol_bot.png",
+            "box",
+            [
+                ((0.0, 0.03, -0.02), (0.52, 0.58, 0.22)),
+                ((0.0, -0.31, -0.06), (0.58, 0.10, 0.12)),
+                ((0.0, 0.34, -0.06), (0.54, 0.04, 0.10)),
+                ((-0.28, -0.16, -0.10), (0.08, 0.20, 0.20)),
+                ((0.28, -0.16, -0.10), (0.08, 0.20, 0.20)),
+                ((-0.28, 0.18, -0.10), (0.08, 0.20, 0.20)),
+                ((0.28, 0.18, -0.10), (0.08, 0.20, 0.20)),
+                ((0.0, 0.02, 0.145), (0.19, 0.19, 0.11)),
+            ],
+        ),
     ]
 
     for idx, (name, tex_name, kind, data) in enumerate(specs):
         mat = make_ps1_material(f"mat_{name}", args.textures / tex_name)
         if kind == "box":
             obj = create_box_prop(name, data, mat)
+        elif kind == "wedge":
+            obj = create_wedge_prop(name, *data, mat)
         else:
             obj = create_cyl_prop(name, *data, mat)
         # Arrange nicely in a grid for the editable .blend showcase
-        col, row = idx % 5, idx // 5
-        obj.location = (col * 2.2, row * 2.2, 0.0)
+        col, row = idx % 6, idx // 6
+        obj.location = (col * 3.2, row * 3.2, 0.0)
         export_single_glb(obj, args.out)
         print(f"[BLENDER] Exported {name}.glb")
 
