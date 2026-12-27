@@ -479,6 +479,56 @@
       white-space: nowrap;
     }
 
+    /* Subtle Floating Elevation Pill (appears only when climbing ramps, desktops & sky-bridges) */
+    #elevation-badge {
+      position: absolute;
+      top: calc(max(8px, env(safe-area-inset-top)) + 150px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-6px) scale(0.92);
+      z-index: 9;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 11px;
+      border-radius: 999px;
+      background: rgba(18, 14, 38, 0.84);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      border: 1.8px solid rgba(0, 242, 224, 0.82);
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.45), 0 0 8px rgba(0, 242, 224, 0.25);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.45px;
+      color: var(--teal);
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.16s ease, color 0.16s ease;
+    }
+
+    @media (min-width: 500px) {
+      #elevation-badge {
+        top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+      }
+    }
+
+    #elevation-badge.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+    }
+
+    #elevation-badge.bridge {
+      border-color: var(--gold);
+      color: var(--gold);
+      box-shadow: 0 3px 12px rgba(0, 0, 0, 0.48), 0 0 10px rgba(255, 235, 64, 0.35);
+    }
+
+    #elevation-badge.ramp {
+      border-color: rgba(255, 59, 154, 0.85);
+      color: #ffd3ea;
+    }
+
     /* ============================================================
        4. BOTTOM-RIGHT ERGONOMIC ACTION CLUSTER (DASH + SPEED + CAM)
        ============================================================ */
@@ -1088,8 +1138,8 @@
             />
           </svg>
           <div class="size-center">
-            <div id="size-readout">18 cm</div>
-            <div id="quota-target-readout">GOAL 190cm</div>
+            <div id="size-readout">12 cm</div>
+            <div id="quota-target-readout">GOAL 78cm</div>
           </div>
         </div>
         <div id="items-readout">0 ITEMS</div>
@@ -1127,6 +1177,9 @@
       <span id="compass-text">NEXT: KITCHENETTE GATE</span>
       <span id="compass-dist">12m</span>
     </div>
+
+    <!-- Subtle Floating Elevation Pill (shown when riding ramps, desktops & sky-bridges) -->
+    <div id="elevation-badge" aria-live="polite">▲ DESKTOP · 76cm</div>
 
     <!-- Bottom-Right Ergonomic Action Cluster (Momentum Arc + Dash Orb + Camera Turn Pills) -->
     <div id="action-cluster">
@@ -1200,7 +1253,7 @@
     <!-- Playful Angled 90s Clearance Sticker Quip Ribbon -->
     <div id="ticker">
       <div id="ticker-title">SHIFT STARTED!</div>
-      <div id="ticker-quip">Roll up tiny junk first, climb ramps &amp; dodge patrol bots!</div>
+      <div id="ticker-quip">Climb ramps &amp; desk bridges OR bump desks &amp; shelves to shake items down!</div>
     </div>
 
     <!-- Title Overlay (Neo-PS1 Disc-Manual Sticker Card) -->
@@ -1208,13 +1261,13 @@
       <div class="modal">
         <div class="disc-badge">NEO-PS1 DISC '95 ★ 3 MAPS</div>
         <h1>LATE-STAGE<br />KATAMARI '95</h1>
-        <p>Start as an <strong>18 cm tiny ball</strong>, climb ramps onto cluttered desks, dodge Patrol Bots, and roll up whole rooms!</p>
+        <p>Start as a <strong>12 cm tiny ball</strong>! <strong>Climb ramps &amp; desk bridges</strong> OR <strong>bump desks &amp; shelves to shake items down</strong> and sweep cluttered rooms!</p>
         <div class="map-picker" id="map-picker"></div>
         <div id="map-brief"></div>
         <div class="controls-card">
           <div class="ctrl-line"><span class="ctrl-tag">ROLL</span> Left-Thumb drag (or <strong>WASD / Arrows</strong>)</div>
           <div class="ctrl-line"><span class="ctrl-tag gold">TURN CAMERA</span> Swipe upper/right screen, hold <strong>⟲ / ⟳</strong>, or <strong>Q / E</strong> &amp; Right-Click drag!</div>
-          <div class="ctrl-line"><span class="ctrl-tag pink">⚡ DASH</span> Tap orb (or <strong>Space / Shift</strong>) — slow brushes slide safely!</div>
+          <div class="ctrl-line"><span class="ctrl-tag pink">⚡ DASH &amp; SHAKE</span> Tap orb (or <strong>Space / Shift</strong>) — climb ramps &amp; desk bridges OR <strong>bump/dash desks &amp; shelves</strong> to shake loot down!</div>
         </div>
         <div id="loading-status">Loading 53 sculpted Neo-PS1 .glb models &amp; textures...</div>
         <button id="start-btn" class="ps1-btn" type="button" disabled>LOADING...</button>

@@ -1,25 +1,30 @@
 class_name KatamariBall
 extends CharacterBody3D
-## Weighted Katamari sphere controller synced with docs/game.js:
-## - 18 cm tiny starting diameter (start_radius = 0.09) with cubic volume growth.
-## - Slower, weightier mass-scaled acceleration ramp (2.05 -> 1.48 m/s^2),
-##   progressive build-up from standstill, silky rolling coast (decel = 1.45),
-##   crisp counter-steer braking (brake_decel = 4.6), pow(mag, 1.55) analog curve,
-##   and DASH boost (Space/Shift/ui_accept).
+## Weighted Katamari sphere controller synced with Sprint 3 docs/game.js:
+## - 12 cm tiny starting diameter (start_radius = 0.06) with cubic volume growth.
+## - Nimble micro-scale speed curve (base_max_speed = 4.35, 0.76 + r * 1.15),
+##   weighty mass-scaled acceleration ramp (2.05 -> 1.48 m/s^2), silky rolling
+##   coast (decel = 1.45), crisp counter-steer braking (brake_decel = 4.6),
+##   pow(mag, 1.55) analog curve, and DASH boost (Space/Shift/ui_accept).
+## - Dynamic Furniture Bump-to-Shake: bump (>= 1.45 m/s) or dash into shakable
+##   desks, bookshelves, counters & tables to rattle them for 0.26s and launch
+##   1-3 (up to 4 when dashing!) tabletop/shelf props tumbling to the floor with
+##   ZERO self-scatter penalty.
 ## - Smart normal-velocity impact tiers: slow brush slides (0 loss), medium bump
 ##   bounces cleanly (0 loss), high-speed head-on slam triggers 45ms hitstop + scatter!
-## - Smooth gravity (-18 m/s^2) for rolling up ramps onto climbable furniture tops.
+## - Smooth gravity (-18 m/s^2) for rolling up multi-level ramps & sky-bridges.
 
 signal size_changed(new_diameter_m: float, item_count: int)
 signal item_picked_up(prop: PickupProp, new_diameter_m: float)
 signal items_knocked_loose(count: int, impact_strength: float)
 signal bumped_obstacle(impact_strength: float)
+signal furniture_shaken(furniture_name: String, dropped_count: int)
 
 const SPAWN_XZ := Vector2(-6.0, 8.8)
 
-@export var start_radius: float = 0.09       # 18 cm tiny starting diameter
+@export var start_radius: float = 0.06       # 12 cm tiny starting diameter
 @export var max_radius: float = 1.65         # 330 cm cap
-@export var base_max_speed: float = 4.65
+@export var base_max_speed: float = 4.35
 @export var base_accel: float = 2.05
 @export var deceleration: float = 1.45
 @export var brake_decel: float = 4.6
@@ -29,8 +34,12 @@ const SPAWN_XZ := Vector2(-6.0, 8.8)
 @export var hitstop_duration: float = 0.045
 @export var dash_cooldown_sec: float = 3.0
 @export var dash_active_duration: float = 0.38
+@export var shake_impact_min: float = 1.45
+@export var shake_cooldown_sec: float = 1.1
+@export var shake_anim_duration: float = 0.26
+@export var room_half_size: float = 12.0
 
-var current_radius: float = 0.09
+var current_radius: float = 0.06
 var attached_props: Array[PickupProp] = []
 var world_props: Array[PickupProp] = []
 var props_container: Node3D = null
@@ -50,6 +59,8 @@ var _ball_visual: Node3D = null
 var _core_mesh: MeshInstance3D = null
 var _horiz_vel: Vector3 = Vector3.ZERO
 var _vertical_vel: float = 0.0
+var _shaking_furniture: Array[Dictionary] = []
+var _shaken_props: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -94,7 +105,7 @@ func get_diameter() -> float:
 
 
 func get_max_speed() -> float:
-	return base_max_speed * (0.94 + current_radius * 0.68)
+	return base_max_speed * (0.76 + current_radius * 1.15)
 
 
 func get_speed_ratio() -> float:
@@ -133,6 +144,12 @@ func trigger_dash() -> void:
 
 
 func reset_ball() -> void:
+	# Restore any rattling furniture visuals before resetting
+	for entry in _shaking_furniture:
+		_restore_furniture_transform(entry)
+	_shaking_furniture.clear()
+	_shaken_props.clear()
+
 	attached_props.clear()
 	for child in _ball_visual.get_children():
 		if child != _core_mesh:
@@ -172,6 +189,9 @@ func _physics_process(delta: float) -> void:
 		dash_cooldown = maxf(0.0, dash_cooldown - delta)
 	if dash_active_timer > 0.0:
 		dash_active_timer = maxf(0.0, dash_active_timer - delta)
+
+	_update_shaking_furniture(delta)
+	_update_shaken_props(delta)
 
 	# Brief hitstop freeze-frame on heavy head-on slams
 	if _hitstop_timer > 0.0:
@@ -215,10 +235,10 @@ func _physics_process(delta: float) -> void:
 		elif v_along > target_spd and dash_active_timer <= 0.0:
 			next_along = maxf(target_spd, v_along - deceleration * delta)
 
-		# Carving inertia: lateral velocity damping (4.5 - size_t * 0.70)
+		# Carving inertia: lateral velocity damping (3.4 - size_t * 0.55)
 		var perp_len := perp_vel.length()
 		if perp_len > 0.001:
-			var carve_decel := (4.5 - size_t * 0.70) * delta
+			var carve_decel := (3.4 - size_t * 0.55) * delta
 			if perp_len <= carve_decel:
 				perp_vel = Vector3.ZERO
 			else:
@@ -227,7 +247,7 @@ func _physics_process(delta: float) -> void:
 		_horiz_vel = perp_vel + wish_dir * next_along
 	elif cur_spd > 0.001:
 		# Silky natural rolling coast when steering is released
-		var coast_loss := (deceleration + cur_spd * 0.09) * delta
+		var coast_loss := (deceleration + cur_spd * 0.08) * delta
 		if cur_spd <= coast_loss:
 			_horiz_vel = Vector3.ZERO
 		else:
@@ -236,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	# 2. Pre-move sweep: disable blockers on props we can already absorb so rolling feels buttery
 	_check_props_interaction()
 
-	# 3. Smooth gravity & move_and_slide for ramps, climbable tabletops & drops
+	# 3. Smooth gravity & move_and_slide for multi-level ramps, sky-bridges, tabletops & drops
 	if not is_on_floor():
 		_vertical_vel -= gravity * delta
 	else:
@@ -262,24 +282,61 @@ func _physics_process(delta: float) -> void:
 		_vertical_vel = velocity.y
 	_was_on_floor = grounded_now
 
-	# 4. Handle horizontal wall/furniture/oversized-prop collisions using normal-velocity tiers
+	# 4. Handle horizontal wall/furniture/oversized-prop collisions + Dynamic Furniture Bump-to-Shake
 	var best_into := 0.0
 	var best_normal := Vector3.ZERO
+	var best_shakable: StaticBody3D = null
+	var best_shakable_into := -1.0
+	var best_shakable_normal := Vector3.ZERO
+
 	for i in range(get_slide_collision_count()):
 		var col := get_slide_collision(i)
 		var raw_n := col.get_normal()
-		# Ignore floors and climbable ramps (ramp slope ~16.7 deg -> ny ~ 0.96)
+		# Ignore floors and climbable ramps (ramp slope <= 23 deg -> ny >= 0.92)
 		if raw_n.y > 0.55:
 			continue
 		var n := Vector3(raw_n.x, 0.0, raw_n.z)
 		if n.length_squared() > 0.01:
 			n = n.normalized()
 			var into := -_horiz_vel.dot(n)
+			var collider := col.get_collider()
+			if collider is StaticBody3D and (collider as StaticBody3D).has_meta("shakable") and bool((collider as StaticBody3D).get_meta("shakable")):
+				if into > best_shakable_into:
+					best_shakable_into = into
+					best_shakable_normal = n
+					best_shakable = collider as StaticBody3D
 			if into > best_into:
 				best_into = into
 				best_normal = n
+
+	var shook_loot := 0
+	var shook_any := false
+	if controls_enabled and best_shakable != null:
+		var dashing := is_dashing()
+		if (best_shakable_into >= shake_impact_min or (dashing and best_shakable_into >= 0.25)) and _is_furniture_shake_ready(best_shakable):
+			shook_loot = _shake_furniture(
+				best_shakable,
+				best_shakable_normal,
+				maxf(best_shakable_into, 2.6 if dashing else best_shakable_into),
+				dashing
+			)
+			shook_any = true
+
 	if best_into > 0.02:
-		_handle_smart_impact(best_normal, best_into)
+		if shook_loot > 0:
+			# Rewarding tactile bounce with ZERO self-scatter penalty when shaking loot off furniture!
+			var tangent_vel := _horiz_vel + best_shakable_normal * best_shakable_into
+			tangent_vel.y = 0.0
+			var bounce := clampf(best_shakable_into * 0.52, 1.25, 2.8)
+			_horiz_vel = best_shakable_normal * bounce + tangent_vel * 0.52
+			_bump_cooldown = maxf(_bump_cooldown, 0.24)
+		elif shook_any and best_into < brush_impact_max:
+			var tangent_vel := _horiz_vel + best_shakable_normal * best_shakable_into
+			tangent_vel.y = 0.0
+			_horiz_vel = best_shakable_normal * 1.15 + tangent_vel * 0.65
+			_bump_cooldown = maxf(_bump_cooldown, 0.20)
+		else:
+			_handle_smart_impact(best_normal, best_into)
 
 	# Keep velocity synced with updated horizontal/vertical state for CameraRig look-ahead
 	velocity = Vector3(_horiz_vel.x, _vertical_vel, _horiz_vel.z)
@@ -295,12 +352,274 @@ func _physics_process(delta: float) -> void:
 			_ball_visual.global_rotate(roll_axis.normalized(), angle)
 
 
+func _is_furniture_shake_ready(body: StaticBody3D) -> bool:
+	var now_sec := Time.get_ticks_msec() * 0.001
+	var ready_at := float(body.get_meta("shake_cooldown_until", 0.0))
+	return now_sec >= ready_at
+
+
+func _shake_furniture(body: StaticBody3D, normal: Vector3, impact_into: float, dashing: bool) -> int:
+	var now_sec := Time.get_ticks_msec() * 0.001
+	body.set_meta("shake_cooldown_until", now_sec + shake_cooldown_sec)
+
+	var base_pos: Vector3 = body.get_meta("base_pos", body.position)
+	var yaw := float(body.get_meta("yaw", body.rotation.y))
+	var half_w := float(body.get_meta("half_w", 0.65))
+	var half_d := float(body.get_meta("half_d", 0.42))
+	var furn_name := str(body.get_meta("furniture_name", body.name))
+	var mesh_root: Node3D = body.get_meta("mesh_root", null) as Node3D
+
+	# Start 0.26s rattle animation on the furniture mesh (updating existing entry if already shaking)
+	var shake_dir := Vector2(-normal.x, -normal.z)
+	var updated_existing := false
+	for entry in _shaking_furniture:
+		if entry["body"] == body:
+			entry["timer"] = shake_anim_duration
+			entry["dir"] = shake_dir
+			updated_existing = true
+			break
+	if not updated_existing:
+		_shaking_furniture.append({
+			"body": body,
+			"mesh_root": mesh_root,
+			"base_pos": base_pos,
+			"yaw": yaw,
+			"dir": shake_dir,
+			"timer": shake_anim_duration,
+		})
+
+	if camera_rig != null and camera_rig.has_method("add_shake"):
+		camera_rig.add_shake(0.22 if dashing else 0.14)
+	if OS.has_feature("mobile"):
+		Input.vibrate_handheld(22 if dashing else 14)
+
+	# Gather unattached, non-flying props resting on tabletop/shelves (y > 0.15m) within expanded furniture AABB (+0.25m)
+	var cos_y := cos(yaw)
+	var sin_y := sin(yaw)
+	var candidates: Array[Dictionary] = []
+	for prop in world_props:
+		if not is_instance_valid(prop) or prop.is_attached:
+			continue
+		if bool(prop.get_meta("shaken_flying", false)):
+			continue
+		if prop.global_position.y <= 0.15:
+			continue
+		var pdx := prop.global_position.x - base_pos.x
+		var pdz := prop.global_position.z - base_pos.z
+		var plx := pdx * cos_y - pdz * sin_y
+		var plz := pdx * sin_y + pdz * cos_y
+		if absf(plx) <= half_w + 0.25 and absf(plz) <= half_d + 0.25:
+			var bdx := prop.global_position.x - global_position.x
+			var bdz := prop.global_position.z - global_position.z
+			candidates.append({
+				"prop": prop,
+				"plx": plx,
+				"plz": plz,
+				"dist_sq": bdx * bdx + bdz * bdz,
+			})
+
+	if candidates.is_empty():
+		return 0
+
+	# Closest props to the side the player bumped tumble off first!
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["dist_sq"]) < float(b["dist_sq"]))
+	var max_launch := 4 if dashing else (3 if impact_into >= 2.5 else (2 if impact_into >= 1.85 else 1))
+	var launch_count := mini(candidates.size(), max_launch)
+
+	for k in range(launch_count):
+		var c: Dictionary = candidates[k]
+		var prop: PickupProp = c["prop"]
+		var plx := float(c["plx"])
+		var plz := float(c["plz"])
+
+		# Blend outward furniture normal toward the player + subtle fan spread so items scatter cleanly
+		var to_p := Vector2(global_position.x - prop.global_position.x, global_position.z - prop.global_position.z)
+		if to_p.length_squared() > 0.0001:
+			to_p = to_p.normalized()
+		else:
+			to_p = Vector2(normal.x, normal.z)
+		var dir2 := (Vector2(normal.x, normal.z) * 0.65 + to_p * 0.35)
+		if dir2.length_squared() > 0.0001:
+			dir2 = dir2.normalized()
+		else:
+			dir2 = Vector2(normal.x, normal.z)
+
+		var fan_ang := (float(k) - float(launch_count - 1) * 0.5) * 0.34 + randf_range(-0.07, 0.07)
+		var cos_f := cos(fan_ang)
+		var sin_f := sin(fan_ang)
+		var ux := dir2.x * cos_f - dir2.y * sin_f
+		var uz := dir2.x * sin_f + dir2.y * cos_f
+
+		# Compute local distance from prop to furniture exit edge along (ux, uz) so arc clears cleanly
+		var lux := ux * cos_y - uz * sin_y
+		var luz := ux * sin_y + uz * cos_y
+		var dist_to_edge := 0.45
+		var tx_edge := ((half_w if lux > 0.0 else -half_w) - plx) / lux if absf(lux) > 0.05 else 99.0
+		var tz_edge := ((half_d if luz > 0.0 else -half_d) - plz) / luz if absf(luz) > 0.05 else 99.0
+		var raw_edge := minf(tx_edge if tx_edge > 0.0 else 99.0, tz_edge if tz_edge > 0.0 else 99.0)
+		if raw_edge < 5.0:
+			dist_to_edge = maxf(0.10, raw_edge)
+
+		# Parabolic velocity arc: clear furniture edge and land on floor near player
+		var vy := randf_range(2.45, 3.60)
+		var y0 := maxf(0.15, prop.global_position.y - prop.y_offset)
+		var t_flight := (vy + sqrt(vy * vy + 2.0 * 16.5 * y0)) / 16.5
+		var desired_dist := dist_to_edge + randf_range(0.48, 0.90) + prop.collider_radius
+		var h_spd := clampf(desired_dist / maxf(0.24, t_flight), 1.55, 4.6)
+
+		prop.set_blocker_enabled(false)
+		prop.pop_cooldown = 0.16
+		prop.set_meta("shaken_flying", true)
+
+		_shaken_props.append({
+			"prop": prop,
+			"vel": Vector3(ux * h_spd, vy, uz * h_spd),
+			"spin": Vector3(randf_range(-4.5, 4.5), randf_range(-4.5, 4.5), randf_range(-4.5, 4.5)),
+			"host_pos": base_pos,
+			"host_yaw": yaw,
+			"host_half_w": half_w,
+			"host_half_d": half_d,
+		})
+
+	furniture_shaken.emit(furn_name, launch_count)
+	return launch_count
+
+
+func _restore_furniture_transform(entry: Dictionary) -> void:
+	var mesh_root: Node3D = entry.get("mesh_root", null) as Node3D
+	if mesh_root != null and is_instance_valid(mesh_root):
+		mesh_root.position = Vector3.ZERO
+		mesh_root.rotation = Vector3.ZERO
+	else:
+		var body: StaticBody3D = entry.get("body", null) as StaticBody3D
+		if body != null and is_instance_valid(body):
+			body.position = entry["base_pos"]
+			body.rotation = Vector3(0.0, float(entry["yaw"]), 0.0)
+
+
+func _update_shaking_furniture(delta: float) -> void:
+	var i := _shaking_furniture.size() - 1
+	while i >= 0:
+		var entry: Dictionary = _shaking_furniture[i]
+		var body: StaticBody3D = entry["body"] as StaticBody3D
+		if body == null or not is_instance_valid(body):
+			_shaking_furniture.remove_at(i)
+			i -= 1
+			continue
+
+		var timer := maxf(0.0, float(entry["timer"]) - delta)
+		entry["timer"] = timer
+		if timer > 0.0:
+			var t := timer / maxf(0.01, shake_anim_duration)
+			var osc := sin(t * PI * 6.0) * t
+			var cross_osc := cos(t * PI * 5.0) * t
+			var dir2: Vector2 = entry["dir"]
+			var yaw := float(entry["yaw"])
+			var mesh_root: Node3D = entry["mesh_root"] as Node3D
+			var world_off := Vector3(
+				dir2.x * osc * 0.055 - dir2.y * cross_osc * 0.025,
+				absf(osc) * 0.028,
+				dir2.y * osc * 0.055 + dir2.x * cross_osc * 0.025
+			)
+			if mesh_root != null and is_instance_valid(mesh_root):
+				var cos_y := cos(yaw)
+				var sin_y := sin(yaw)
+				mesh_root.position = Vector3(
+					world_off.x * cos_y - world_off.z * sin_y,
+					world_off.y,
+					world_off.x * sin_y + world_off.z * cos_y
+				)
+				mesh_root.rotation = Vector3(
+					osc * 0.06 * dir2.y,
+					osc * 0.032,
+					-osc * 0.06 * dir2.x
+				)
+			else:
+				var base_pos: Vector3 = entry["base_pos"]
+				body.position = base_pos + world_off
+				body.rotation = Vector3(
+					osc * 0.06 * dir2.y,
+					yaw + osc * 0.032,
+					-osc * 0.06 * dir2.x
+				)
+		else:
+			_restore_furniture_transform(entry)
+			_shaking_furniture.remove_at(i)
+		i -= 1
+
+
+func _update_shaken_props(delta: float) -> void:
+	var wall_lim := room_half_size - 0.65
+	var diam := get_diameter()
+	var i := _shaken_props.size() - 1
+	while i >= 0:
+		var item: Dictionary = _shaken_props[i]
+		var prop: PickupProp = item["prop"] as PickupProp
+		if prop == null or not is_instance_valid(prop) or prop.is_attached:
+			_shaken_props.remove_at(i)
+			i -= 1
+			continue
+
+		var vel: Vector3 = item["vel"]
+		var spin: Vector3 = item["spin"]
+		vel.y -= 16.5 * delta
+		prop.global_position += vel * delta
+		prop.rotation += spin * delta
+		prop.global_position.x = clampf(prop.global_position.x, -wall_lim, wall_lim)
+		prop.global_position.z = clampf(prop.global_position.z, -wall_lim, wall_lim)
+
+		if prop.global_position.y <= prop.y_offset:
+			prop.global_position.y = prop.y_offset
+			if absf(vel.y) > 1.8:
+				vel.y = -vel.y * 0.35
+				vel.x *= 0.65
+				vel.z *= 0.65
+				item["vel"] = vel
+			else:
+				prop.rotation.x = 0.0
+				prop.rotation.z = 0.0
+				# Ensure shaken prop never rests trapped underneath its host furniture footprint
+				var host_pos: Vector3 = item["host_pos"]
+				var host_yaw := float(item["host_yaw"])
+				var half_w := float(item["host_half_w"])
+				var half_d := float(item["host_half_d"])
+				var rad := prop.collider_radius + 0.14
+				var cos_y := cos(host_yaw)
+				var sin_y := sin(host_yaw)
+				var dx := prop.global_position.x - host_pos.x
+				var dz := prop.global_position.z - host_pos.z
+				var lx := dx * cos_y - dz * sin_y
+				var lz := dx * sin_y + dz * cos_y
+				if absf(lx) < half_w + rad and absf(lz) < half_d + rad:
+					var pen_x := (half_w + rad) - absf(lx)
+					var pen_z := (half_d + rad) - absf(lz)
+					var nlx := lx
+					var nlz := lz
+					if pen_x < pen_z:
+						nlx = (1.0 if lx >= 0.0 else -1.0) * (half_w + rad)
+					else:
+						nlz = (1.0 if lz >= 0.0 else -1.0) * (half_d + rad)
+					var wx := host_pos.x + nlx * cos_y + nlz * sin_y
+					var wz := host_pos.z - nlx * sin_y + nlz * cos_y
+					prop.global_position.x = clampf(wx, -wall_lim, wall_lim)
+					prop.global_position.z = clampf(wz, -wall_lim, wall_lim)
+
+				prop.set_meta("shaken_flying", false)
+				prop.set_blocker_enabled(not prop.can_be_picked_up(diam))
+				_shaken_props.remove_at(i)
+		else:
+			item["vel"] = vel
+		i -= 1
+
+
 func _check_props_interaction() -> void:
 	var diam := get_diameter()
 	var ball_xz := Vector2(global_position.x, global_position.z)
 
 	for prop in world_props:
 		if not is_instance_valid(prop) or prop.is_attached:
+			continue
+		if bool(prop.get_meta("shaken_flying", false)):
 			continue
 
 		var can_eat := prop.can_be_picked_up(diam)

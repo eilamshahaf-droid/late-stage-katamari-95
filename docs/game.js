@@ -4,20 +4,19 @@ import { PROP_CATALOG, FURNITURE_CATALOG, MAPS } from "./maps.js";
 import { StudioAudio, inferMaterialTag } from "./audio.js";
 
 /**
- * Late-Stage Katamari '95 — Indie-Studio Polish Build (Sprint 2)
- * - Weighty Katamari momentum physics (slower mass-scaled acceleration ramp
- *   2.05 -> 1.48 m/s² reaching top speed in ~2.4–2.8s, silky rolling coast,
- *   crisp counter-steer braking with carpet skid dust, pow(mag, 1.55) analog curve).
- * - Full manual 360° camera turning: touchscreen swipe-to-orbit (upper/right playfield
- *   or 2nd finger), one-handed ⟲/⟳ hold buttons, Q/E & J/L keys, and Right-Click drag.
- * - Smart normal-velocity impact tiers: glancing brush slides safely (0 loss),
- *   medium bump bounces cleanly (0 loss), head-on ram triggers 45ms hitstop + scatter!
- * - Rich lived-in room decor (rugs, glowing backlit framed windows, 12 furniture types,
- *   sloped ramps, patrol bots, 320–360+ props at 60 FPS) & radial sticker HUD.
+ * Late-Stage Katamari '95 — Dynamic Micro-Scale & Desk-Playground Build (Sprint 3)
+ * - Weighty Katamari momentum physics (mass-scaled acceleration ramp, silky coast,
+ *   crisp counter-steer braking, pow(mag, 1.55) analog curve, nimble micro-scale speed).
+ * - Dynamic Furniture Bump-to-Shake: bump or dash desks, shelves, counters & tables
+ *   to rattle them and knock elevated tabletop/shelf clutter tumbling onto the floor!
+ * - Multi-level sloped ramps & elevated horizontal desk-to-desk sky-bridges (roll across
+ *   at desktop height or pass freely underneath on the floor).
+ * - Full manual 360° camera turning, micro-scale 12–14 cm POV presets, smart impact tiers,
+ *   lived-in room decor, patrol bots & radial Neo-PS1 sticker HUD.
  */
 
 const MAX_RADIUS = 1.65; // 330 cm max diameter
-const BASE_MAX_SPEED = 4.65;
+const BASE_MAX_SPEED = 4.35;
 const BASE_ACCEL = 2.05; // Scales smoothly down to 1.48 m/s² as the Katamari gets massive
 const MASS_ACCEL_DROP = 0.57;
 const DECEL = 1.45; // Silky natural rolling coast when releasing the stick
@@ -32,11 +31,26 @@ const MANUAL_CAM_TURN_SPEED = 2.15; // rad/s for Q/E, J/L & ⟲/⟳ buttons
 const AUTO_FOLLOW_YAW_RATE = 0.55; // Gentle passive follow, paused 1.2s after manual turn
 const MANUAL_CAM_PAUSE = 1.2;
 
-// 3 Camera POV presets tuned for the tiny 18 cm starting Katamari!
+// Dynamic Furniture Bump-to-Shake configuration
+const SHAKE_IMPACT_MIN = 1.45;
+const SHAKE_COOLDOWN_SEC = 1.1;
+const SHAKE_ANIM_DURATION = 0.26;
+const SHAKABLE_FURNITURE = new Set([
+  "study_desk",
+  "bookshelf",
+  "kitchen_counter",
+  "dining_table",
+  "tv_stand",
+  "coffee_table",
+  "file_cabinet",
+  "vhs_shelf",
+]);
+
+// 3 Camera POV presets tuned for the tiny 12–14 cm starting Katamari!
 const CAM_MODES = [
-  { label: "LOW", fov: 54, baseDist: 0.72, distPerR: 4.30, baseH: 0.34, hPerR: 2.10, lookYMult: 1.05 },
-  { label: "MID", fov: 58, baseDist: 1.32, distPerR: 4.50, baseH: 0.96, hPerR: 2.55, lookYMult: 0.60 },
-  { label: "HIGH", fov: 62, baseDist: 2.10, distPerR: 4.90, baseH: 1.92, hPerR: 3.10, lookYMult: 0.25 },
+  { label: "LOW", fov: 54, baseDist: 0.56, distPerR: 4.15, baseH: 0.25, hPerR: 2.05, lookYMult: 1.05 },
+  { label: "MID", fov: 58, baseDist: 1.05, distPerR: 4.45, baseH: 0.78, hPerR: 2.50, lookYMult: 0.60 },
+  { label: "HIGH", fov: 62, baseDist: 1.85, distPerR: 4.85, baseH: 1.65, hPerR: 3.05, lookYMult: 0.25 },
 ];
 
 function createRng(seed) {
@@ -69,6 +83,7 @@ const timerReadout = document.getElementById("timer-readout");
 const compassArrow = document.getElementById("compass-arrow");
 const compassText = document.getElementById("compass-text");
 const compassDist = document.getElementById("compass-dist");
+const elevationBadge = document.getElementById("elevation-badge");
 const speedRingFill = document.getElementById("speed-ring-fill");
 const speedLabel = document.getElementById("speed-label");
 const dashBtn = document.getElementById("dash-btn");
@@ -123,7 +138,7 @@ let crtEnabled = true;
 let camModeIdx = 0; // Default: LOW dramatic Katamari POV
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(CAM_MODES[0].fov, 9 / 16, 0.05, 95);
+const camera = new THREE.PerspectiveCamera(CAM_MODES[0].fov, 9 / 16, 0.03, 95);
 
 // Balanced 3-point-style Hemisphere + Warm Sun lighting for strong 3D face separation
 const hemiLight = new THREE.HemisphereLight(0xfff8ee, 0x3b445e, 1.08);
@@ -529,10 +544,13 @@ let worldProps = [];
 let attachedProps = [];
 let totalRolledCount = 0;
 
-let currentRadius = 0.09;
+let currentRadius = 0.06;
 let horizVel = new THREE.Vector3();
 let verticalVel = 0;
 let currentSupportY = 0;
+let currentSurfaceKind = "floor";
+let currentSurfaceLabel = "";
+let lastElevationBadgeText = "";
 let isGrounded = true;
 
 let bumpCooldown = 0;
@@ -562,7 +580,28 @@ let runSeed = 1995;
 let tickerTimer = 0;
 
 function getMaxSpeed(r = currentRadius) {
-  return BASE_MAX_SPEED * (0.94 + r * 0.68);
+  return BASE_MAX_SPEED * (0.76 + r * 1.15);
+}
+
+function updateHudElevation() {
+  if (!elevationBadge) return;
+  if (!roundActive || currentSupportY < 0.14) {
+    if (lastElevationBadgeText !== "") {
+      elevationBadge.classList.remove("show", "bridge", "ramp");
+      lastElevationBadgeText = "";
+    }
+    return;
+  }
+  const cm = Math.round(currentSupportY * 100);
+  const label = currentSurfaceLabel || (currentSurfaceKind === "bridge" ? "SKY-BRIDGE" : (currentSurfaceKind === "ramp" ? "RAMP" : "DESKTOP"));
+  const text = `▲ ${label} · ${cm}cm`;
+  if (text !== lastElevationBadgeText) {
+    elevationBadge.textContent = text;
+    elevationBadge.classList.add("show");
+    elevationBadge.classList.toggle("bridge", currentSurfaceKind === "bridge");
+    elevationBadge.classList.toggle("ramp", currentSurfaceKind === "ramp");
+    lastElevationBadgeText = text;
+  }
 }
 
 function showTicker(title, quip, color = "#00f2e0") {
@@ -932,44 +971,84 @@ function buildFurnitureAndRamps(map) {
       worldHalfD,
       topY: spec.h,
       climbable: !!spec.climbable,
+      shelfHost: Boolean(spec.shelfHost),
       rollableSize: typeof spec.rollableSize === "number" ? spec.rollableSize : Infinity,
       growthVolume: spec.growthVolume || Math.max(0.14, spec.w * spec.h * spec.d * 0.14),
       quips: spec.quips || ["WHOLE FURNITURE ACQUIRED!", "Security deposit: OBLITERATED!", "Now THAT'S interior design!"],
       attached: false,
       popScaleAnim: 0,
+      shakeCooldown: 0,
+      shakeTimer: 0,
+      shakeDirX: 0,
+      shakeDirZ: 0,
     });
   }
 
-  // 2. Sloped Climbable Ramps
+  // 2. Multi-Level Sloped Ramps & Horizontal Desk-to-Desk Sky-Bridges
   const rampSpec = FURNITURE_CATALOG && FURNITURE_CATALOG.ramp_wedge
     ? FURNITURE_CATALOG.ramp_wedge
     : { w: 1.10, h: 0.42, d: 1.40 };
   const rampGeoms = furnitureGeomCache.get("ramp_wedge") || [];
   const rampMat = furnitureMatCache.get("ramp_wedge");
+  const bridgeMat = rampMat
+    || furnitureMatCache.get("study_desk")
+    || new THREE.MeshLambertMaterial({ color: 0xc9965b, flatShading: true });
+  const bridgeTrimMat = new THREE.MeshLambertMaterial({ color: 0x5c3e26, flatShading: true });
 
   for (const r of (map.ramps || [])) {
     const parsed = parseRampDir(r.dir);
     const lowY = r.lowY ?? 0;
     const highY = r.highY ?? rampSpec.h;
+    const isBridge = Boolean(r.isBridge) || Math.abs(highY - lowY) < 0.02;
     const hSpan = Math.max(0.05, highY - lowY);
 
     const node = new THREE.Group();
-    if (rampMat && rampGeoms.length > 0) {
-      for (const geom of rampGeoms) node.add(new THREE.Mesh(geom, rampMat));
-      // ramp_wedge local X = rampSpec.w, local Y = rampSpec.h, local Z = rampSpec.d (rises +Z -> -Z)
-      const sx = (parsed.swapXZ ? r.d : r.w) / rampSpec.w;
-      const sy = hSpan / rampSpec.h;
-      const sz = (parsed.swapXZ ? r.w : r.d) / rampSpec.d;
-      node.scale.set(sx, sy, sz);
-    } else {
-      const fallback = new THREE.Mesh(
-        new THREE.BoxGeometry(parsed.swapXZ ? r.d : r.w, hSpan, parsed.swapXZ ? r.w : r.d),
-        new THREE.MeshLambertMaterial({ color: 0xc9965b })
+    if (isBridge) {
+      // Crisp thin beveled Neo-PS1 wooden/cardboard plank sky-bridge with top flush at y = lowY
+      const plankH = 0.05;
+      const plank = new THREE.Mesh(
+        new THREE.BoxGeometry(r.w, plankH, r.d),
+        bridgeMat
       );
-      node.add(fallback);
+      node.add(plank);
+
+      // Subtle low beveled side trim rails along the bridge span so sky-bridges pop visually
+      const trimH = 0.022;
+      const trimThick = 0.038;
+      if (r.w >= r.d) {
+        const railGeo = new THREE.BoxGeometry(r.w, trimH, trimThick);
+        const railA = new THREE.Mesh(railGeo, bridgeTrimMat);
+        railA.position.set(0, plankH * 0.5 + trimH * 0.35, r.d * 0.5 - trimThick * 0.5);
+        const railB = new THREE.Mesh(railGeo, bridgeTrimMat);
+        railB.position.set(0, plankH * 0.5 + trimH * 0.35, -(r.d * 0.5 - trimThick * 0.5));
+        node.add(railA, railB);
+      } else {
+        const railGeo = new THREE.BoxGeometry(trimThick, trimH, r.d);
+        const railA = new THREE.Mesh(railGeo, bridgeTrimMat);
+        railA.position.set(r.w * 0.5 - trimThick * 0.5, plankH * 0.5 + trimH * 0.35, 0);
+        const railB = new THREE.Mesh(railGeo, bridgeTrimMat);
+        railB.position.set(-(r.w * 0.5 - trimThick * 0.5), plankH * 0.5 + trimH * 0.35, 0);
+        node.add(railA, railB);
+      }
+      node.position.set(r.x, lowY - plankH * 0.5, r.z);
+    } else {
+      if (rampMat && rampGeoms.length > 0) {
+        for (const geom of rampGeoms) node.add(new THREE.Mesh(geom, rampMat));
+        // ramp_wedge local X = rampSpec.w, local Y = rampSpec.h (0.42), local Z = rampSpec.d (rises +Z -> -Z)
+        const sx = (parsed.swapXZ ? r.d : r.w) / rampSpec.w;
+        const sy = hSpan / rampSpec.h;
+        const sz = (parsed.swapXZ ? r.w : r.d) / rampSpec.d;
+        node.scale.set(sx, sy, sz);
+      } else {
+        const fallback = new THREE.Mesh(
+          new THREE.BoxGeometry(parsed.swapXZ ? r.d : r.w, hSpan, parsed.swapXZ ? r.w : r.d),
+          new THREE.MeshLambertMaterial({ color: 0xc9965b })
+        );
+        node.add(fallback);
+      }
+      node.position.set(r.x, (lowY + highY) * 0.5, r.z);
+      node.rotation.y = parsed.yaw;
     }
-    node.position.set(r.x, (lowY + highY) * 0.5, r.z);
-    node.rotation.y = parsed.yaw;
     furnitureGroup.add(node);
 
     activeRamps.push({
@@ -981,6 +1060,7 @@ function buildFurnitureAndRamps(map) {
       halfD: r.d / 2,
       lowY,
       highY,
+      isBridge,
       axis: parsed.axis,
       node,
     });
@@ -1068,7 +1148,7 @@ function buildHazards(map) {
   }
 }
 
-function createPropNode(id, x, z, yaw, surfaceY = 0) {
+function createPropNode(id, x, z, yaw, surfaceY = 0, shelfHost = false) {
   const spec = PROP_CATALOG[id];
   const node = new THREE.Group();
   const mat = materialCache.get(id);
@@ -1092,9 +1172,12 @@ function createPropNode(id, x, z, yaw, surfaceY = 0) {
   return {
     id, spec, node, shadowMesh,
     surfaceY,
+    shelfHost: Boolean(shelfHost),
     attached: false,
     popCooldown: 0,
     flying: false,
+    shakenDrop: false,
+    shakenHost: null,
     flyVel: new THREE.Vector3(),
     flySpin: new THREE.Vector3(),
     popScaleAnim: 0,
@@ -1113,12 +1196,15 @@ function overlapsFurnitureOrRamp(x, z, r) {
     if (Math.abs(x - f.x) < f.worldHalfW + r && Math.abs(z - f.z) < f.worldHalfD + r) return true;
   }
   for (const rp of activeRamps) {
+    // Elevated sky-bridges & step-up ramps leave the floor underneath open!
+    if (rp.lowY > 0.30) continue;
     if (Math.abs(x - rp.x) < rp.halfW + r && Math.abs(z - rp.z) < rp.halfD + r) return true;
   }
   return false;
 }
 
-function getPropLandingY(x, z) {
+function getPropLandingY(x, z, allowElevated = true) {
+  if (!allowElevated) return 0.0;
   let y = 0.0;
   for (const f of activeFurniture) {
     if (f.attached || !f.climbable) continue;
@@ -1159,12 +1245,12 @@ function populateMapProps(map, seed) {
     return true;
   };
 
-  // 1. Starter Micro-Trail right around Spawn (instant dopamine at 18 cm!)
+  // 1. Starter Micro-Trail right around Spawn (instant dopamine at 12–18 cm!)
   const microIds = map.id === "mall"
     ? ["arcade_token", "penny_coin", "floppy_disk", "sticky_note"]
     : map.id === "office"
-      ? ["sticky_note", "penny_coin", "floppy_disk", "battery_pack"]
-      : ["penny_coin", "battery_pack", "sticky_note", "floppy_disk"];
+      ? ["sticky_note", "penny_coin", "battery_pack", "arcade_token"]
+      : ["penny_coin", "battery_pack", "sticky_note", "arcade_token"];
   for (let i = 0; i < 14; i++) {
     const ang = (i / 14) * Math.PI * 2 + (rng() - 0.5) * 0.22;
     const dist = 0.62 + rng() * 1.15;
@@ -1178,19 +1264,19 @@ function populateMapProps(map, seed) {
     }
   }
 
-  // 2. Hand-authored Clutter Vignettes, Tabletop Loot, Gate Barricades & Climax Landmarks
+  // 2. Hand-authored Clutter Vignettes, Tabletop/Shelf Loot, Gate Barricades & Climax Landmarks
   for (const fp of (map.fixedProps || [])) {
     if (!PROP_CATALOG[fp.id]) continue;
     const sy = fp.surfaceY || 0;
-    const p = createPropNode(fp.id, fp.x, fp.z, fp.yaw || 0, sy);
+    const p = createPropNode(fp.id, fp.x, fp.z, fp.yaw || 0, sy, Boolean(fp.shelfHost));
     worldProps.push(p);
-    // Floor fixed props block random floor scatter; tabletop props sit elevated above floor
+    // Floor fixed props block random floor scatter; tabletop/shelf props sit elevated above floor
     if (sy < 0.05) {
       occupied.push({ x: fp.x, z: fp.z, r: p.spec.colliderRadius + 0.18 });
     }
   }
 
-  // 3. Purposeful Zone-Scoped Clusters (strictly clear of walls, furniture & ramps!)
+  // 3. Purposeful Zone-Scoped Clusters (strictly clear of walls, furniture & ground-level ramps!)
   for (const zone of (map.zoneSpawns || [])) {
     const [minX, maxX, minZ, maxZ] = zone.bounds;
     for (const [id, count] of zone.items) {
@@ -1225,6 +1311,10 @@ function resetRun() {
   horizVel.set(0, 0, 0);
   verticalVel = 0;
   currentSupportY = 0;
+  currentSurfaceKind = "floor";
+  currentSurfaceLabel = "";
+  lastElevationBadgeText = "";
+  if (elevationBadge) elevationBadge.classList.remove("show", "bridge", "ramp");
   isGrounded = true;
 
   bumpCooldown = 0;
@@ -1259,6 +1349,7 @@ function resetRun() {
   updateHudSize();
   updateHudTimer();
   updateHudSpeedAndDash(0, getMaxSpeed());
+  updateHudElevation();
   updateBeaconAndCompass(0);
 }
 
@@ -1604,12 +1695,37 @@ function getSteerInput() {
   return len > 1 ? { x: x / len, y: y / len } : { x, y };
 }
 
-// Compute elevated surface height under (x, z) given ballBottom = ballY - currentRadius
-function getGroundY(x, z, ballBottom) {
-  let gy = 0.0;
+const _surfaceInfo = { kind: "floor", label: "" };
 
-  // 1. Sloped Ramps
+function getFurnitureSurfaceLabel(type) {
+  if (type === "study_desk") return "STUDY DESK";
+  if (type === "kitchen_counter") return "COUNTERTOP";
+  if (type === "coffee_table") return "COFFEE TABLE";
+  if (type === "dining_table") return "TABLETOP";
+  if (type === "tv_stand") return "TV STAND";
+  return "DESKTOP";
+}
+
+// Compute elevated surface height under (x, z) given ballBottom = ballY - currentRadius
+function getGroundY(x, z, ballBottom, surfaceOut = null) {
+  let gy = 0.0;
+  let kind = "floor";
+  let label = "";
+
+  // 1. Multi-Level Sloped Ramps & Horizontal Desk-to-Desk Sky-Bridges
   for (const r of activeRamps) {
+    if (r.isBridge) {
+      if (Math.abs(x - r.x) <= r.halfW + 0.06 && Math.abs(z - r.z) <= r.halfD + 0.06) {
+        // Support only when near/above bridge deck so players roll freely UNDERNEATH on the floor!
+        if (ballBottom >= r.lowY - 0.16 && r.lowY > gy) {
+          gy = r.lowY;
+          kind = "bridge";
+          label = "SKY-BRIDGE";
+        }
+      }
+      continue;
+    }
+
     if (Math.abs(x - r.x) <= r.halfW + 0.08 && Math.abs(z - r.z) <= r.halfD + 0.08) {
       let t = 0;
       if (r.axis === "-z") t = (r.z + r.halfD - z) / r.d;
@@ -1618,26 +1734,34 @@ function getGroundY(x, z, ballBottom) {
       else t = (x - (r.x - r.halfW)) / r.w;
       t = Math.max(0, Math.min(1, t));
       const ry = r.lowY + t * (r.highY - r.lowY);
-      if (ballBottom >= ry - 0.22) {
-        gy = Math.max(gy, ry);
+      if (ballBottom >= ry - 0.22 && ry > gy) {
+        gy = ry;
+        kind = "ramp";
+        label = "RAMP";
       }
     }
   }
 
-  // 2. Climbable Furniture Tabletops
+  // 2. Climbable Furniture Tabletops (study desks, coffee tables, counters, dining tables, TV stands)
   for (const f of activeFurniture) {
     if (f.attached || !f.climbable) continue;
     const dx = x - f.x;
     const dz = z - f.z;
     const lx = dx * f.cosY - dz * f.sinY;
     const lz = dx * f.sinY + dz * f.cosY;
-    if (Math.abs(lx) <= f.halfW + 0.05 && Math.abs(lz) <= f.halfD + 0.05) {
-      if (ballBottom >= f.topY - 0.14) {
-        gy = Math.max(gy, f.topY);
+    if (Math.abs(lx) <= f.halfW + 0.06 && Math.abs(lz) <= f.halfD + 0.06) {
+      if (ballBottom >= f.topY - 0.16 && f.topY >= gy) {
+        gy = f.topY;
+        kind = "furniture";
+        label = getFurnitureSurfaceLabel(f.type);
       }
     }
   }
 
+  if (surfaceOut) {
+    surfaceOut.kind = kind;
+    surfaceOut.label = label;
+  }
   return gy;
 }
 
@@ -1796,6 +1920,8 @@ function resolveInteriorWalls() {
 
 function absorbFurniture(f) {
   f.attached = true;
+  f.shakeTimer = 0;
+  f.node.rotation.set(0, f.yaw, 0);
   if (f.shadowMesh) f.shadowMesh.visible = false;
   ballVisual.attach(f.node);
 
@@ -1805,15 +1931,18 @@ function absorbFurniture(f) {
   f.node.position.copy(dir.multiplyScalar(currentRadius * 0.72));
   f.popScaleAnim = 1.0;
 
-  // Any unattached props that were resting on top of this furniture drop cleanly to floor!
+  // Any unattached props that were resting on top of or hosted on this furniture drop cleanly to floor!
   for (const p of worldProps) {
-    if (p.attached || p.flying || p.surfaceY < 0.05) continue;
+    if (p.attached || p.flying || (p.surfaceY < 0.05 && !p.shelfHost)) continue;
     const pdx = p.node.position.x - f.x;
     const pdz = p.node.position.z - f.z;
     const plx = pdx * f.cosY - pdz * f.sinY;
     const plz = pdx * f.sinY + pdz * f.cosY;
-    if (Math.abs(plx) <= f.halfW + 0.15 && Math.abs(plz) <= f.halfD + 0.15) {
+    if (Math.abs(plx) <= f.halfW + 0.25 && Math.abs(plz) <= f.halfD + 0.25) {
       p.flying = true;
+      p.shakenDrop = true;
+      p.shakenHost = null;
+      p.shelfHost = false;
       p.surfaceY = 0;
       if (p.shadowMesh) p.shadowMesh.visible = false;
       p.flyVel.set((Math.random() - 0.5) * 1.2, 0.8, (Math.random() - 0.5) * 1.2);
@@ -1839,10 +1968,153 @@ function absorbFurniture(f) {
   checkQuotaReached();
 }
 
-function isOnRampToSurface(x, z, r, targetTopY) {
+function getShortFurnLabel(f) {
+  switch (f.type) {
+    case "study_desk": return "Study Desk";
+    case "bookshelf": return "Bookshelf";
+    case "kitchen_counter": return "Kitchen Counter";
+    case "dining_table": return "Table";
+    case "tv_stand": return "TV Stand";
+    case "coffee_table": return "Coffee Table";
+    case "file_cabinet": return "File Cabinet";
+    case "vhs_shelf": return "VHS Rack";
+    default: return f.name;
+  }
+}
+
+// Dynamic Furniture Bump-to-Shake: jolt furniture & launch hosted tabletop/shelf items toward the floor!
+function shakeFurniture(f, nx, nz, impactInto, isDashing) {
+  f.shakeCooldown = SHAKE_COOLDOWN_SEC;
+  f.shakeTimer = SHAKE_ANIM_DURATION;
+  f.shakeDirX = -nx;
+  f.shakeDirZ = -nz;
+
+  // Dust puff at impact contact and along furniture top edge + wooden medium thump
+  const contactX = ballRoot.position.x - nx * currentRadius;
+  const contactZ = ballRoot.position.z - nz * currentRadius;
+  spawnBurst(contactX, Math.min(f.topY, ballRoot.position.y + 0.08), contactZ, 7, "dust", Math.max(0.85, currentRadius * 2.0));
+  spawnBurst(
+    f.x + nx * Math.min(f.worldHalfW, f.worldHalfD) * 0.65,
+    Math.min(f.topY + 0.04, 1.35),
+    f.z + nz * Math.min(f.worldHalfW, f.worldHalfD) * 0.65,
+    5,
+    "dust",
+    0.95
+  );
+  sfx.playBump("medium");
+  camShake = Math.min(1, camShake + (isDashing ? 0.22 : 0.14));
+  if (navigator.vibrate) navigator.vibrate(isDashing ? 22 : 14);
+
+  // Gather unattached, non-flying props resting ON TOP OF or HOSTED ON this furniture piece
+  const candidates = [];
+  for (let i = 0, len = worldProps.length; i < len; i++) {
+    const p = worldProps[i];
+    if (p.attached || p.flying) continue;
+    if (p.surfaceY <= 0.1 && !p.shelfHost) continue;
+    const pdx = p.node.position.x - f.x;
+    const pdz = p.node.position.z - f.z;
+    const plx = pdx * f.cosY - pdz * f.sinY;
+    const plz = pdx * f.sinY + pdz * f.cosY;
+    if (Math.abs(plx) <= f.halfW + 0.25 && Math.abs(plz) <= f.halfD + 0.25) {
+      const bdx = p.node.position.x - ballRoot.position.x;
+      const bdz = p.node.position.z - ballRoot.position.z;
+      candidates.push({ p, plx, plz, distSq: bdx * bdx + bdz * bdz });
+    }
+  }
+
+  if (candidates.length === 0) return 0;
+
+  // Closest props to the side the player bumped tumble off first!
+  candidates.sort((a, b) => a.distSq - b.distSq);
+  const maxLaunch = isDashing ? 4 : (impactInto >= 2.5 ? 3 : (impactInto >= 1.85 ? 2 : 1));
+  const launchCount = Math.min(candidates.length, maxLaunch);
+
+  for (let k = 0; k < launchCount; k++) {
+    const { p, plx, plz } = candidates[k];
+
+    // Blend outward furniture normal toward the player + subtle fan spread so items scatter cleanly
+    const toPx = ballRoot.position.x - p.node.position.x;
+    const toPz = ballRoot.position.z - p.node.position.z;
+    const toPLen = Math.hypot(toPx, toPz) || 1;
+    let dx = nx * 0.65 + (toPx / toPLen) * 0.35;
+    let dz = nz * 0.65 + (toPz / toPLen) * 0.35;
+    const dLen = Math.hypot(dx, dz) || 1;
+    dx /= dLen;
+    dz /= dLen;
+
+    const fanAng = (k - (launchCount - 1) * 0.5) * 0.34 + (Math.random() - 0.5) * 0.14;
+    const cosF = Math.cos(fanAng);
+    const sinF = Math.sin(fanAng);
+    const ux = dx * cosF - dz * sinF;
+    const uz = dx * sinF + dz * cosF;
+
+    // Compute local distance from prop to furniture exit edge along (ux, uz) so arc clears cleanly!
+    const lux = ux * f.cosY - uz * f.sinY;
+    const luz = ux * f.sinY + uz * f.cosY;
+    let distToEdge = 0.45;
+    const txEdge = Math.abs(lux) > 0.05 ? ((lux > 0 ? f.halfW : -f.halfW) - plx) / lux : 99;
+    const tzEdge = Math.abs(luz) > 0.05 ? ((luz > 0 ? f.halfD : -f.halfD) - plz) / luz : 99;
+    const rawEdge = Math.min(txEdge > 0 ? txEdge : 99, tzEdge > 0 ? tzEdge : 99);
+    if (rawEdge < 5.0) distToEdge = Math.max(0.10, rawEdge);
+
+    // Parabolic trajectory: clear edge + land cleanly on floor near player
+    const vy = 2.45 + Math.random() * 1.15;
+    const y0 = Math.max(0.15, p.node.position.y - p.spec.yOffset);
+    const tFlight = (vy + Math.sqrt(vy * vy + 2 * 16.5 * y0)) / 16.5;
+    const desiredDist = distToEdge + 0.48 + Math.random() * 0.42 + p.spec.colliderRadius;
+    const hSpd = Math.min(4.6, Math.max(1.55, desiredDist / Math.max(0.24, tFlight)));
+
+    p.flying = true;
+    p.shakenDrop = true;
+    p.shakenHost = f;
+    p.shelfHost = false;
+    p.surfaceY = 0;
+    p.popCooldown = 0.16;
+    if (p.shadowMesh) p.shadowMesh.visible = false;
+    p.flyVel.set(ux * hSpd, vy, uz * hSpd);
+    p.flySpin.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
+
+    spawnBurst(p.node.position.x, p.node.position.y, p.node.position.z, 3, "pickup", 0.72);
+  }
+
+  const label = getShortFurnLabel(f);
+  const noun = launchCount === 1 ? "item" : "items";
+  showTicker(
+    `SHAKEN! -${launchCount} ${noun} tumbled off ${label}!`,
+    isDashing ? "MEGA SHAKE! Sweep 'em up off the floor!" : "Roll 'em up! Dash into furniture to shake up to 4 items loose!",
+    "#ffeb40"
+  );
+  return launchCount;
+}
+
+// Ensure a shaken prop landing on the floor never ends up trapped underneath its furniture footprint
+function pushPropClearOfFurniture(p, wallLim) {
+  const rad = p.spec.colliderRadius + 0.14;
+  for (const f of activeFurniture) {
+    if (f.attached || f.topY < 0.25) continue;
+    const dx = p.node.position.x - f.x;
+    const dz = p.node.position.z - f.z;
+    const lx = dx * f.cosY - dz * f.sinY;
+    const lz = dx * f.sinY + dz * f.cosY;
+    if (Math.abs(lx) < f.halfW + rad && Math.abs(lz) < f.halfD + rad) {
+      const penX = (f.halfW + rad) - Math.abs(lx);
+      const penZ = (f.halfD + rad) - Math.abs(lz);
+      let nlx = lx, nlz = lz;
+      if (penX < penZ) nlx = (lx >= 0 ? 1 : -1) * (f.halfW + rad);
+      else nlz = (lz >= 0 ? 1 : -1) * (f.halfD + rad);
+      const wx = f.x + nlx * f.cosY + nlz * f.sinY;
+      const wz = f.z - nlx * f.sinY + nlz * f.cosY;
+      p.node.position.x = Math.max(-wallLim, Math.min(wallLim, wx));
+      p.node.position.z = Math.max(-wallLim, Math.min(wallLim, wz));
+    }
+  }
+}
+
+function isOnRampToSurface(x, z, r, targetTopY, ballBottom) {
   for (const rp of activeRamps) {
-    if (rp.highY < targetTopY - 0.06) continue;
-    if (Math.abs(x - rp.x) <= rp.halfW + r + 0.12 && Math.abs(z - rp.z) <= rp.halfD + r + 0.12) {
+    if (rp.highY < targetTopY - 0.08) continue;
+    if (ballBottom < rp.lowY - 0.18) continue;
+    if (Math.abs(x - rp.x) <= rp.halfW + r + 0.14 && Math.abs(z - rp.z) <= rp.halfD + r + 0.14) {
       return true;
     }
   }
@@ -1859,7 +2131,42 @@ function resolveFurnitureCollisions(dt) {
       f.popScaleAnim = Math.max(0, f.popScaleAnim - dt * 5.0);
       f.node.scale.setScalar(1.0 + Math.sin(f.popScaleAnim * Math.PI) * 0.22);
     }
+    if (f.shakeCooldown > 0) {
+      f.shakeCooldown = Math.max(0, f.shakeCooldown - dt);
+    }
+    if (!f.attached && f.shakeTimer > 0) {
+      f.shakeTimer = Math.max(0, f.shakeTimer - dt);
+      if (f.shakeTimer > 0) {
+        const t = f.shakeTimer / SHAKE_ANIM_DURATION;
+        const osc = Math.sin(t * Math.PI * 6.0) * t;
+        const crossOsc = Math.cos(t * Math.PI * 5.0) * t;
+        f.node.position.set(
+          f.x + f.shakeDirX * osc * 0.055 - f.shakeDirZ * crossOsc * 0.025,
+          f.spec.h / 2 + Math.abs(osc) * 0.028,
+          f.z + f.shakeDirZ * osc * 0.055 + f.shakeDirX * crossOsc * 0.025
+        );
+        f.node.rotation.set(
+          osc * 0.06 * f.shakeDirZ,
+          f.yaw + osc * 0.032,
+          -osc * 0.06 * f.shakeDirX
+        );
+      } else {
+        f.node.position.set(f.x, f.spec.h / 2, f.z);
+        f.node.rotation.set(0, f.yaw, 0);
+      }
+    }
     if (f.attached) continue;
+
+    // Vertical clearance check: rolling on top of a 0.76m desk/sky-bridge never snags lower furniture!
+    if (f.climbable) {
+      const rampAssist = isOnRampToSurface(ballRoot.position.x, ballRoot.position.z, r, f.topY, ballBottom);
+      const climbMargin = rampAssist ? Math.max(0.24, r * 0.70) : 0.16;
+      if (ballBottom >= f.topY - climbMargin) {
+        continue;
+      }
+    } else if (ballBottom >= f.topY - 0.04) {
+      continue;
+    }
 
     // Transform ball center into furniture local frame
     const dx = ballRoot.position.x - f.x;
@@ -1878,15 +2185,6 @@ function resolveFurnitureCollisions(dt) {
       if (roundActive && diam * 0.88 >= f.rollableSize && ballBottom < f.topY + 0.35) {
         absorbFurniture(f);
         continue;
-      }
-
-      // If climbable and we are riding on top (or ascending a connected ramp), skip side blocking!
-      if (f.climbable) {
-        const rampAssist = isOnRampToSurface(ballRoot.position.x, ballRoot.position.z, r, f.topY);
-        const climbMargin = rampAssist ? Math.max(0.22, r * 0.65) : 0.14;
-        if (ballBottom >= f.topY - climbMargin) {
-          continue;
-        }
       }
 
       // Solid OBB push-out in local space -> transform normal back to world space
@@ -1914,7 +2212,37 @@ function resolveFurnitureCollisions(dt) {
       ballRoot.position.z += nz * (pen + 0.005);
 
       const into = -(horizVel.x * nx + horizVel.z * nz);
-      if (into > 0) handleSmartImpact(nx, nz, into, true);
+      const isDashing = dashActiveTimer > 0;
+      let shookLoot = 0;
+      let shookAny = false;
+
+      if (
+        roundActive &&
+        SHAKABLE_FURNITURE.has(f.type) &&
+        f.shakeCooldown <= 0 &&
+        (into >= SHAKE_IMPACT_MIN || (isDashing && into >= 0.25))
+      ) {
+        shookLoot = shakeFurniture(f, nx, nz, Math.max(into, isDashing ? 2.6 : into), isDashing);
+        shookAny = true;
+      }
+
+      if (into > 0) {
+        if (shookLoot > 0) {
+          // Rewarding tactile bounce with ZERO self-scatter when intentionally shaking loot off furniture!
+          const tx = horizVel.x + nx * into;
+          const tz = horizVel.z + nz * into;
+          const bounce = Math.min(2.8, Math.max(1.25, into * 0.52));
+          horizVel.set(nx * bounce + tx * 0.52, 0, nz * bounce + tz * 0.52);
+          bumpCooldown = Math.max(bumpCooldown, 0.24);
+        } else if (shookAny && into < BRUSH_IMPACT_MAX) {
+          const tx = horizVel.x + nx * into;
+          const tz = horizVel.z + nz * into;
+          horizVel.set(nx * 1.15 + tx * 0.65, 0, nz * 1.15 + tz * 0.65);
+          bumpCooldown = Math.max(bumpCooldown, 0.20);
+        } else {
+          handleSmartImpact(nx, nz, into, true);
+        }
+      }
     }
   }
 }
@@ -2197,7 +2525,7 @@ function animate(now) {
   const steer = getSteerInput();
   const rawMag = Math.min(1, Math.hypot(steer.x, steer.y));
   const maxSpd = getMaxSpeed();
-  const sizeT = Math.min(1, Math.max(0, (currentRadius - 0.09) / 1.56));
+  const sizeT = Math.min(1, Math.max(0, (currentRadius - 0.06) / 1.59));
   const curSpd = horizVel.length();
 
   if (rawMag > 0.02) {
@@ -2284,13 +2612,13 @@ function animate(now) {
     }
   }
 
-  // 2. Move Katamari horizontally, pre-lift onto ramps, & resolve Walls + Architectural Furniture
+  // 2. Move Katamari horizontally, pre-lift onto ramps/bridges, & resolve Walls + Architectural Furniture
   const preX = ballRoot.position.x;
   const preZ = ballRoot.position.z;
   ballRoot.position.x += horizVel.x * dt;
   ballRoot.position.z += horizVel.z * dt;
 
-  // Lift smoothly when climbing a ramp BEFORE furniture side-checks so the ball mounts tabletops seamlessly
+  // Lift smoothly when climbing a ramp/bridge BEFORE furniture side-checks so mounting desks is 100% buttery
   const preSupportY = getGroundY(ballRoot.position.x, ballRoot.position.z, ballRoot.position.y - currentRadius);
   if (preSupportY + currentRadius > ballRoot.position.y) {
     ballRoot.position.y = preSupportY + currentRadius;
@@ -2301,9 +2629,11 @@ function animate(now) {
   resolveInteriorWalls();
   resolveFurnitureCollisions(dt);
 
-  // 3. Elevated Surfaces, Ramps & Smooth Gravity (-18 m/s²)
+  // 3. Elevated Surfaces, Multi-Level Ramps, Sky-Bridges & Smooth Gravity (-18 m/s²)
   const ballBottom = ballRoot.position.y - currentRadius;
-  currentSupportY = getGroundY(ballRoot.position.x, ballRoot.position.z, ballBottom);
+  currentSupportY = getGroundY(ballRoot.position.x, ballRoot.position.z, ballBottom, _surfaceInfo);
+  currentSurfaceKind = _surfaceInfo.kind;
+  currentSurfaceLabel = _surfaceInfo.label;
   const targetBallY = currentSupportY + currentRadius;
 
   if (ballRoot.position.y > targetBallY + 0.015) {
@@ -2361,7 +2691,7 @@ function animate(now) {
       p.node.rotation.z += p.flySpin.z * dt;
       p.node.position.x = Math.max(-wallLim, Math.min(wallLim, p.node.position.x));
       p.node.position.z = Math.max(-wallLim, Math.min(wallLim, p.node.position.z));
-      const landSurface = getPropLandingY(p.node.position.x, p.node.position.z);
+      const landSurface = getPropLandingY(p.node.position.x, p.node.position.z, !p.shakenDrop);
       const minY = landSurface + p.spec.yOffset;
       if (p.node.position.y <= minY) {
         p.node.position.y = minY;
@@ -2372,6 +2702,13 @@ function animate(now) {
           p.flyVel.z *= 0.65;
         } else {
           p.flying = false;
+          if (p.shakenDrop) {
+            p.node.rotation.x = 0;
+            p.node.rotation.z = 0;
+            pushPropClearOfFurniture(p, wallLim);
+            p.shakenDrop = false;
+            p.shakenHost = null;
+          }
           if (p.shadowMesh) {
             p.shadowMesh.position.set(p.node.position.x, landSurface + 0.012, p.node.position.z);
             p.shadowMesh.visible = true;
@@ -2426,20 +2763,21 @@ function animate(now) {
 
   const heightAboveGround = Math.max(0, ballRoot.position.y - currentRadius - currentSupportY);
   const shadowScale = currentRadius * 1.18 * Math.max(0.55, 1.0 - heightAboveGround * 0.35);
-  blobShadow.position.set(ballRoot.position.x, currentSupportY + 0.015, ballRoot.position.z);
+  blobShadow.position.set(ballRoot.position.x, currentSupportY + 0.014, ballRoot.position.z);
   blobShadow.scale.setScalar(shadowScale);
 
-  const haloAlpha = Math.max(0, Math.min(0.75, (0.28 - currentRadius) * 4.2));
+  const haloAlpha = Math.max(0, Math.min(0.78, (0.26 - currentRadius) * 4.5));
   starterHalo.visible = haloAlpha > 0.03;
   if (starterHalo.visible) {
-    starterHalo.position.set(ballRoot.position.x, currentSupportY + 0.022, ballRoot.position.z);
-    starterHalo.scale.setScalar(currentRadius * (1.12 + Math.sin(now * 0.009) * 0.10));
+    starterHalo.position.set(ballRoot.position.x, currentSupportY + 0.018, ballRoot.position.z);
+    const minHaloR = Math.max(currentRadius, 0.075);
+    starterHalo.scale.setScalar(minHaloR * (1.16 + Math.sin(now * 0.009) * 0.10));
     starterHalo.material.opacity = haloAlpha;
   }
 
   updateParticles(dt);
 
-  // Update speed-reactive audio rumble & HUD speed/dash indicators
+  // Update speed-reactive audio rumble & HUD speed/dash/elevation indicators
   const finalSpd = horizVel.length();
   const speedRatio = Math.min(1.5, finalSpd / Math.max(1, maxSpd));
   sfx.updateRollHum(
@@ -2449,6 +2787,7 @@ function animate(now) {
     Math.min(1, currentRadius / 1.4)
   );
   updateHudSpeedAndDash(finalSpd, maxSpd);
+  updateHudElevation();
 
   // 7. Dramatic Katamari Scale-Responsive POV Camera + Toned-Down Passive Follow (never fights manual aim!)
   if (manualCamPauseTimer <= 0 && !camDrag.active && Math.abs(steer.x) > 0.28 && steer.y < 0.65) {

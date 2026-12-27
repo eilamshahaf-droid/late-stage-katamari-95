@@ -1,211 +1,212 @@
 class_name PropCatalog
 extends RefCounted
 ## Central catalog of all 38 Neo-PS1 late-stage-capitalism props across 6 scale tiers
-## (from 8 cm pennies to 230 cm 1994 sedans), 14 architectural furniture set-pieces,
-## and patrolling hazard assets, synced with docs/maps.js.
+## (from 7 cm pennies to 182 cm 1994 sedans), 14 architectural furniture set-pieces
+## (with shelf_host/shelf_heights and bump-to-shake support), and patrolling hazard
+## assets, synced verbatim with Sprint 3 docs/maps.js.
 
 const NEO_PS1_SHADER_PATH := "res://assets/shaders/neo_ps1_prop.gdshader"
 
 const PROPS: Dictionary = {
-	# --- TIER 0: Micro junk (pickable immediately at 18-20 cm start!) ---
+	# --- TIER 0: Micro junk (pickable immediately at 12-14 cm start!) ---
 	"penny_coin": {
 		"name": "Min-Wage Penny", "tier": 0, "model": "res://assets/models/penny_coin.glb", "texture": "res://assets/textures/prop_penny.png",
-		"item_size": 0.08, "collider_radius": 0.045, "y_offset": 0.008, "growth_volume": 0.00008, "emission": 0.05,
+		"item_size": 0.070, "collider_radius": 0.045, "y_offset": 0.008, "growth_volume": 0.000018, "emission": 0.05,
 		"quips": ["Worth less than the copper inside.", "Found under a 1993 couch cushion.", "Annual cost-of-living adjustment!"],
 	},
 	"arcade_token": {
 		"name": "Non-Refundable Token", "tier": 0, "model": "res://assets/models/arcade_token.glb", "texture": "res://assets/textures/prop_arcade_token.png",
-		"item_size": 0.09, "collider_radius": 0.05, "y_offset": 0.009, "growth_volume": 0.000095, "emission": 0.08,
+		"item_size": 0.075, "collider_radius": 0.05, "y_offset": 0.009, "growth_volume": 0.000022, "emission": 0.08,
 		"quips": ["No cash value. Literally zero.", "Costs $1, buys 45 seconds of joy.", "Mall arcade company scrip!"],
 	},
 	"battery_pack": {
 		"name": "Overpriced AA Battery", "tier": 0, "model": "res://assets/models/battery_pack.glb", "texture": "res://assets/textures/prop_battery.png",
-		"item_size": 0.10, "collider_radius": 0.045, "y_offset": 0.045, "growth_volume": 0.00011, "emission": 0.0,
+		"item_size": 0.085, "collider_radius": 0.045, "y_offset": 0.045, "growth_volume": 0.000026, "emission": 0.0,
 		"quips": ["Batteries NOT included (sold for $14).", "Lasts 22 minutes in a Game Gear.", "Leaking mild 1995 acid!"],
 	},
 	"sticky_note": {
 		"name": "Passive-Aggressive Note", "tier": 0, "model": "res://assets/models/sticky_note.glb", "texture": "res://assets/textures/prop_sticky_note.png",
-		"item_size": 0.11, "collider_radius": 0.06, "y_offset": 0.008, "growth_volume": 0.00013, "emission": 0.04,
+		"item_size": 0.092, "collider_radius": 0.06, "y_offset": 0.008, "growth_volume": 0.000032, "emission": 0.04,
 		"quips": ["'Per my last email...' (1997)", "'Please tidy up!' — Management", "Urgent! (Not actually urgent.)"],
 	},
 	"floppy_disk": {
 		"name": "3.5\" Floppy Disk", "tier": 0, "model": "res://assets/models/floppy_disk.glb", "texture": "res://assets/textures/prop_floppy.png",
-		"item_size": 0.13, "collider_radius": 0.065, "y_offset": 0.012, "growth_volume": 0.00018, "emission": 0.0,
+		"item_size": 0.110, "collider_radius": 0.065, "y_offset": 0.012, "growth_volume": 0.000042, "emission": 0.0,
 		"quips": ["Contains Q3_LAYOFFS_FINAL_v2.XLS", "1.44 MB of pure corporate synergy.", "Don't put near magnets!"],
 	},
 
-	# --- TIER 1: Small desktop & snack trinkets (unlocks ~18-32 cm) ---
+	# --- TIER 1: Small desktop & snack trinkets (unlocks ~14.5-29.5 cm) ---
 	"exposure_buck": {
 		"name": "$0 Exposure Buck", "tier": 1, "model": "res://assets/models/exposure_buck.glb", "texture": "res://assets/textures/prop_exposure_buck.png",
-		"item_size": 0.16, "collider_radius": 0.075, "y_offset": 0.008, "growth_volume": 0.00026, "emission": 0.0,
+		"item_size": 0.128, "collider_radius": 0.075, "y_offset": 0.008, "growth_volume": 0.000034, "emission": 0.0,
 		"quips": ["Great for your portfolio!", "Landlord refused to accept exposure.", "Paid in 'valuable experience'!"],
 	},
 	"trial_cd": {
 		"name": "1000-Hr Free Trial CD", "tier": 1, "model": "res://assets/models/trial_cd.glb", "texture": "res://assets/textures/prop_trial_cd.png",
-		"item_size": 0.17, "collider_radius": 0.072, "y_offset": 0.008, "growth_volume": 0.00031, "emission": 0.1,
+		"item_size": 0.140, "collider_radius": 0.072, "y_offset": 0.008, "growth_volume": 0.000040, "emission": 0.1,
 		"quips": ["Auto-renews at $49.99/mo!", "Cancel by faxing a notarized oath.", "Free coaster from 1996!"],
 	},
 	"mouse_ball": {
 		"name": "Crusty Ball Mouse", "tier": 1, "model": "res://assets/models/mouse_ball.glb", "texture": "res://assets/textures/prop_mouse_ball.png",
-		"item_size": 0.18, "collider_radius": 0.075, "y_offset": 0.023, "growth_volume": 0.00036, "emission": 0.0,
+		"item_size": 0.152, "collider_radius": 0.075, "y_offset": 0.023, "growth_volume": 0.000046, "emission": 0.0,
 		"quips": ["Rubber ball full of 90s lint!", "IT ticket #4902: 'Still pending.'", "Two buttons, zero ergonomics."],
 	},
 	"coffee_mug": {
 		"name": "#1 Expendable Mug", "tier": 1, "model": "res://assets/models/coffee_mug.glb", "texture": "res://assets/textures/prop_coffee_mug.png",
-		"item_size": 0.19, "collider_radius": 0.065, "y_offset": 0.063, "growth_volume": 0.00044, "emission": 0.0,
+		"item_size": 0.165, "collider_radius": 0.065, "y_offset": 0.063, "growth_volume": 0.000054, "emission": 0.0,
 		"quips": ["Company gift instead of a bonus!", "Filled with lukewarm breakroom tar.", "World's Okayest Wage Slave."],
 	},
 	"stapler": {
 		"name": "Red Office Stapler", "tier": 1, "model": "res://assets/models/stapler.glb", "texture": "res://assets/textures/prop_stapler.png",
-		"item_size": 0.21, "collider_radius": 0.085, "y_offset": 0.035, "growth_volume": 0.00052, "emission": 0.04,
+		"item_size": 0.180, "collider_radius": 0.085, "y_offset": 0.035, "growth_volume": 0.000064, "emission": 0.04,
 		"quips": ["I believe you have my stapler.", "Moved your desk to the basement.", "Jam-prone corporate hardware."],
 	},
 	"soda_can": {
 		"name": "Hustle Fizz Can", "tier": 1, "model": "res://assets/models/soda_can.glb", "texture": "res://assets/textures/prop_soda_can_90s.png",
-		"item_size": 0.23, "collider_radius": 0.06, "y_offset": 0.083, "growth_volume": 0.00064, "emission": 0.06,
+		"item_size": 0.198, "collider_radius": 0.06, "y_offset": 0.083, "growth_volume": 0.000076, "emission": 0.06,
 		"quips": ["400% daily recommended cortisol!", "Sleep is for people with pensions.", "Now 20% smaller, same price!"],
 	},
 	"ramen_cup": {
 		"name": "3AM Instant Ramen", "tier": 1, "model": "res://assets/models/ramen_cup.glb", "texture": "res://assets/textures/prop_ramen_cup.png",
-		"item_size": 0.24, "collider_radius": 0.08, "y_offset": 0.08, "growth_volume": 0.00075, "emission": 0.0,
+		"item_size": 0.212, "collider_radius": 0.08, "y_offset": 0.08, "growth_volume": 0.000088, "emission": 0.0,
 		"quips": ["CEO calls this 'lean living'.", "Sodium level: Quarterly Earnings.", "Luxury 90s studio cuisine!"],
 	},
 	"magazine_pile": {
 		"name": "90s Cheat-Code Zine", "tier": 1, "model": "res://assets/models/magazine_pile.glb", "texture": "res://assets/textures/prop_magazine.png",
-		"item_size": 0.25, "collider_radius": 0.14, "y_offset": 0.04, "growth_volume": 0.00088, "emission": 0.0,
+		"item_size": 0.228, "collider_radius": 0.14, "y_offset": 0.04, "growth_volume": 0.000102, "emission": 0.0,
 		"quips": ["'100 Secret Codes for Debt!'", "Free demo disc already stolen.", "Pages stuck together with Surge."],
 	},
 	"desk_phone": {
 		"name": "1996 Hold-Music Phone", "tier": 1, "model": "res://assets/models/desk_phone.glb", "texture": "res://assets/textures/prop_desk_phone.png",
-		"item_size": 0.26, "collider_radius": 0.11, "y_offset": 0.068, "growth_volume": 0.00090, "emission": 0.0,
-		"quips": ["Caller #47 in queue (since Tuesday).", "Coiled cord permanently knotted.", "Press 9 to scream into the void."],
+		"item_size": 0.240, "collider_radius": 0.11, "y_offset": 0.068, "growth_volume": 0.000112, "emission": 0.0,
+		"quips": ["Caller #47 in queue (since Tuesday).", "Coiled cord permanently knotted.", "Press 9 to speak to nobody!"],
 	},
 	"rent_bill": {
 		"name": "FINAL NOTICE Bill", "tier": 1, "model": "res://assets/models/rent_bill.glb", "texture": "res://assets/textures/prop_final_notice_90s.png",
-		"item_size": 0.27, "collider_radius": 0.13, "y_offset": 0.010, "growth_volume": 0.00095, "emission": 0.0,
+		"item_size": 0.250, "collider_radius": 0.13, "y_offset": 0.010, "growth_volume": 0.000120, "emission": 0.0,
 		"quips": ["$50 convenience fee for paying!", "Added a mandatory 'sunlight surcharge'.", "If you roll it up, you don't owe it!"],
 	},
 	"vhs_tape": {
 		"name": "Hustle Seminar VHS", "tier": 1, "model": "res://assets/models/vhs_tape.glb", "texture": "res://assets/textures/prop_vhs_sleeve_90s.png",
-		"item_size": 0.28, "collider_radius": 0.12, "y_offset": 0.020, "growth_volume": 0.00105, "emission": 0.0,
+		"item_size": 0.260, "collider_radius": 0.12, "y_offset": 0.020, "growth_volume": 0.000132, "emission": 0.0,
 		"quips": ["Step 1: Skip coffee. Step 2: Inherit mall.", "Be Kind, Subscribe!", "$19.99 late fee from Blockbuster."],
 	},
 
-	# --- TIER 2: Mid-small clutter & Gate 1 boxes (unlocks ~38-68 cm) ---
+	# --- TIER 2: Mid-small clutter & Gate 1/2 barricades (unlocks ~31-57 cm) ---
 	"sneaker": {
 		"name": "Limited-Drop Sneaker", "tier": 2, "model": "res://assets/models/sneaker.glb", "texture": "res://assets/textures/prop_sneaker_90s.png",
-		"item_size": 0.34, "collider_radius": 0.14, "y_offset": 0.075, "growth_volume": 0.0017, "emission": 0.0,
+		"item_size": 0.275, "collider_radius": 0.14, "y_offset": 0.075, "growth_volume": 0.00018, "emission": 0.0,
 		"quips": ["Resale value: 3 months of rent.", "Left shoe sold via separate raffle.", "Made for $2, sold for $420!"],
+	},
+	"trash_bin": {
+		"name": "Overflowing Trash Bin", "tier": 2, "model": "res://assets/models/trash_bin.glb", "texture": "res://assets/textures/prop_trash_bin.png",
+		"item_size": 0.285, "collider_radius": 0.19, "y_offset": 0.22, "growth_volume": 0.00022, "emission": 0.0,
+		"quips": ["Full of rejected resumes!", "Shredded compliance memos inside.", "Empty me? Not in my job description."],
 	},
 	"textbook": {
 		"name": "$399 Textbook Ed.14", "tier": 2, "model": "res://assets/models/textbook.glb", "texture": "res://assets/textures/prop_textbook_cover.png",
-		"item_size": 0.38, "collider_radius": 0.17, "y_offset": 0.043, "growth_volume": 0.0022, "emission": 0.0,
+		"item_size": 0.310, "collider_radius": 0.17, "y_offset": 0.043, "growth_volume": 0.00027, "emission": 0.0,
 		"quips": ["Buyback value: $3.50 store credit.", "New edition swapped Chapters 2 & 3!", "One-time homework code expired."],
 	},
 	"keyboard_90s": {
 		"name": "Beige Mech Keyboard", "tier": 2, "model": "res://assets/models/keyboard_90s.glb", "texture": "res://assets/textures/prop_keyboard.png",
-		"item_size": 0.44, "collider_radius": 0.18, "y_offset": 0.023, "growth_volume": 0.0032, "emission": 0.0,
+		"item_size": 0.355, "collider_radius": 0.18, "y_offset": 0.023, "growth_volume": 0.00038, "emission": 0.0,
 		"quips": ["CLACK CLACK CLACK (85 decibels).", "Slightly yellowed by fluorescent light.", "Ctrl+Alt+Delete your weekend."],
 	},
 	"playdebt_console": {
 		"name": "PlayDebt 1 Console", "tier": 2, "model": "res://assets/models/playdebt_console.glb", "texture": "res://assets/textures/prop_console_plastic.png",
-		"item_size": 0.46, "collider_radius": 0.18, "y_offset": 0.043, "growth_volume": 0.0036, "emission": 0.0,
+		"item_size": 0.395, "collider_radius": 0.18, "y_offset": 0.043, "growth_volume": 0.00050, "emission": 0.0,
 		"quips": ["Memory card sold separately!", "Insert Disc 2 of your mortgage.", "32-bit escapism at 60 FPS!"],
-	},
-	"trash_bin": {
-		"name": "Overflowing Trash Bin", "tier": 2, "model": "res://assets/models/trash_bin.glb", "texture": "res://assets/textures/prop_trash_bin.png",
-		"item_size": 0.46, "collider_radius": 0.19, "y_offset": 0.22, "growth_volume": 0.0056, "emission": 0.0,
-		"quips": ["Full of rejected resumes!", "Shredded compliance memos inside.", "Empty me? Not in my job description."],
-	},
-	"cash_register": {
-		"name": "Beige Retail POS '98", "tier": 2, "model": "res://assets/models/cash_register.glb", "texture": "res://assets/textures/prop_cash_register.png",
-		"item_size": 0.50, "collider_radius": 0.21, "y_offset": 0.17, "growth_volume": 0.0046, "emission": 0.04,
-		"quips": ["PRICE CHECK ON AISLE 4!", "No cash refunds, store credit only.", "Drawer jammed on $14.32 in dimes."],
 	},
 	"pizza_box": {
 		"name": "Corporate Pizza Box", "tier": 2, "model": "res://assets/models/pizza_box.glb", "texture": "res://assets/textures/prop_pizza_box_90s.png",
-		"item_size": 0.54, "collider_radius": 0.24, "y_offset": 0.038, "growth_volume": 0.0054, "emission": 0.0,
+		"item_size": 0.445, "collider_radius": 0.24, "y_offset": 0.038, "growth_volume": 0.00072, "emission": 0.0,
 		"quips": ["Record profits! Here's 1 cold slice.", "Raise replaced with lukewarm cheese.", "We're a family here (unpaid OT)."],
 	},
 	"cardboard_box": {
 		"name": "Eviction Moving Box", "tier": 2, "model": "res://assets/models/cardboard_box.glb", "texture": "res://assets/textures/prop_cardboard_box.png",
-		"item_size": 0.60, "collider_radius": 0.26, "y_offset": 0.22, "growth_volume": 0.0080, "emission": 0.0,
+		"item_size": 0.480, "collider_radius": 0.26, "y_offset": 0.22, "growth_volume": 0.00095, "emission": 0.0,
 		"quips": ["BARRICADE BUSTED! New area open!", "Marked FRAGILE (landlord kicked it).", "Your entire net worth fits inside!"],
 	},
+	"cash_register": {
+		"name": "Beige Retail POS '98", "tier": 2, "model": "res://assets/models/cash_register.glb", "texture": "res://assets/textures/prop_cash_register.png",
+		"item_size": 0.500, "collider_radius": 0.21, "y_offset": 0.17, "growth_volume": 0.00110, "emission": 0.04,
+		"quips": ["PRICE CHECK ON AISLE 4!", "No cash refunds, store credit only.", "Drawer jammed on $14.37 in dimes!"],
+	},
 
-	# --- TIER 3: Appliances, chairs & Gate 2 blockers (unlocks ~75-132 cm) ---
+	# --- TIER 3: Appliances, chairs & shopping carts (unlocks ~61-106 cm) ---
 	"crt_monitor": {
 		"name": "Beige Office Monitor", "tier": 3, "model": "res://assets/models/crt_monitor.glb", "texture": "res://assets/textures/prop_crt_monitor.png",
-		"item_size": 0.66, "collider_radius": 0.25, "y_offset": 0.23, "growth_volume": 0.0112, "emission": 0.12,
+		"item_size": 0.540, "collider_radius": 0.25, "y_offset": 0.23, "growth_volume": 0.00150, "emission": 0.12,
 		"quips": ["Frozen on Windows 95 Defrag.", "Weighs 42 lbs, displays 800x600.", "Spreadsheet says you're replaceable!"],
 	},
 	"microwave": {
 		"name": "Breakroom Microwave", "tier": 3, "model": "res://assets/models/microwave.glb", "texture": "res://assets/textures/prop_microwave.png",
-		"item_size": 0.72, "collider_radius": 0.28, "y_offset": 0.18, "growth_volume": 0.0145, "emission": 0.05,
+		"item_size": 0.600, "collider_radius": 0.28, "y_offset": 0.18, "growth_volume": 0.00205, "emission": 0.05,
 		"quips": ["Somebody reheated salmon again!", "Plate is lava, center is frozen.", "DO NOT PUT FOIL (too late)."],
 	},
 	"boombox": {
 		"name": "90s Ghettoblaster", "tier": 3, "model": "res://assets/models/boombox.glb", "texture": "res://assets/textures/prop_console_plastic.png",
-		"item_size": 0.76, "collider_radius": 0.26, "y_offset": 0.15, "growth_volume": 0.0175, "emission": 0.0,
+		"item_size": 0.660, "collider_radius": 0.26, "y_offset": 0.15, "growth_volume": 0.00280, "emission": 0.0,
 		"quips": ["Takes 8 D-cell batteries ($64).", "Blasting royalty-free hold music!", "Skip ad to hear Track 2."],
 	},
 	"office_chair": {
 		"name": "Squeaky Swivel Chair", "tier": 3, "model": "res://assets/models/office_chair.glb", "texture": "res://assets/textures/prop_office_chair.png",
-		"item_size": 0.86, "collider_radius": 0.32, "y_offset": 0.47, "growth_volume": 0.025, "emission": 0.0,
+		"item_size": 0.740, "collider_radius": 0.32, "y_offset": 0.47, "growth_volume": 0.00400, "emission": 0.0,
 		"quips": ["Hydraulic piston gave up in 1994.", "Zero lumbar support, maximum hustle.", "Wheels permanently tangled in hair."],
 	},
 	"water_cooler": {
 		"name": "Gossip Water Cooler", "tier": 3, "model": "res://assets/models/water_cooler.glb", "texture": "res://assets/textures/prop_water_cooler.png",
-		"item_size": 0.94, "collider_radius": 0.25, "y_offset": 0.59, "growth_volume": 0.033, "emission": 0.04,
+		"item_size": 0.800, "collider_radius": 0.25, "y_offset": 0.59, "growth_volume": 0.00540, "emission": 0.04,
 		"quips": ["'Did you hear HR cut dental?'", "Glug-glug of corporate dread.", "Cone paper cups out of stock."],
 	},
 	"shopping_cart": {
 		"name": "Squeaky Strip-Mall Cart", "tier": 3, "model": "res://assets/models/shopping_cart.glb", "texture": "res://assets/textures/prop_shopping_cart.png",
-		"item_size": 1.02, "collider_radius": 0.42, "y_offset": 0.48, "growth_volume": 0.044, "emission": 0.0,
-		"quips": ["One front wheel aggressively pulls left.", "Quarter deposit confiscated!", "Abandoned 400ft from the corral."],
+		"item_size": 0.860, "collider_radius": 0.42, "y_offset": 0.48, "growth_volume": 0.00850, "emission": 0.0,
+		"quips": ["One front wheel aggressively pulls left.", "Quarter deposit confiscated!", "Abandoned diagonally across two stalls."],
 	},
 	"crt_tv": {
 		"name": "Infomercial CRT TV", "tier": 3, "model": "res://assets/models/crt_tv.glb", "texture": "res://assets/textures/prop_crt_screen_90s.png",
-		"item_size": 1.08, "collider_radius": 0.42, "y_offset": 0.36, "growth_volume": 0.054, "emission": 0.28,
+		"item_size": 0.890, "collider_radius": 0.42, "y_offset": 0.36, "growth_volume": 0.00850, "emission": 0.28,
 		"quips": ["19 easy payments of your dignity!", "Weighs 95 lbs, radiates pure 1995.", "Order now for TWO crises!"],
 	},
 	"nightstand": {
 		"name": "Particleboard Stand", "tier": 3, "model": "res://assets/models/nightstand.glb", "texture": "res://assets/textures/prop_wood_veneer.png",
-		"item_size": 1.16, "collider_radius": 0.40, "y_offset": 0.39, "growth_volume": 0.068, "emission": 0.0,
+		"item_size": 0.930, "collider_radius": 0.40, "y_offset": 0.39, "growth_volume": 0.01020, "emission": 0.0,
 		"quips": ["100% authentic compressed sawdust!", "Wobbles if you stare at it.", "Mystery leftover Allen wrench inside."],
 	},
 
-	# --- TIER 4: Big furniture & commercial units (unlocks ~161-193 cm) ---
-	"arcade_cabinet": {
-		"name": "Quarter-Eater Cabinet", "tier": 4, "model": "res://assets/models/arcade_cabinet.glb", "texture": "res://assets/textures/prop_arcade_cabinet.png",
-		"item_size": 1.42, "collider_radius": 0.46, "y_offset": 0.91, "growth_volume": 0.120, "emission": 0.22,
-		"quips": ["INSERT 4 MORE QUARTERS TO CONTINUE!", "Sticky joystick included free.", "High score owned by 'ASS'."],
-	},
+	# --- TIER 4: Big furniture, copiers & commercial units (unlocks ~111-141 cm) ---
 	"copy_machine": {
 		"name": "PC LOAD LETTER Copier", "tier": 4, "model": "res://assets/models/copy_machine.glb", "texture": "res://assets/textures/prop_copy_machine.png",
-		"item_size": 1.48, "collider_radius": 0.50, "y_offset": 0.59, "growth_volume": 0.135, "emission": 0.05,
-		"quips": ["Toner low (still prints 400 memos).", "Jam in Tray 3 — please call IT.", "Costs $4,000, defeated by 1 staple."],
-	},
-	"vending_machine": {
-		"name": "$4.50 Vending Machine", "tier": 4, "model": "res://assets/models/vending_machine.glb", "texture": "res://assets/textures/prop_vending_machine.png",
-		"item_size": 1.58, "collider_radius": 0.54, "y_offset": 1.01, "growth_volume": 0.165, "emission": 0.12,
-		"quips": ["Chips got stuck on spiral B4!", "Exact change only (eats $5 bills).", "Now with surge pricing!"],
+		"item_size": 0.980, "collider_radius": 0.50, "y_offset": 0.59, "growth_volume": 0.01350, "emission": 0.06,
+		"quips": ["Toner low (still prints 400 memos).", "Jam in Tray 3 — please call IT.", "Warm photocopy of someone's hand!"],
 	},
 	"futon_bed": {
 		"name": "$2,400/mo Futon", "tier": 4, "model": "res://assets/models/futon_bed.glb", "texture": "res://assets/textures/prop_futon_plaid_90s.png",
-		"item_size": 1.70, "collider_radius": 0.72, "y_offset": 0.48, "growth_volume": 0.215, "emission": 0.0,
+		"item_size": 1.020, "collider_radius": 0.72, "y_offset": 0.48, "growth_volume": 0.01950, "emission": 0.0,
 		"quips": ["Listed as 'sun-drenched luxury studio'!", "Security deposit forfeited!", "Peak real estate acquired!"],
 	},
+	"vending_machine": {
+		"name": "$4.50 Vending Machine", "tier": 4, "model": "res://assets/models/vending_machine.glb", "texture": "res://assets/textures/prop_vending_machine.png",
+		"item_size": 1.080, "collider_radius": 0.54, "y_offset": 1.01, "growth_volume": 0.02500, "emission": 0.12,
+		"quips": ["Chips got stuck on spiral B4!", "Exact change only (eats $5 bills).", "Now with surge pricing!"],
+	},
+	"arcade_cabinet": {
+		"name": "Quarter-Eater Cabinet", "tier": 4, "model": "res://assets/models/arcade_cabinet.glb", "texture": "res://assets/textures/prop_arcade_cabinet.png",
+		"item_size": 1.240, "collider_radius": 0.46, "y_offset": 0.91, "growth_volume": 0.05600, "emission": 0.22,
+		"quips": ["INSERT 4 MORE QUARTERS TO CONTINUE!", "Sticky joystick included free.", "High score owned by 'ASS'."],
+	},
 
-	# --- TIER 5: Macro climax landmarks (unlocks ~218-262 cm!) ---
+	# --- TIER 5: Macro climax landmarks ---
 	"executive_desk": {
 		"name": "CEO Mahogany Desk", "tier": 5, "model": "res://assets/models/executive_desk.glb", "texture": "res://assets/textures/prop_executive_desk.png",
-		"item_size": 1.92, "collider_radius": 0.80, "y_offset": 0.44, "growth_volume": 0.300, "emission": 0.0,
+		"item_size": 1.160, "collider_radius": 0.80, "y_offset": 0.44, "growth_volume": 0.03200, "emission": 0.0,
 		"quips": ["Golden parachute sold separately!", "Signed 400 layoffs on this leather.", "YOU ARE THE BOARD NOW!"],
 	},
 	"retro_sedan": {
 		"name": "1994 Lease Sedan", "tier": 5, "model": "res://assets/models/retro_sedan.glb", "texture": "res://assets/textures/prop_retro_sedan.png",
-		"item_size": 2.30, "collider_radius": 1.15, "y_offset": 0.65, "growth_volume": 0.480, "emission": 0.05,
+		"item_size": 1.820, "collider_radius": 1.15, "y_offset": 0.65, "growth_volume": 0.24000, "emission": 0.05,
 		"quips": ["18.9% APR over 84 easy months!", "Check Engine light is a lifestyle.", "YOU JUST ROLLED UP A WHOLE CAR!"],
 	},
 }
@@ -218,7 +219,7 @@ const FURNITURE: Dictionary = {
 		"w": 1.60, "h": 0.76, "d": 0.84,
 		"climbable": true,
 		"rollable_size": 1.75,
-		"growth_volume": 0.22,
+		"growth_volume": 0.14,
 		"quips": ["Home office tax deduction absorbed!", "Stained by 400 late-night mugs."],
 	},
 	"coffee_table": {
@@ -228,7 +229,7 @@ const FURNITURE: Dictionary = {
 		"w": 1.40, "h": 0.42, "d": 0.82,
 		"climbable": true,
 		"rollable_size": 1.45,
-		"growth_volume": 0.14,
+		"growth_volume": 0.09,
 		"quips": ["Shin-bruiser neutralized!", "Ring-stained thrift-store classic."],
 	},
 	"kitchen_counter": {
@@ -237,8 +238,8 @@ const FURNITURE: Dictionary = {
 		"texture": "res://assets/textures/prop_counter_top.png",
 		"w": 2.40, "h": 0.86, "d": 0.86,
 		"climbable": true,
-		"rollable_size": 2.40,
-		"growth_volume": 0.42,
+		"rollable_size": 2.20,
+		"growth_volume": 0.24,
 		"quips": ["Landlord deducted $8,000 for this!", "Entire kitchenette liquidated!"],
 	},
 	"vhs_shelf": {
@@ -247,8 +248,10 @@ const FURNITURE: Dictionary = {
 		"texture": "res://assets/textures/prop_vhs_rack.png",
 		"w": 2.60, "h": 1.52, "d": 0.52,
 		"climbable": false,
-		"rollable_size": 2.25,
-		"growth_volume": 0.36,
+		"shelf_host": true,
+		"shelf_heights": [0.65, 1.05],
+		"rollable_size": 2.05,
+		"growth_volume": 0.22,
 		"quips": ["Entire New Releases aisle acquired!", "Late fees forgiven by force!"],
 	},
 	"dining_table": {
@@ -258,7 +261,7 @@ const FURNITURE: Dictionary = {
 		"w": 1.26, "h": 0.72, "d": 1.26,
 		"climbable": true,
 		"rollable_size": 1.65,
-		"growth_volume": 0.18,
+		"growth_volume": 0.12,
 		"quips": ["Sticky with 1998 Orange Julius!", "Food court seating eliminated!"],
 	},
 	"ramp_wedge": {
@@ -274,8 +277,10 @@ const FURNITURE: Dictionary = {
 		"texture": "res://assets/textures/prop_bookshelf.png",
 		"w": 1.30, "h": 1.72, "d": 0.42,
 		"climbable": false,
+		"shelf_host": true,
+		"shelf_heights": [0.65, 1.05],
 		"rollable_size": 1.75,
-		"growth_volume": 0.18,
+		"growth_volume": 0.12,
 		"quips": ["300 unread self-help paperbacks!", "Encyclopedia Britannica '94 absorbed!"],
 	},
 	"file_cabinet": {
@@ -285,7 +290,7 @@ const FURNITURE: Dictionary = {
 		"w": 0.54, "h": 1.24, "d": 0.62,
 		"climbable": false,
 		"rollable_size": 1.35,
-		"growth_volume": 0.11,
+		"growth_volume": 0.08,
 		"quips": ["Tax audits from 1991-1996!", "Middle drawer permanently jammed!"],
 	},
 	"potted_plant": {
@@ -295,7 +300,7 @@ const FURNITURE: Dictionary = {
 		"w": 0.52, "h": 1.15, "d": 0.52,
 		"climbable": false,
 		"rollable_size": 1.15,
-		"growth_volume": 0.085,
+		"growth_volume": 0.055,
 		"quips": ["Last watered during the Bush admin!", "100% authentic polyethylene foliage!"],
 	},
 	"floor_lamp": {
@@ -305,7 +310,7 @@ const FURNITURE: Dictionary = {
 		"w": 0.42, "h": 1.62, "d": 0.42,
 		"climbable": false,
 		"rollable_size": 1.20,
-		"growth_volume": 0.075,
+		"growth_volume": 0.050,
 		"emission": 0.10,
 		"quips": ["Flickers whenever the fridge kicks on!", "Warm 40-watt incandescent gloom!"],
 	},
@@ -316,7 +321,7 @@ const FURNITURE: Dictionary = {
 		"w": 2.10, "h": 0.92, "d": 0.98,
 		"climbable": false,
 		"rollable_size": 1.85,
-		"growth_volume": 0.24,
+		"growth_volume": 0.16,
 		"quips": ["Smells like 1994 and lost change!", "37 cents trapped deep in the cushions!"],
 	},
 	"tv_stand": {
@@ -326,7 +331,7 @@ const FURNITURE: Dictionary = {
 		"w": 1.30, "h": 0.56, "d": 0.60,
 		"climbable": true,
 		"rollable_size": 1.50,
-		"growth_volume": 0.14,
+		"growth_volume": 0.09,
 		"quips": ["VCR still blinking 12:00!", "Magnetic glass doors rattling!"],
 	},
 	"mall_bench": {
@@ -336,7 +341,7 @@ const FURNITURE: Dictionary = {
 		"w": 1.80, "h": 0.78, "d": 0.66,
 		"climbable": false,
 		"rollable_size": 1.35,
-		"growth_volume": 0.13,
+		"growth_volume": 0.09,
 		"quips": ["Dedicated to shoppers waiting on Sears.", "Gum fossilized underneath since '94."],
 	},
 	"mall_fountain": {
@@ -345,8 +350,8 @@ const FURNITURE: Dictionary = {
 		"texture": "res://assets/textures/prop_mall_fountain.png",
 		"w": 2.50, "h": 1.35, "d": 2.50,
 		"climbable": false,
-		"rollable_size": 2.10,
-		"growth_volume": 0.38,
+		"rollable_size": 1.72,
+		"growth_volume": 0.28,
 		"emission": 0.06,
 		"quips": ["Contains $4.12 in corroded pennies!", "Smells strongly of chlorine & Auntie Anne's."],
 	},
@@ -358,8 +363,8 @@ const HAZARDS: Dictionary = {
 		"model": "res://assets/models/patrol_hazard.glb",
 		"texture": "res://assets/textures/prop_patrol_bot.png",
 		"collider_radius": 0.34,
-		"rollable_size": 1.10,
-		"growth_volume": 0.08,
+		"rollable_size": 0.85,
+		"growth_volume": 0.015,
 		"emission": 0.12,
 		"quip": "SECURITY DEPOSIT VIOLATION DETECTED!",
 	},

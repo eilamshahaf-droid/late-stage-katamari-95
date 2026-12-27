@@ -1,14 +1,14 @@
 class_name CameraRig
 extends Node3D
 ## Dramatic Katamari-style Portrait 9:16 chase camera with LOW / MID / HIGH POV
-## presets tuned for the 18 cm starting Katamari, smooth dynamic FOV surge,
-## and full manual 360-degree camera orbit (Q/E, J/L, Right-Mouse drag, and
-## add_manual_yaw() for HUD/touch controls).
+## presets tuned for the 12 cm micro-scale starting Katamari, smooth dynamic FOV
+## surge, and full manual 360-degree camera orbit (Q/E, J/L, Right-Mouse drag,
+## and add_manual_yaw() for HUD/touch controls).
 
 const POV_MODES := [
-	{"label": "LOW", "fov": 54.0, "base_dist": 0.72, "dist_per_r": 4.30, "base_h": 0.34, "h_per_r": 2.10, "look_y": 1.05},
-	{"label": "MID", "fov": 58.0, "base_dist": 1.32, "dist_per_r": 4.50, "base_h": 0.96, "h_per_r": 2.55, "look_y": 0.60},
-	{"label": "HIGH", "fov": 62.0, "base_dist": 2.10, "dist_per_r": 4.90, "base_h": 1.92, "h_per_r": 3.10, "look_y": 0.25},
+	{"label": "LOW", "fov": 54.0, "base_dist": 0.56, "dist_per_r": 4.15, "base_h": 0.25, "h_per_r": 2.05, "look_y": 1.05},
+	{"label": "MID", "fov": 58.0, "base_dist": 1.05, "dist_per_r": 4.45, "base_h": 0.78, "h_per_r": 2.50, "look_y": 0.60},
+	{"label": "HIGH", "fov": 62.0, "base_dist": 1.85, "dist_per_r": 4.85, "base_h": 1.65, "h_per_r": 3.05, "look_y": 0.25},
 ]
 
 @export var target_path: NodePath
@@ -33,7 +33,7 @@ func _ready() -> void:
 	_camera = Camera3D.new()
 	_current_fov = float(POV_MODES[mode_index]["fov"])
 	_camera.fov = _current_fov
-	_camera.near = 0.05
+	_camera.near = 0.03
 	_camera.far = 95.0
 	add_child(_camera)
 
