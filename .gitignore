@@ -1,0 +1,7 @@
+godot/.godot/
+builds/
+*.apk
+*.aab
+__pycache__/
+*.pyc
+.DS_Store

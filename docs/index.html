@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a1233" />
+  <title>Late-Stage Katamari '95 — Playable Neo-PS1 Prototype</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #120c20;
+      font-family: "Courier New", Courier, monospace;
+      color: #f4f6ff;
+      touch-action: none;
+    }
+    #game-wrap {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      max-width: 560px;
+      margin: 0 auto;
+      overflow: hidden;
+      background: #1a1230;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
+    }
+    canvas#three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      image-rendering: pixelated;
+    }
+    #crt-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 4;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(0, 0, 0, 0.14) 0px,
+          rgba(0, 0, 0, 0.14) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        radial-gradient(circle at 50% 50%, transparent 56%, rgba(8, 4, 18, 0.42) 100%);
+      transition: opacity 0.15s ease;
+    }
+    #crt-overlay.off {
+      opacity: 0;
+    }
+    canvas#joy-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 6;
+    }
+    .hud-top {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .ps1-card {
+      background: rgba(24, 16, 48, 0.92);
+      border: 3px solid #00ebd8;
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.65);
+      padding: 8px 10px;
+      pointer-events: auto;
+    }
+    .ps1-card.pink {
+      border-color: #ff4799;
+      text-align: center;
+      min-width: 122px;
+    }
+    #size-readout {
+      font-size: 28px;
+      font-weight: 900;
+      color: #ffeb40;
+      line-height: 1.05;
+      letter-spacing: 0.5px;
+    }
+    #size-readout.met {
+      color: #52ff8f;
+    }
+    .quota-bar-bg {
+      width: 100%;
+      min-width: 158px;
+      height: 12px;
+      background: #0d081e;
+      border: 2px solid #cbd2ff;
+      margin: 5px 0 4px;
+    }
+    #quota-bar-fill {
+      height: 100%;
+      width: 26%;
+      background: linear-gradient(90deg, #ff3d94, #ffeb40);
+      transition: width 0.12s linear;
+    }
+    #items-readout {
+      font-size: 11px;
+      font-weight: 700;
+      color: #d8fbff;
+    }
+    #timer-readout {
+      font-size: 28px;
+      font-weight: 900;
+      line-height: 1.05;
+      color: #ffffff;
+    }
+    #timer-readout.urgent {
+      color: #ff4757;
+      animation: blink 0.6s infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    #crt-btn {
+      margin-top: 5px;
+      width: 100%;
+      background: #2b1d54;
+      color: #ffeb40;
+      border: 2px solid #00ebd8;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 6px;
+      cursor: pointer;
+    }
+    #ticker {
+      position: absolute;
+      top: calc(max(10px, env(safe-area-inset-top)) + 96px);
+      left: 12px;
+      right: 12px;
+      z-index: 9;
+      pointer-events: none;
+      background: rgba(18, 12, 36, 0.90);
+      border: 3px solid #ffeb40;
+      box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.65);
+      padding: 7px 10px;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    #ticker.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    #ticker-title {
+      font-size: 14px;
+      font-weight: 900;
+      color: #00f2e0;
+    }
+    #ticker-quip {
+      font-size: 12px;
+      color: #fff6de;
+      margin-top: 2px;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(12, 8, 24, 0.72);
+    }
+    .overlay.hidden {
+      display: none;
+    }
+    .modal {
+      width: 100%;
+      max-width: 390px;
+      background: rgba(24, 16, 48, 0.97);
+      border: 4px solid #00f2e0;
+      box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.75);
+      padding: 20px 18px;
+      text-align: center;
+    }
+    .modal.gold {
+      border-color: #ffeb40;
+    }
+    .modal h1 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      line-height: 1.08;
+      color: #ffeb40;
+      text-shadow: 3px 3px 0 #ff2d78;
+    }
+    .modal h2 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      color: #00f2e0;
+    }
+    .modal p {
+      margin: 8px 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #eef2ff;
+    }
+    .grade-big {
+      font-size: 24px;
+      font-weight: 900;
+      color: #ffeb40;
+      margin: 10px 0 6px;
+    }
+    .roast-copy {
+      color: #ffb8d6 !important;
+      font-weight: 700;
+    }
+    .ps1-btn {
+      margin-top: 14px;
+      width: 100%;
+      padding: 13px 16px;
+      font-family: inherit;
+      font-size: 18px;
+      font-weight: 900;
+      color: #ffffff;
+      background: #ff388f;
+      border: 3px solid #ffeb40;
+      box-shadow: 4px 4px 0 #000000;
+      cursor: pointer;
+    }
+    .ps1-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 2px 2px 0 #000000;
+    }
+    .ps1-btn.teal {
+      background: #00a8a3;
+    }
+    #loading-status {
+      font-size: 12px;
+      color: #00f2e0;
+      margin-top: 10px;
+      font-weight: 700;
+    }
+    .repo-note {
+      margin-top: 12px;
+      font-size: 11px;
+      color: #9ba4d4;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="three-canvas"></canvas>
+    <div id="crt-overlay"></div>
+    <canvas id="joy-canvas"></canvas>
+
+    <div class="hud-top">
+      <div class="ps1-card">
+        <div id="size-readout">48 cm</div>
+        <div class="quota-bar-bg"><div id="quota-bar-fill"></div></div>
+        <div id="items-readout">QUOTA: 180 cm | ITEMS: 0</div>
+      </div>
+      <div class="ps1-card pink">
+        <div id="timer-readout">01:30</div>
+        <button id="crt-btn" type="button">PS1 CRT: ON</button>
+      </div>
+    </div>
+
+    <div id="ticker">
+      <div id="ticker-title">SHIFT STARTED!</div>
+      <div id="ticker-quip">Roll up tiny 90s junk first to grow!</div>
+    </div>
+
+    <div id="start-overlay" class="overlay">
+      <div class="modal">
+        <h1>LATE-STAGE<br />KATAMARI '95</h1>
+        <p><strong>MEMO FROM MANAGEMENT:</strong><br />Roll up <strong>180 cm</strong> of chaotic 90s bedroom clutter before rent doubles!</p>
+        <p>
+          • Drag anywhere with <strong>ONE THUMB</strong> (or <strong>WASD</strong>)<br />
+          • Start tiny: Exposure Bucks, Trial CDs &amp; Rent Bills<br />
+          • Slamming giant furniture at full speed knocks 1–2 items loose!
+        </p>
+        <div id="loading-status">Loading 14 Neo-PS1 .glb props &amp; 16 textures...</div>
+        <button id="start-btn" class="ps1-btn" type="button" disabled>LOADING...</button>
+        <div class="repo-note">Uses the exact .glb meshes &amp; PS1 textures from the Godot 4 Android project</div>
+      </div>
+    </div>
+
+    <div id="end-overlay" class="overlay hidden">
+      <div class="modal gold">
+        <h2>QUARTERLY REVIEW</h2>
+        <div id="end-grade" class="grade-big">A - QUOTA CRUSHER</div>
+        <p id="end-stats">FINAL SIZE: 180 cm | CLUTTER ROLLED: 85</p>
+        <p id="end-roast" class="roast-copy"></p>
+        <button id="retry-btn" class="ps1-btn teal" type="button">WORK OVERTIME (RETRY)</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
