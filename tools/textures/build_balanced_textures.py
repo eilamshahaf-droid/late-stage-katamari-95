@@ -3072,6 +3072,1425 @@ def make_display_pyramid() -> Image.Image:
     return img
 
 
+# --- 13 SPRINT 5 NEO-PS1 PROP & FURNITURE ATLAS TEXTURES (64x64) ---
+
+
+def make_paperclip() -> Image.Image:
+    """90s desk paperclip wire finish atlas (64x64).
+    TOP (x=0..63, y=0..31): Polished shiny chrome/steel wire finish.
+    BL (x=0..31, y=32..63): Glossy 90s brass/gold paperclip wire finish.
+    BR (x=32..63, y=32..63): Electric 90s teal vinyl-coated wire finish.
+    """
+    img = Image.new("RGB", (64, 64), (215, 224, 236))
+    px = img.load()
+
+    # TOP (x=0..63, y=0..31): Polished shiny chrome/steel wire finish
+    for y in range(32):
+        # Cylindrical reflection profile around wire circumference
+        cyl = math.sin((y / 31.0) * math.pi)
+        for x in range(64):
+            wave = int(math.sin(x * 0.22 + y * 0.18) * 10)
+            glint = 0
+            if y in (6, 7, 8):
+                # Crisp primary white specular glint band (250, 252, 255)
+                r, g, b = 250, 252, 255
+            elif y in (5, 9):
+                r, g, b = 232 + wave // 3, 238 + wave // 3, 246 + wave // 3
+            elif y in (15, 16):
+                # Sharp chrome dark reflection horizon line (112, 124, 142)
+                r, g, b = 112 + wave // 2, 124 + wave // 2, 142 + wave // 2
+            elif y in (22, 23):
+                # Secondary crisp specular bounce glint
+                r, g, b = 242 + wave // 3, 246 + wave // 3, 252 + wave // 3
+            elif y in (0, 1, 29, 30, 31):
+                # Steel edge shadow lines
+                r, g, b = 112 + wave // 3, 124 + wave // 3, 142 + wave // 3
+            else:
+                v = int(172 + cyl * 48) + wave
+                r, g, b = v - 6, v + 2, v + 14
+            # Diagonal bright chrome sparkle streak
+            if 18 <= (x + y * 2) % 36 <= 20 and y not in (0, 1, 15, 16, 30, 31):
+                glint = 22
+            px[x, y] = (_clamp8(r + glint), _clamp8(g + glint), _clamp8(b + glint))
+
+    # BL (x=0..31, y=32..63): Glossy 90s brass/gold paperclip wire finish
+    for y in range(32, 64):
+        ly = y - 32
+        cyl = math.sin((ly / 31.0) * math.pi)
+        for x in range(32):
+            wave = int(math.sin(x * 0.26 + ly * 0.22) * 10)
+            if ly in (6, 7, 8):
+                r, g, b = 255, 236, 132
+                if ly == 7:
+                    r, g, b = 255, 248, 194
+            elif ly in (5, 9):
+                r, g, b = 248, 218, 96
+            elif ly in (16, 17):
+                # Warm bronze reflection band (152, 104, 24)
+                r, g, b = 152 + wave // 2, 104 + wave // 2, 24 + wave // 3
+            elif ly in (23, 24):
+                r, g, b = 250, 224, 112
+            elif ly in (0, 1, 29, 30, 31):
+                r, g, b = 152 + wave // 3, 104 + wave // 3, 24
+            else:
+                r = int(202 + cyl * 42) + wave
+                g = int(156 + cyl * 44) + wave
+                b = int(42 + cyl * 28) + wave // 2
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BR (x=32..63, y=32..63): Electric 90s teal vinyl-coated wire finish
+    for y in range(32, 64):
+        ly = y - 32
+        cyl = math.sin((ly / 31.0) * math.pi)
+        for x in range(32, 64):
+            lx = x - 32
+            sheen = int(math.sin(lx * 0.22 + ly * 0.18) * 6)
+            if ly in (6, 7, 8):
+                # Bright cyan vinyl highlight (118, 242, 238) + crisp white-cyan core
+                r, g, b = (188, 254, 250) if ly == 7 else (118, 242, 238)
+            elif ly in (5, 9):
+                r, g, b = 78 + sheen, 224 + sheen, 220 + sheen
+            elif ly in (0, 1, 27, 28, 29, 30, 31):
+                # Deep teal underside edge (18, 112, 114)
+                r, g, b = 18 + sheen // 2, 112 + sheen // 2, 114 + sheen // 2
+            elif ly in (22, 23):
+                # Soft bounce highlight along lower vinyl curve
+                r, g, b = 54 + sheen, 212 + sheen, 208 + sheen
+            else:
+                r = int(24 + cyl * 20) + sheen
+                g = int(152 + cyl * 52) + sheen
+                b = int(150 + cyl * 48) + sheen
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    return img
+
+
+def make_tamagotchi() -> Image.Image:
+    """90s Tamagotchi virtual pet keychain atlas (64x64).
+    TL (x=0..31, y=0..31): Glossy hot-magenta egg shell w/ yellow/cyan zig-zag crack & confetti decals.
+    TR (x=32..63, y=0..31): Recessed olive-green pixel LCD w/ yellow crack-bezel, cyber-pet sprite & status icons.
+    BL (x=0..31, y=32..63): Sunshine-yellow rubberized shell trim & tactile A/B/C buttons.
+    BR (x=32..63, y=32..63): Polished silver-chrome ball-chain & keychain ring metal.
+    """
+    img = Image.new("RGB", (64, 64), (236, 56, 148))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Glossy 90s hot-magenta egg shell (236, 56, 148)
+    for y in range(32):
+        for x in range(32):
+            dist = math.hypot((x - 11.5) / 17.0, (y - 10.5) / 17.0)
+            shade = int((1.0 - min(1.3, dist)) * 34)
+            r = _clamp8(236 + shade)
+            g = _clamp8(56 + max(-24, shade))
+            b = _clamp8(148 + shade)
+            px[x, y] = (r, g, b)
+
+    # TR background (x=32..63, y=0..31): Hot-magenta corner shell framing yellow crack bezel
+    for y in range(32):
+        for x in range(32, 64):
+            px[x, y] = (224, 48, 138)
+
+    # BL (x=0..31, y=32..63): Sunshine-yellow rubberized shell trim (252, 214, 52)
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32):
+            grain = ((x * 7 + y * 13) % 3 - 1) * 3
+            dome = int(math.sin((ly / 31.0) * math.pi) * 10)
+            px[x, y] = (_clamp8(252 + grain), _clamp8(210 + dome + grain), _clamp8(48 + dome + grain))
+
+    # BR (x=32..63, y=32..63): Polished silver-chrome ball-chain & keychain ring metal (204, 212, 222)
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32, 64):
+            lx = x - 32
+            # Repeating glossy silver-chrome beads + linear chrome ring sheen
+            bx = (lx % 8) - 3.5
+            by = (ly % 8) - 3.5
+            r_bead = math.hypot(bx, by)
+            diag = int(math.sin((lx + ly) * 0.28) * 16)
+            if r_bead < 1.3:
+                v = 252  # bright specular bead glint
+            elif r_bead < 2.6:
+                v = 212 + diag // 2
+            elif r_bead < 3.5:
+                v = 158 + diag // 2
+            else:
+                v = 96  # dark steel seam between chain links/beads
+            px[x, y] = (_clamp8(v - 4), _clamp8(v), _clamp8(v + 8))
+
+    d = ImageDraw.Draw(img)
+
+    # TL: Playful yellow/cyan zig-zag crack & 90s confetti decal accents + glossy shell highlight
+    d.rectangle([0, 0, 31, 31], outline=(168, 28, 102))
+    # Glossy top-left egg highlight arc
+    d.polygon([(4, 6), (11, 3), (14, 5), (7, 9)], fill=(255, 168, 216))
+    d.line([(5, 6), (10, 4)], fill=(255, 240, 248))
+    # Playful electric-cyan & sunshine-yellow zig-zag lightning/crack stripes
+    zig_y = [(3, 18), (7, 14), (11, 19), (16, 13), (21, 19), (26, 14), (29, 17)]
+    d.line(zig_y, fill=(255, 224, 52), width=2)
+    zig_c = [(3, 24), (8, 21), (13, 26), (18, 21), (23, 26), (28, 22)]
+    d.line(zig_c, fill=(44, 238, 236), width=2)
+    # 90s confetti triangles & dots
+    for cx, cy, col in (
+        (19, 6, (255, 226, 54)),
+        (25, 8, (46, 238, 236)),
+        (14, 9, (255, 246, 224)),
+        (7, 27, (255, 226, 54)),
+        (24, 28, (255, 246, 224)),
+    ):
+        d.rectangle([cx, cy, cx + 1, cy + 1], fill=col)
+
+    # TR: Bright yellow jagged crack-bezel framing recessed olive-green pixel LCD screen
+    yellow_bz = (252, 214, 52)
+    yellow_hi = (255, 240, 128)
+    yellow_sh = (188, 138, 20)
+    # Jagged crack-shell polygon around screen (x=33..62, y=1..30)
+    crack_poly = [
+        (34, 6), (37, 2), (42, 4), (47, 1), (53, 4), (58, 2), (61, 6),
+        (60, 12), (62, 17), (60, 24), (57, 29), (51, 27), (46, 30), (41, 27), (36, 29), (33, 24),
+        (35, 17), (33, 11),
+    ]
+    d.polygon(crack_poly, fill=yellow_bz, outline=yellow_sh)
+    d.line([(37, 3), (47, 2), (57, 3)], fill=yellow_hi)
+
+    # Recessed olive-green pixel LCD screen (x=38..57, y=6..25)
+    lcd_bg = (154, 178, 124)
+    lcd_sh = (122, 144, 96)
+    lcd_dark = (28, 38, 28)
+    d.rectangle([37, 5, 58, 26], fill=lcd_sh, outline=(96, 108, 72))
+    d.rectangle([38, 6, 57, 25], fill=lcd_bg)
+    # Top & left inner recess shadow
+    d.line([(38, 6), (57, 6)], fill=(128, 150, 102))
+    d.line([(38, 6), (38, 25)], fill=(128, 150, 102))
+
+    # Tiny dark-pixel status icons top (y=7..8) and bottom (y=23..24)
+    for ix in (40, 45, 50, 54):
+        d.rectangle([ix, 7, ix + 1, 8], fill=lcd_dark)
+        d.rectangle([ix, 23, ix + 1, 24], fill=lcd_dark)
+    d.point((41, 7), fill=lcd_bg)
+    d.point((51, 23), fill=lcd_bg)
+
+    # Cute dark-pixel cyber-pet sprite centered at x=43..52, y=11..20
+    pet_rows = [
+        "0010000100",
+        "0011111100",
+        "0111111110",
+        "1101111011",
+        "1111111111",
+        "1110110111",
+        "0111001110",
+        "0011111100",
+        "0010000100",
+        "0110000110",
+    ]
+    for ry, row in enumerate(pet_rows):
+        for rx, ch in enumerate(row):
+            if ch == "1":
+                px[43 + rx, 11 + ry] = lcd_dark
+
+    # BL: Warm rubberized bevel border & 3 tactile A/B/C buttons
+    d.rectangle([0, 32, 31, 63], outline=(196, 146, 22))
+    d.line([(1, 33), (30, 33)], fill=(255, 240, 134))
+    d.line([(1, 33), (1, 62)], fill=(255, 236, 118))
+    d.line([(1, 62), (30, 62)], fill=(196, 146, 22))
+    d.line([(30, 33), (30, 62)], fill=(196, 146, 22))
+    # Subtle sculpted A / B / C rubber button domes
+    for bx, by in ((7, 46), (16, 51), (25, 46)):
+        d.ellipse([bx - 3, by - 3, bx + 3, by + 3], fill=(196, 146, 22))
+        d.ellipse([bx - 2, by - 2, bx + 2, by + 2], fill=(255, 224, 72))
+        d.point((bx - 1, by - 1), fill=(255, 248, 192))
+
+    # BR: Subtle metallic ring frame
+    d.rectangle([32, 32, 63, 63], outline=(104, 112, 126))
+
+    return img
+
+
+def make_cassette() -> Image.Image:
+    """90s audio mixtape cassette atlas (64x64).
+    TOP (x=0..63, y=0..31): Full cassette face w/ smoky-charcoal border, neon teal & sunset orange mixtape label,
+                            lined white writing area & central dark tape window showing twin white toothed spool reels!
+    BL (x=0..31, y=32..63): Matte smoky-charcoal molded plastic shell w/ bevel highlights & corner screw pips.
+    BR (x=32..63, y=32..63): Spool hub detail (white 6-tooth reel cog + dark brown magnetic tape + silver pinch roller).
+    """
+    img = Image.new("RGB", (64, 64), (42, 44, 52))
+    px = img.load()
+
+    # BL (x=0..31, y=32..63): Matte smoky-charcoal molded plastic shell (42, 44, 52)
+    for y in range(32, 64):
+        for x in range(32):
+            grain = ((x * 11 + y * 17) % 3 - 1) * 3
+            px[x, y] = (_clamp8(42 + grain), _clamp8(44 + grain), _clamp8(52 + grain))
+
+    # BR (x=32..63, y=32..63): Dark smoked casing backdrop + concentric brown magnetic tape ring
+    for y in range(32, 64):
+        for x in range(32, 64):
+            dist = math.hypot(x - 47.5, y - 47.5)
+            if 5.2 <= dist <= 13.0:
+                # Dark brown magnetic tape ring (78, 46, 30) with concentric sheen
+                ring = int(math.sin(dist * 2.4) * 10)
+                sheen = 12 if (x - 47.5) * (y - 47.5) > 0 else -6
+                px[x, y] = (_clamp8(78 + ring + sheen), _clamp8(46 + ring // 2 + sheen // 2), _clamp8(30 + ring // 3))
+            else:
+                grain = ((x * 7 + y * 13) % 3 - 1) * 2
+                px[x, y] = (_clamp8(34 + grain), _clamp8(36 + grain), _clamp8(44 + grain))
+
+    d = ImageDraw.Draw(img)
+
+    # TOP (x=0..63, y=0..31): Smoky-charcoal cassette outer shell & bevels
+    d.rectangle([0, 0, 63, 31], fill=(42, 44, 52), outline=(22, 24, 30))
+    d.line([(1, 1), (62, 1)], fill=(74, 78, 90))
+    d.line([(1, 1), (1, 30)], fill=(74, 78, 90))
+    d.line([(1, 30), (62, 30)], fill=(24, 26, 32))
+    d.line([(62, 1), (62, 30)], fill=(24, 26, 32))
+
+    # Corner screw pips on TOP cassette face
+    for sx, sy in ((3, 3), (60, 3), (3, 28), (60, 28)):
+        d.rectangle([sx - 1, sy - 1, sx + 1, sy + 1], fill=(24, 26, 32))
+        d.point((sx, sy), fill=(154, 162, 174))
+
+    # Bold 90s mixtape paper label (x=5..58, y=3..24)
+    d.rectangle([5, 3, 58, 24], fill=(246, 244, 234), outline=(176, 172, 162))
+    # Neon teal + sunset orange + gold top mixtape stripes
+    d.rectangle([6, 4, 57, 6], fill=(28, 212, 206))
+    d.line([(6, 4), (57, 4)], fill=(104, 244, 238))
+    d.rectangle([6, 7, 57, 9], fill=(248, 118, 42))
+    d.line([(6, 10), (57, 10)], fill=(252, 216, 62))
+
+    # Lined white writing area (y=11..15) with handwritten dark-ink mixtape strokes
+    d.line([(8, 13), (55, 13)], fill=(184, 198, 212))
+    d.line([(8, 15), (55, 15)], fill=(184, 198, 212))
+    for lx0, lx1 in ((10, 16), (19, 24), (27, 36), (40, 48)):
+        d.line([(lx0, 12), (lx1, 12)], fill=(38, 44, 62))
+    d.rectangle([50, 11, 55, 14], fill=(28, 212, 206))  # Side A badge
+
+    # Central dark tape window (x=14..49, y=16..23) showing dark tape & twin white toothed spool reels
+    d.rectangle([14, 16, 49, 23], fill=(24, 26, 32), outline=(88, 92, 102))
+    # Visible magnetic tape strip in middle of window
+    d.rectangle([26, 17, 37, 22], fill=(78, 46, 30))
+    d.line([(26, 19), (37, 19)], fill=(112, 70, 46))
+    # Twin white toothed spool reels centered at (20, 19.5) and (43, 19.5)
+    for rx in (20, 43):
+        d.ellipse([rx - 3, 17, rx + 3, 22], fill=(244, 244, 240))
+        d.rectangle([rx - 1, 19, rx + 1, 20], fill=(26, 28, 34))
+        # Crisp white cog teeth pips
+        for tx, ty in ((rx, 17), (rx, 22), (rx - 3, 19), (rx + 3, 19)):
+            d.point((tx, ty), fill=(188, 192, 200))
+
+    # Lower trapezoidal tape-head bridge ridge (y=25..30)
+    d.polygon([(12, 30), (15, 25), (48, 25), (51, 30)], fill=(54, 58, 68), outline=(26, 28, 34))
+    d.line([(16, 26), (47, 26)], fill=(82, 86, 98))
+    for hx in (20, 31, 43):
+        d.rectangle([hx, 27, hx + 1, 28], fill=(18, 20, 26))
+
+    # BL: Matte smoky-charcoal molded shell bevels & 4 corner screw pips
+    d.rectangle([0, 32, 31, 63], outline=(24, 26, 32))
+    d.line([(1, 33), (30, 33)], fill=(74, 78, 90))
+    d.line([(1, 33), (1, 62)], fill=(74, 78, 90))
+    d.line([(1, 62), (30, 62)], fill=(24, 26, 32))
+    d.line([(30, 33), (30, 62)], fill=(24, 26, 32))
+    d.rectangle([4, 36, 27, 59], outline=(58, 62, 72))
+    for sx, sy in ((4, 36), (27, 36), (4, 59), (27, 59)):
+        d.rectangle([sx - 1, sy - 1, sx + 1, sy + 1], fill=(24, 26, 32))
+        d.point((sx, sy), fill=(168, 176, 188))
+
+    # BR: White 6-tooth reel cog + silver pinch roller accents
+    cx, cy = 48, 48
+    d.ellipse([cx - 6, cy - 6, cx + 6, cy + 6], fill=(244, 244, 240), outline=(156, 162, 172))
+    d.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], fill=(26, 28, 34))
+    # 6 crisp white inward teeth pointing toward axle center
+    for i in range(6):
+        ang = i * (math.pi / 3.0)
+        tx = int(round(cx + math.cos(ang) * 3.0))
+        ty = int(round(cy + math.sin(ang) * 3.0))
+        d.point((tx, ty), fill=(244, 244, 240))
+    # Silver pinch roller & guide pins at BR bottom corners
+    d.rectangle([34, 56, 38, 61], fill=(198, 206, 216), outline=(92, 98, 110))
+    d.line([(35, 57), (35, 60)], fill=(248, 250, 255))
+    d.rectangle([57, 56, 61, 61], fill=(198, 206, 216), outline=(92, 98, 110))
+    d.line([(58, 57), (58, 60)], fill=(248, 250, 255))
+    d.rectangle([32, 32, 63, 63], outline=(22, 24, 30))
+
+    return img
+
+
+def make_game_cart() -> Image.Image:
+    """90s retro game cartridge atlas (64x64).
+    TL (x=0..31, y=0..31): Cool-grey molded cartridge plastic w/ crisp horizontal grip-rib shading bands.
+    TR (x=32..63, y=0..31): Metallic gold special-edition cartridge accent/trim.
+    BL (x=0..31, y=32..63): Vivid recessed front game cartridge sticker art!
+    BR (x=32..63, y=32..63): Bottom PCB edge-connector slot (dark cavity, green PCB strip, golden brass pin teeth).
+    """
+    img = Image.new("RGB", (64, 64), (168, 172, 178))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Chunky 90s cool-grey molded cartridge plastic (168, 172, 178) w/ grip ribs
+    for y in range(32):
+        for x in range(32):
+            grain = ((x * 7 + y * 13) % 3 - 1) * 2
+            if 4 <= y <= 14 and y % 3 == 1:
+                # Grip-rib highlight ridge
+                r, g, b = 198, 202, 208
+            elif 4 <= y <= 14 and y % 3 == 2:
+                # Grip-rib recessed groove
+                r, g, b = 122, 126, 134
+            else:
+                r, g, b = 168 + grain, 172 + grain, 178 + grain
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # TR (x=32..63, y=0..31): Metallic gold special-edition cartridge accent/trim (228, 184, 54)
+    for y in range(32):
+        for x in range(32, 64):
+            lx = x - 32
+            diag = lx * 0.7 + y * 0.8
+            wave = int(math.sin(diag * 0.24) * 16)
+            if 13 <= (lx + y) <= 16:
+                r, g, b = 252, 224, 114
+                if lx + y == 14:
+                    r, g, b = 255, 244, 178
+            elif 34 <= (lx + y) <= 36:
+                r, g, b = 248, 218, 104
+            elif 23 <= (lx + y) <= 26:
+                r, g, b = 152 + wave // 2, 112 + wave // 2, 22
+            else:
+                r, g, b = 228 + wave, 184 + wave, 54 + wave // 2
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BL (x=0..31, y=32..63): Cosmic royal-blue/purple backdrop for front cartridge sticker
+    for y in range(32, 64):
+        ly = y - 32
+        t = ly / 31.0
+        for x in range(32):
+            if 2 <= x <= 29 and 34 <= y <= 61:
+                # Cosmic royal-blue -> purple gradient
+                r = int(24 + t * 52)
+                g = int(22 + t * 14)
+                b = int(96 + t * 44)
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+            else:
+                px[x, y] = (156, 160, 166)
+
+    d = ImageDraw.Draw(img)
+
+    # TL: Outer molded bevel & embossed downward arrow notch
+    d.rectangle([0, 0, 31, 31], outline=(112, 116, 124))
+    d.line([(1, 1), (30, 1)], fill=(208, 212, 218))
+    d.line([(1, 1), (1, 30)], fill=(204, 208, 214))
+    d.polygon([(12, 22), (19, 22), (15, 27)], fill=(138, 142, 150))
+
+    # TR: Crisp deep gold outer edge trim
+    d.rectangle([32, 0, 63, 31], outline=(152, 112, 22))
+    d.line([(33, 1), (62, 1)], fill=(252, 224, 114))
+    d.line([(33, 1), (33, 30)], fill=(252, 224, 114))
+
+    # BL: Recessed cartridge sticker frame & vibrant 90s cover art
+    d.rectangle([1, 33, 30, 62], outline=(98, 102, 110))
+    d.rectangle([2, 34, 29, 61], outline=(228, 232, 238))
+    # Twinkling stars in upper cosmic sky
+    for sx, sy in ((5, 36), (11, 37), (24, 36), (27, 39), (7, 46)):
+        d.point((sx, sy), fill=(255, 250, 220))
+    # Glowing synthwave horizon sunset disc behind grid
+    d.ellipse([10, 44, 21, 55], fill=(236, 54, 148))
+    d.rectangle([10, 50, 21, 55], fill=(42, 24, 112))
+    # Cyan retro horizon perspective grid (y=50..60)
+    d.rectangle([3, 50, 28, 60], fill=(22, 18, 72))
+    for gy in (50, 52, 55, 59):
+        d.line([(3, gy), (28, gy)], fill=(34, 232, 236))
+    for gx_top, gx_bot in ((15, 15), (12, 8), (18, 22), (9, 3), (21, 28)):
+        d.line([(gx_top, 50), (gx_bot, 60)], fill=(34, 232, 236))
+    # Bold red & golden-yellow pixel title banner (x=4..27, y=38..45)
+    d.rectangle([4, 38, 27, 45], fill=(232, 40, 52), outline=(255, 218, 46))
+    d.line([(5, 39), (26, 39)], fill=(255, 112, 102))
+    # Chunky golden pixel title letters inside banner
+    for tx in (6, 10, 14, 18, 22):
+        d.rectangle([tx, 40, tx + 2, 43], fill=(255, 228, 62))
+        d.point((tx + 1, 42), fill=(232, 40, 52))
+    # Official white/gold seal badge in bottom-right of sticker
+    d.ellipse([22, 54, 28, 60], fill=(252, 248, 236), outline=(238, 192, 52))
+    d.point((25, 57), fill=(214, 42, 52))
+
+    # BR (x=32..63, y=32..63): Bottom PCB edge-connector slot
+    d.rectangle([32, 32, 63, 63], fill=(28, 30, 36))
+    # Outer cool-grey plastic cartridge shell rim framing the slot cavity
+    d.rectangle([32, 32, 63, 35], fill=(142, 146, 154))
+    d.rectangle([32, 60, 63, 63], fill=(142, 146, 154))
+    d.line([(32, 35), (63, 35)], fill=(76, 80, 88))
+    d.line([(32, 60), (63, 60)], fill=(182, 186, 194))
+    # Green PCB strip (y=40..55) inside dark cavity
+    d.rectangle([34, 40, 61, 55], fill=(36, 118, 68), outline=(20, 74, 42))
+    d.line([(35, 41), (60, 41)], fill=(62, 156, 98))
+    # Gleaming golden brass edge-connector pin teeth (236, 192, 58)
+    for pin_x in range(36, 60, 3):
+        d.rectangle([pin_x, 42, pin_x + 1, 53], fill=(236, 192, 58))
+        d.line([(pin_x, 43), (pin_x, 48)], fill=(255, 236, 134))
+        d.point((pin_x + 1, 53), fill=(156, 116, 24))
+
+    return img
+
+
+def make_donut_box() -> Image.Image:
+    """90s pastel pink bakery donut box & glazed donuts atlas (64x64).
+    TOP (x=0..63, y=0..31): Pastel bakery-pink cardboard lid w/ retro crimson/cream bakery emblem & scalloped white trim.
+    BL (x=0..31, y=32..63): Clean bakery-pink cardboard side walls w/ crisp cream inner crease strip.
+    BR LEFT (x=32..47, y=32..63): Golden donut dough + hot-pink strawberry frosting glaze w/ rainbow sprinkles.
+    BR RIGHT (x=48..63, y=32..63): Golden donut dough + rich chocolate-fudge glaze w/ yellow & teal sprinkles.
+    """
+    img = Image.new("RGB", (64, 64), (248, 172, 196))
+    px = img.load()
+
+    # TOP (x=0..63, y=0..31): Pastel bakery-pink cardboard lid (248, 172, 196)
+    for y in range(32):
+        for x in range(64):
+            grain = ((x * 9 + y * 17) % 3 - 1) * 2
+            px[x, y] = (_clamp8(248 + grain), _clamp8(172 + grain), _clamp8(196 + grain))
+
+    # BL (x=0..31, y=32..63): Clean bakery-pink cardboard side walls (244, 158, 186)
+    for y in range(32, 64):
+        for x in range(32):
+            grain = ((x * 7 + y * 13) % 3 - 1) * 2
+            px[x, y] = (_clamp8(244 + grain), _clamp8(158 + grain), _clamp8(186 + grain))
+
+    # BR LEFT (x=32..47, y=32..63): Strawberry frosted donut
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32, 48):
+            lx = x - 32
+            drip = int(math.sin(lx * 0.85) * 2.2)
+            if ly < 20 + drip:
+                # Hot-pink strawberry frosting glaze
+                gloss = 28 if ly in (5, 6, 7) else (-14 if ly >= 18 + drip else 0)
+                px[x, y] = (_clamp8(246 + gloss), _clamp8(72 + gloss), _clamp8(148 + gloss))
+            elif ly == 20 + drip:
+                # Glaze lip shadow
+                px[x, y] = (176, 42, 98)
+            else:
+                # Golden donut dough bottom edge w/ pale center fry-line
+                if ly in (25, 26):
+                    px[x, y] = (244, 210, 142)
+                else:
+                    toast = ((x * 5 + y * 11) % 3 - 1) * 4
+                    px[x, y] = (_clamp8(216 + toast), _clamp8(154 + toast), _clamp8(76 + toast))
+
+    # BR RIGHT (x=48..63, y=32..63): Chocolate-fudge frosted donut
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(48, 64):
+            lx = x - 48
+            drip = int(math.cos(lx * 0.82) * 2.2)
+            if ly < 20 + drip:
+                # Rich chocolate-fudge glaze w/ glossy sheen
+                gloss = 34 if ly in (5, 6, 7) else (-16 if ly >= 18 + drip else 0)
+                px[x, y] = (_clamp8(88 + gloss), _clamp8(46 + gloss // 2), _clamp8(28 + gloss // 3))
+            elif ly == 20 + drip:
+                px[x, y] = (46, 22, 12)
+            else:
+                # Golden donut dough bottom edge
+                if ly in (25, 26):
+                    px[x, y] = (244, 210, 142)
+                else:
+                    toast = ((x * 5 + y * 11) % 3 - 1) * 4
+                    px[x, y] = (_clamp8(216 + toast), _clamp8(154 + toast), _clamp8(76 + toast))
+
+    d = ImageDraw.Draw(img)
+
+    # TOP: Folded cardboard crease lines, scalloped white trim & retro crimson/cream bakery emblem stripe
+    d.rectangle([0, 0, 63, 31], outline=(204, 122, 150))
+    d.line([(1, 1), (62, 1)], fill=(255, 208, 224))
+    d.line([(1, 1), (1, 30)], fill=(255, 204, 220))
+    # Corner tuck crease lines
+    d.line([(2, 2), (6, 6)], fill=(214, 134, 162))
+    d.line([(61, 2), (57, 6)], fill=(214, 134, 162))
+    d.line([(2, 29), (6, 25)], fill=(214, 134, 162))
+    d.line([(61, 29), (57, 25)], fill=(214, 134, 162))
+
+    # Scalloped white bakery border (x=4..59, y=4..27)
+    white_cream = (252, 248, 240)
+    d.rectangle([5, 5, 58, 26], outline=white_cream)
+    for sx in range(6, 58, 4):
+        d.rectangle([sx, 4, sx + 1, 5], fill=white_cream)
+        d.rectangle([sx, 26, sx + 1, 27], fill=white_cream)
+    for sy in range(7, 25, 4):
+        d.rectangle([4, sy, 5, sy + 1], fill=white_cream)
+        d.rectangle([58, sy, 59, sy + 1], fill=white_cream)
+
+    # Retro crimson & cream horizontal bakery ribbon stripe + oval emblem
+    crimson = (204, 38, 62)
+    d.rectangle([7, 13, 56, 18], fill=crimson)
+    d.line([(7, 12), (56, 12)], fill=white_cream)
+    d.line([(7, 19), (56, 19)], fill=white_cream)
+    d.ellipse([18, 7, 45, 24], fill=white_cream, outline=crimson)
+    d.ellipse([20, 9, 43, 22], fill=crimson)
+    # Crisp cream bakery lettering/donut emblem inside oval
+    d.ellipse([23, 12, 29, 18], fill=(248, 172, 196), outline=white_cream)
+    d.point((26, 15), fill=crimson)
+    d.rectangle([32, 13, 40, 14], fill=white_cream)
+    d.rectangle([32, 16, 38, 17], fill=(255, 222, 92))
+
+    # BL: Bakery-pink side wall bevel, lid shadow & crisp cream inner crease strip
+    d.rectangle([0, 32, 31, 63], outline=(196, 114, 144))
+    d.rectangle([1, 33, 30, 35], fill=(214, 126, 158))  # lid overhang lip shadow
+    d.line([(1, 36), (30, 36)], fill=(255, 196, 216))
+    # Subtle side fold line
+    d.line([(15, 36), (15, 57)], fill=(222, 138, 168))
+    # Crisp cream inner cardboard crease strip near bottom (y=58..61)
+    d.rectangle([1, 58, 30, 61], fill=(246, 236, 218))
+    d.line([(1, 58), (30, 58)], fill=(208, 146, 164))
+    d.line([(1, 62), (30, 62)], fill=(216, 132, 162))
+
+    # BR LEFT sprinkles (strictly within x=33..46, y=34..49): yellow, cyan, white, red
+    strawberry_sprinkles = [
+        (34, 35, 36, 35, (255, 224, 52)),
+        (41, 36, 43, 37, (44, 232, 236)),
+        (36, 39, 37, 41, (254, 252, 248)),
+        (43, 40, 45, 40, (232, 38, 50)),
+        (34, 44, 36, 45, (44, 232, 236)),
+        (39, 43, 41, 44, (255, 224, 52)),
+        (43, 45, 45, 46, (254, 252, 248)),
+        (36, 47, 38, 47, (232, 38, 50)),
+        (41, 48, 42, 49, (255, 224, 52)),
+    ]
+    for x0, y0, x1, y1, col in strawberry_sprinkles:
+        d.line([(x0, y0), (x1, y1)], fill=col)
+
+    # BR RIGHT sprinkles (strictly within x=49..62, y=34..49): vibrant yellow & teal
+    choco_sprinkles = [
+        (50, 35, 52, 36, (255, 224, 54)),
+        (57, 35, 59, 35, (38, 224, 214)),
+        (53, 39, 55, 40, (38, 224, 214)),
+        (59, 39, 61, 40, (255, 224, 54)),
+        (50, 43, 52, 43, (38, 224, 214)),
+        (55, 44, 57, 45, (255, 224, 54)),
+        (60, 44, 61, 46, (38, 224, 214)),
+        (52, 47, 54, 48, (255, 224, 54)),
+        (57, 48, 59, 48, (38, 224, 214)),
+    ]
+    for x0, y0, x1, y1, col in choco_sprinkles:
+        d.line([(x0, y0), (x1, y1)], fill=col)
+
+    return img
+
+
+def make_desk_lamp() -> Image.Image:
+    """Vintage 90s emerald-glass & brass banker's desk lamp atlas (64x64).
+    TL (x=0..31, y=0..31): Polished vintage banker's brass w/ gold specular streaks & bronze shadow.
+    TR (x=32..63, y=0..31): Iconic emerald-green cased glass cowl shade exterior.
+    BL (x=0..31, y=32..63): Warm glowing creamy-white glass underside & soft incandescent amber glow.
+    BR (x=32..63, y=32..63): Dark bronze felt base pad & vintage brass switch/pull-chain detail.
+    """
+    img = Image.new("RGB", (64, 64), (214, 174, 68))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Polished vintage banker's brass (214, 174, 68)
+    for y in range(32):
+        for x in range(32):
+            cyl = math.sin((x / 31.0) * math.pi)
+            wave = int(math.sin(y * 0.24 + x * 0.16) * 8)
+            if x in (8, 9, 10):
+                # Bright gold specular streak (252, 230, 134)
+                r, g, b = (255, 246, 192) if x == 9 else (252, 230, 134)
+            elif x in (17, 18):
+                # Antique bronze reflection shadow (132, 96, 28)
+                r, g, b = 132 + wave // 2, 96 + wave // 2, 28
+            elif x in (23, 24):
+                r, g, b = 246, 220, 118
+            elif x in (0, 1, 30, 31):
+                r, g, b = 132, 96, 28
+            else:
+                r = int(172 + cyl * 52) + wave
+                g = int(134 + cyl * 48) + wave
+                b = int(40 + cyl * 34) + wave // 2
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # TR (x=32..63, y=0..31): Iconic emerald-green cased glass cowl shade exterior (20, 138, 72)
+    for y in range(32):
+        for x in range(32, 64):
+            lx = x - 32
+            if y in (0, 1, 29, 30, 31):
+                # Deep forest rim (12, 76, 38)
+                r, g, b = 12, 76, 38
+            elif y in (7, 8, 9, 10):
+                # Glossy curved mint highlight band (74, 212, 128)
+                if y == 8 and 4 <= lx <= 27:
+                    r, g, b = 148, 242, 182
+                else:
+                    r, g, b = 74, 212, 128
+            elif y in (6, 11):
+                r, g, b = 44, 174, 98
+            else:
+                curve = int(math.sin((y / 31.0) * math.pi) * 24)
+                sheen = int(math.sin(lx * 0.18) * 6)
+                r = 16 + curve // 3 + sheen // 2
+                g = 114 + curve + sheen
+                b = 58 + curve // 2 + sheen // 2
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BL (x=0..31, y=32..63): Warm glowing creamy-white glass underside & soft incandescent amber glow
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32):
+            dist = min(1.0, math.hypot((x - 15.5) / 17.0, (ly - 15.5) / 17.0))
+            # (255, 246, 206) center -> (248, 214, 122) outer incandescent amber
+            r = int(255 * (1.0 - dist) + 244 * dist)
+            g = int(246 * (1.0 - dist) + 204 * dist)
+            b = int(206 * (1.0 - dist) + 108 * dist)
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BR (x=32..63, y=32..63): Dark bronze felt base pad (56, 42, 24)
+    for y in range(32, 64):
+        for x in range(32, 64):
+            felt = ((x * 13 + y * 29) % 5 - 2) * 3
+            px[x, y] = (_clamp8(56 + felt), _clamp8(42 + felt), _clamp8(24 + felt))
+
+    d = ImageDraw.Draw(img)
+    # TL subtle brass molding trim lines
+    d.line([(0, 0), (31, 0)], fill=(132, 96, 28))
+    d.line([(0, 31), (31, 31)], fill=(132, 96, 28))
+    # TR crisp emerald rim accent
+    d.line([(32, 2), (63, 2)], fill=(38, 166, 92))
+    d.line([(32, 28), (63, 28)], fill=(16, 98, 52))
+    # BL soft warm edge frame
+    d.rectangle([0, 32, 31, 63], outline=(218, 172, 82))
+    # BR dark bronze rim + brass beaded pull-chain & vintage switch detail
+    d.rectangle([32, 32, 63, 63], outline=(34, 24, 14))
+    d.rectangle([34, 34, 61, 61], outline=(78, 58, 34))
+    # Brass pull-chain vertical beads along x=42
+    for by in range(36, 56, 4):
+        d.ellipse([40, by, 43, by + 3], fill=(214, 174, 68), outline=(124, 88, 24))
+        d.point((41, by + 1), fill=(255, 242, 168))
+    # Brass acorn finial pull at bottom of chain
+    d.rectangle([40, 56, 43, 60], fill=(228, 188, 76), outline=(124, 88, 24))
+    d.point((41, 57), fill=(255, 242, 168))
+    # Vintage brass rotary switch medallion at x=53, y=47
+    d.ellipse([49, 43, 57, 51], fill=(214, 174, 68), outline=(112, 78, 22))
+    d.ellipse([51, 45, 55, 49], fill=(252, 230, 134))
+    d.line([(50, 47), (56, 47)], fill=(128, 92, 26))
+
+    return img
+
+
+def make_lava_lamp() -> Image.Image:
+    """90s retro glowing lava lamp atlas (64x64).
+    TL (x=0..31, y=0..31): Brushed anodized silver-chrome rocket base & pointed metal cap.
+    TR (x=32..63, y=0..31): Deep metallic indigo/chrome collar ring & base trim.
+    BOT (x=0..63, y=32..63): Full wrap-around glowing cyan-turquoise liquid bottle w/ hot-magenta lava blobs & glass glint!
+    """
+    img = Image.new("RGB", (64, 64), (192, 200, 212))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Brushed anodized silver-chrome rocket base & cap (192, 200, 212)
+    for y in range(32):
+        lathe = ((y * 7) % 3 - 1) * 4
+        for x in range(32):
+            if x in (8, 9, 10, 11):
+                # Gleaming vertical specular stripe (248, 252, 255)
+                r, g, b = 248, 252, 255
+            elif x in (7, 12):
+                r, g, b = 224 + lathe, 230 + lathe, 240 + lathe
+            elif x in (17, 18, 19):
+                # Charcoal anodized reflection shadow (94, 102, 118)
+                r, g, b = 94 + lathe, 102 + lathe, 118 + lathe
+            elif x in (23, 24):
+                r, g, b = 232 + lathe, 238 + lathe, 246 + lathe
+            elif x in (0, 1, 30, 31):
+                r, g, b = 104, 112, 128
+            else:
+                cyl = math.sin((x / 31.0) * math.pi)
+                v = int(152 + cyl * 50) + lathe
+                r, g, b = v - 6, v, v + 12
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # TR (x=32..63, y=0..31): Deep metallic indigo/chrome collar ring & base trim (58, 66, 94)
+    for y in range(32):
+        for x in range(32, 64):
+            lx = x - 32
+            if y in (0, 1, 2, 29, 30, 31):
+                # Bright silver chrome lip trim
+                v = 244 if y in (1, 30) else 188
+                px[x, y] = (v - 4, v, _clamp8(v + 8))
+            else:
+                cyl = math.sin((lx / 31.0) * math.pi)
+                spec = 42 if lx in (9, 10, 11) else (-18 if lx in (18, 19) else 0)
+                r = int(42 + cyl * 24) + spec
+                g = int(48 + cyl * 28) + spec
+                b = int(72 + cyl * 34) + spec
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BOT (x=0..63, y=32..63): Full wrap-around glowing 90s glass bottle!
+    # Luminous electric cyan-turquoise liquid (24,206,224) -> (44,142,218)
+    # Floating glowing hot-magenta lava wax blobs (248,48,162) w/ bright pink-white cores (255,168,224)
+    blobs = [
+        (13.0, 44.0, 5.2, 6.2),   # large rising blob
+        (26.0, 53.0, 6.0, 4.4),   # mid-low floating blob
+        (37.0, 40.0, 4.4, 4.8),   # upper hovering blob
+        (49.0, 49.0, 5.4, 5.8),   # large curved blob
+        (58.0, 41.0, 3.2, 3.4),   # small drifting droplet
+        (5.0, 55.0, 4.6, 4.0),    # warm lower droplet
+        (20.0, 37.0, 2.8, 2.8),   # tiny top wax bead
+    ]
+    for y in range(32, 64):
+        ly = y - 32
+        t = ly / 31.0
+        for x in range(64):
+            # Base electric cyan-turquoise liquid gradient
+            r = int(24 * (1.0 - t) + 44 * t)
+            g = int(206 * (1.0 - t) + 142 * t)
+            b = int(224 * (1.0 - t) + 218 * t)
+
+            # Smooth metaball field for organic lava wax blobs + resting bottom wax pool
+            field = 0.0
+            for bx, by, rx_b, ry_b in blobs:
+                # Wrap horizontally for seamless bottle wrap-around!
+                dx = min(abs(x - bx), 64.0 - abs(x - bx))
+                dy = y - by
+                d2 = (dx / rx_b) ** 2 + (dy / ry_b) ** 2
+                field += 1.0 / (d2 + 0.18)
+            # Resting bottom lava wax pool wave
+            pool_h = 59.5 + math.sin(x * 0.25) * 1.4
+            if y >= pool_h:
+                field += 1.8
+
+            if field >= 1.55:
+                # Bright glowing pink-white core (255, 168, 224)
+                r, g, b = 255, 168, 224
+            elif field >= 1.05:
+                # Hot-magenta neon lava wax body (248, 48, 162)
+                r, g, b = 248, 48, 162
+            elif field >= 0.88:
+                # Crisp deep magenta rim for 3D pop
+                r, g, b = 186, 26, 128
+            elif field >= 0.72:
+                # Soft glowing magenta-cyan halo bloom in liquid
+                r = _clamp8(int(r * 0.65 + 224 * 0.35))
+                g = _clamp8(int(g * 0.65 + 98 * 0.35))
+                b = _clamp8(int(b * 0.65 + 206 * 0.35))
+
+            # Crisp vertical white glass reflection glint stripes!
+            if x in (9, 10) and 34 <= y <= 61:
+                if x == 9:
+                    r, g, b = _clamp8(int(r * 0.25 + 255 * 0.75)), _clamp8(int(g * 0.25 + 255 * 0.75)), _clamp8(int(b * 0.25 + 255 * 0.75))
+                else:
+                    r, g, b = _clamp8(int(r * 0.55 + 240 * 0.45)), _clamp8(int(g * 0.55 + 252 * 0.45)), _clamp8(int(b * 0.55 + 255 * 0.45))
+            elif x == 42 and 35 <= y <= 60:
+                r, g, b = _clamp8(int(r * 0.55 + 236 * 0.45)), _clamp8(int(g * 0.55 + 252 * 0.45)), _clamp8(int(b * 0.55 + 255 * 0.45))
+
+            px[x, y] = (r, g, b)
+
+    return img
+
+
+def make_pc_tower() -> Image.Image:
+    """Classic 1995 Pentium 90 beige PC tower atlas (64x64).
+    TL (x=0..31, y=0..31): Classic putty-beige PC steel case top/sides w/ panel seams & top highlight.
+    TR (x=32..63, y=0..31): Detailed PC tower FRONT BEZEL (CD-ROM, floppy w/ LED, '90' Turbo LED, switches, P90 badge, vents).
+    BL (x=0..31, y=32..63): Rear steel I/O backplane (PSU fan grille, dark port cutouts & PCI brackets).
+    BR (x=32..63, y=32..63): Recessed beige drive-bay plastic & dark vent slats w/ green/amber LED pips.
+    """
+    img = Image.new("RGB", (64, 64), (212, 204, 184))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Putty-beige PC steel case top/sides (212, 204, 184)
+    for y in range(32):
+        for x in range(32):
+            coat = ((x * 7 + y * 11) % 3 - 1) * 2
+            px[x, y] = (_clamp8(212 + coat), _clamp8(204 + coat), _clamp8(184 + coat))
+
+    # BL (x=0..31, y=32..63): Rear steel I/O backplane (156, 158, 154)
+    for y in range(32, 64):
+        for x in range(32):
+            steel = ((x * 5 + y * 13) % 3 - 1) * 3
+            px[x, y] = (_clamp8(156 + steel), _clamp8(158 + steel), _clamp8(154 + steel))
+
+    # BR (x=32..63, y=32..63): Recessed beige drive-bay plastic (176, 168, 148)
+    for y in range(32, 64):
+        for x in range(32, 64):
+            coat = ((x * 9 + y * 15) % 3 - 1) * 2
+            px[x, y] = (_clamp8(176 + coat), _clamp8(168 + coat), _clamp8(148 + coat))
+
+    d = ImageDraw.Draw(img)
+
+    # TL: Case panel seams & crisp top highlight
+    d.rectangle([0, 0, 31, 31], outline=(164, 156, 138))
+    d.line([(1, 1), (30, 1)], fill=(232, 226, 208))
+    d.line([(1, 1), (1, 30)], fill=(232, 226, 208))
+    d.line([(5, 1), (5, 30)], fill=(172, 164, 146))
+    d.line([(6, 1), (6, 30)], fill=(228, 222, 204))
+    d.rectangle([9, 10, 26, 24], outline=(186, 178, 160))
+
+    # TR (x=32..63, y=0..31): Detailed 1995 PC tower FRONT BEZEL
+    d.rectangle([32, 0, 63, 31], fill=(212, 204, 184), outline=(142, 134, 118))
+    d.line([(33, 1), (62, 1)], fill=(234, 228, 210))
+    d.line([(33, 1), (33, 30)], fill=(230, 224, 206))
+
+    # Top 5.25" CD-ROM drive bay (x=35..60, y=2..7)
+    d.rectangle([35, 2, 60, 7], fill=(196, 188, 168), outline=(126, 120, 106))
+    d.rectangle([37, 3, 55, 5], fill=(216, 210, 192), outline=(138, 132, 118))  # CD tray door
+    d.point((37, 6), fill=(44, 44, 48))     # headphone jack
+    d.point((41, 6), fill=(52, 236, 94))    # green CD activity LED
+    d.rectangle([57, 5, 59, 6], fill=(154, 148, 134))  # eject button
+
+    # 3.5" floppy drive bay (x=35..60, y=9..13)
+    d.rectangle([35, 9, 60, 13], fill=(192, 184, 164), outline=(126, 120, 106))
+    d.line([(38, 11), (54, 11)], fill=(42, 42, 46))  # floppy disk slot
+    d.rectangle([45, 10, 47, 12], fill=(42, 42, 46))  # center notch
+    d.point((37, 12), fill=(52, 238, 92))             # green floppy LED
+    d.rectangle([56, 11, 58, 12], fill=(224, 218, 200))  # floppy eject button
+
+    # Glowing green digital "90" Turbo MHz LED on black window (x=35..44, y=15..20)
+    d.rectangle([35, 15, 44, 20], fill=(18, 24, 20), outline=(118, 112, 98))
+    led_g = (56, 248, 102)
+    # Mini 3x4 pixel "9" at x=36..38 and "0" at x=40..42
+    for rx, ry in (
+        (36, 16), (37, 16), (38, 16), (36, 17), (38, 17), (36, 18), (37, 18), (38, 18), (38, 19),
+        (40, 16), (41, 16), (42, 16), (40, 17), (42, 17), (40, 18), (42, 18), (40, 19), (41, 19), (42, 19),
+    ):
+        px[rx, ry] = led_g
+
+    # Big tactile Power & Turbo switches (x=46..53, y=15..20)
+    d.rectangle([46, 15, 49, 20], fill=(234, 228, 212), outline=(112, 106, 94))
+    d.point((47, 16), fill=(228, 52, 48))   # red power indicator
+    d.rectangle([51, 15, 53, 18], fill=(186, 178, 160), outline=(108, 102, 90))  # Turbo button
+    d.point((52, 19), fill=(248, 184, 42))  # amber HDD LED
+
+    # Blue/gold "P90" case badge (x=55..60, y=15..20)
+    d.rectangle([55, 15, 60, 20], fill=(32, 82, 184), outline=(244, 238, 222))
+    d.line([(56, 18), (59, 18)], fill=(248, 206, 54))
+    d.point((56, 16), fill=(255, 255, 255))
+    d.point((58, 16), fill=(255, 255, 255))
+
+    # Lower horizontal intake vent louvers (x=35..60, y=22..29)
+    for vy in (22, 24, 26, 28):
+        d.line([(35, vy), (60, vy)], fill=(52, 50, 46))
+        d.line([(35, vy + 1), (60, vy + 1)], fill=(184, 176, 158))
+
+    # BL: Rear I/O backplane details
+    d.rectangle([0, 32, 31, 63], outline=(96, 98, 96))
+    # PSU fan grille (x=3..14, y=35..46)
+    d.ellipse([3, 35, 14, 46], fill=(34, 36, 40), outline=(112, 114, 112))
+    d.line([(4, 40), (13, 40)], fill=(96, 98, 98))
+    d.line([(8, 36), (8, 45)], fill=(96, 98, 98))
+    d.ellipse([7, 39, 10, 42], fill=(64, 66, 70))
+    # Black AC power socket & red voltage toggle
+    d.rectangle([18, 36, 26, 41], fill=(28, 30, 34), outline=(102, 104, 102))
+    d.rectangle([20, 38, 24, 39], fill=(168, 172, 178))
+    d.rectangle([20, 43, 24, 45], fill=(208, 42, 46))
+    # Dark I/O port cutouts (keyboard DIN + teal/magenta parallel/serial ports)
+    d.ellipse([4, 48, 8, 51], fill=(32, 34, 38))
+    d.rectangle([11, 48, 20, 50], fill=(186, 48, 126), outline=(42, 44, 48))
+    d.rectangle([22, 48, 28, 50], fill=(34, 158, 154), outline=(42, 44, 48))
+    # PCI expansion slot brackets (y=53..61)
+    for bx in range(4, 28, 4):
+        d.rectangle([bx, 53, bx + 2, 61], fill=(186, 188, 184), outline=(88, 90, 88))
+        d.line([(bx + 1, 55), (bx + 1, 59)], fill=(48, 50, 54))
+
+    # BR: Recessed beige drive-bay plastic, dark vent slats & LED pips
+    d.rectangle([32, 32, 63, 63], outline=(112, 106, 92))
+    d.line([(33, 33), (62, 33)], fill=(198, 190, 172))
+    for sy in range(36, 57, 4):
+        d.rectangle([35, sy, 60, sy + 1], fill=(54, 52, 48))
+        d.line([(35, sy + 2), (60, sy + 2)], fill=(194, 186, 166))
+    # Crisp green & amber drive-bay status LED pips
+    d.rectangle([36, 59, 39, 61], fill=(52, 238, 96), outline=(42, 44, 40))
+    d.rectangle([42, 59, 45, 61], fill=(248, 178, 42), outline=(42, 44, 40))
+
+    return img
+
+
+def make_printer() -> Image.Image:
+    """90s putty-beige desktop inkjet printer atlas (64x64).
+    TL (x=0..31, y=0..31): Putty-beige molded inkjet chassis w/ taupe accent stripe & top bevel highlight.
+    TR (x=32..63, y=0..31): Front control panel & dark output mouth (Ready/Jam LEDs, buttons, DeskJet bar).
+    BL (x=0..31, y=32..63): Crisp bright white printer paper sheet w/ neat dark-blue/teal chart & text lines.
+    BR (x=32..63, y=32..63): Dark slate-grey paper-tray plastic & ribbed feed rollers.
+    """
+    img = Image.new("RGB", (64, 64), (214, 208, 192))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Putty-beige molded inkjet chassis (214, 208, 192)
+    for y in range(32):
+        for x in range(32):
+            coat = ((x * 7 + y * 13) % 3 - 1) * 2
+            px[x, y] = (_clamp8(214 + coat), _clamp8(208 + coat), _clamp8(192 + coat))
+
+    # BR (x=32..63, y=32..63): Dark slate-grey paper-tray plastic & ribbed feed rollers (88, 92, 98)
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32, 64):
+            lx = x - 32
+            if ly % 3 == 0:
+                r, g, b = 64, 68, 74
+            elif ly % 3 == 1:
+                r, g, b = 108, 112, 118
+            else:
+                r, g, b = 88, 92, 98
+            # Twin dark rubber pickup roller sleeves at x=38..44 and x=51..57
+            if (6 <= lx <= 12 or 19 <= lx <= 25) and 6 <= ly <= 25:
+                knurl = 10 if (ly % 2 == 0) else -8
+                r, g, b = 44 + knurl, 46 + knurl, 52 + knurl
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    d = ImageDraw.Draw(img)
+
+    # TL: Top bevel highlight, lid seam & taupe accent stripe (152, 146, 134)
+    d.rectangle([0, 0, 31, 31], outline=(146, 140, 128))
+    d.line([(1, 1), (30, 1)], fill=(238, 234, 222))
+    d.line([(1, 1), (1, 30)], fill=(234, 230, 218))
+    d.rectangle([1, 18, 30, 22], fill=(152, 146, 134))
+    d.line([(1, 18), (30, 18)], fill=(122, 116, 106))
+    d.line([(1, 23), (30, 23)], fill=(232, 226, 212))
+
+    # TR (x=32..63, y=0..31): Front control panel & dark output mouth
+    d.rectangle([32, 0, 63, 31], fill=(214, 208, 192), outline=(142, 136, 124))
+    d.line([(33, 1), (62, 1)], fill=(238, 234, 222))
+    # 90s cyan/blue "DeskJet" branding bar (x=35..49, y=4..8)
+    d.rectangle([35, 4, 49, 6], fill=(32, 92, 186))
+    d.rectangle([35, 7, 49, 8], fill=(38, 198, 214))
+    d.line([(37, 5), (47, 5)], fill=(236, 242, 250))
+
+    # Control panel cluster (x=51..61, y=3..14)
+    d.rectangle([51, 3, 61, 14], fill=(74, 78, 86), outline=(52, 56, 62))
+    # Glowing teal/green Ready LED + amber Jam LED
+    d.rectangle([53, 5, 55, 6], fill=(44, 236, 138))
+    d.rectangle([58, 5, 59, 6], fill=(248, 172, 36))
+    # Grey Feed & Power buttons
+    d.rectangle([53, 9, 56, 12], fill=(182, 186, 192), outline=(44, 46, 52))
+    d.rectangle([57, 9, 60, 12], fill=(156, 160, 168), outline=(44, 46, 52))
+
+    # Wide dark slate-grey paper output mouth slot (x=34..61, y=16..28)
+    d.rectangle([34, 16, 61, 28], fill=(32, 36, 42), outline=(118, 122, 128))
+    d.line([(35, 17), (60, 17)], fill=(18, 20, 24))
+    d.rectangle([36, 24, 59, 27], fill=(64, 68, 76))  # output tray lip
+    d.line([(36, 24), (59, 24)], fill=(132, 136, 144))
+
+    # BL (x=0..31, y=32..63): Crisp bright white printer paper sheet (248, 248, 242)
+    d.rectangle([0, 32, 31, 63], fill=(248, 248, 242))
+    # Subtle paper edge shadow
+    d.line([(0, 62), (31, 62)], fill=(208, 210, 204))
+    d.line([(0, 63), (31, 63)], fill=(186, 188, 182))
+    d.line([(30, 32), (30, 63)], fill=(214, 216, 210))
+    d.line([(31, 32), (31, 63)], fill=(188, 190, 184))
+    # Neat dark-blue/teal printed report header, text lines & bar chart
+    d.rectangle([4, 35, 26, 38], fill=(28, 88, 148))
+    d.line([(4, 39), (26, 39)], fill=(38, 178, 184))
+    for ty, tx1 in ((42, 24), (45, 21), (48, 25)):
+        d.line([(4, ty), (tx1, ty)], fill=(58, 66, 82))
+    # Crisp printed bar chart on lower half (y=51..59)
+    d.line([(4, 59), (26, 59)], fill=(86, 94, 108))
+    for bx, bh, col in ((6, 4, (36, 176, 182)), (11, 7, (32, 92, 186)), (16, 5, (218, 56, 72)), (21, 8, (36, 176, 182))):
+        d.rectangle([bx, 59 - bh, bx + 3, 58], fill=col)
+
+    # BR border
+    d.rectangle([32, 32, 63, 63], outline=(46, 50, 56))
+
+    return img
+
+
+def make_shopping_basket() -> Image.Image:
+    """90s cherry-red supermarket shopping basket atlas (64x64).
+    TL (x=0..31, y=0..31): Vibrant cherry-red molded plastic rim & solid frame.
+    TR (x=32..63, y=0..31): Red plastic ventilated side-wall lattice + white/yellow store emblem plaque.
+    BL (x=0..31, y=32..63): Red molded waffle-grid basket floor.
+    BR (x=32..63, y=32..63): Shiny chrome wire carrying handles & dark charcoal comfort grip sleeves.
+    """
+    img = Image.new("RGB", (64, 64), (216, 36, 44))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Vibrant cherry-red molded plastic rim & solid frame (216, 36, 44)
+    for y in range(32):
+        cyl = math.sin((y / 31.0) * math.pi)
+        for x in range(32):
+            if y in (5, 6, 7):
+                r, g, b = 248, 86, 88
+                if y == 6:
+                    r, g, b = 255, 134, 132
+            elif y in (0, 1, 28, 29, 30, 31):
+                r, g, b = 146, 18, 26
+            else:
+                r = _clamp8(int(196 + cyl * 30))
+                g = _clamp8(int(28 + cyl * 16))
+                b = _clamp8(int(34 + cyl * 16))
+            px[x, y] = (r, g, b)
+
+    # BR (x=32..63, y=32..63): Shiny chrome wire handles (214, 220, 228) & dark charcoal grip sleeve (48, 52, 60)
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32, 64):
+            lx = x - 32
+            if 10 <= ly <= 21:
+                # Dark charcoal molded comfort grip sleeve band (48, 52, 60)
+                if ly in (12, 13):
+                    r, g, b = 86, 92, 102
+                elif ly in (10, 21):
+                    r, g, b = 26, 28, 34
+                else:
+                    rib = 10 if (lx % 3 == 0) else -6
+                    r, g, b = 48 + rib, 52 + rib, 60 + rib
+            else:
+                # Shiny chrome carrying handle wire
+                sub = ly if ly < 10 else (ly - 22)
+                if sub in (3, 4):
+                    r, g, b = 250, 252, 255
+                elif sub in (0, 8, 9):
+                    r, g, b = 116, 124, 138
+                else:
+                    wave = int(math.sin(lx * 0.25) * 10)
+                    r, g, b = 214 + wave, 220 + wave, 228 + wave
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    d = ImageDraw.Draw(img)
+
+    # TL subtle rim bevel
+    d.rectangle([0, 0, 31, 31], outline=(146, 18, 26))
+
+    # TR (x=32..63, y=0..31): Red plastic ventilated side-wall lattice + store emblem plaque
+    d.rectangle([32, 0, 63, 31], fill=(216, 36, 44), outline=(146, 18, 26))
+    d.rectangle([32, 1, 63, 3], fill=(248, 86, 88))
+    d.rectangle([32, 28, 63, 30], fill=(158, 22, 30))
+    # Crisp dark recessed rectangular vent slots (78, 16, 22)
+    for row_y in (6, 12, 18, 23):
+        for col_x in range(34, 60, 5):
+            d.rectangle([col_x, row_y, col_x + 3, row_y + 3], fill=(78, 16, 22))
+            d.line([(col_x, row_y), (col_x + 3, row_y)], fill=(48, 10, 14))
+            d.line([(col_x, row_y + 4), (col_x + 3, row_y + 4)], fill=(242, 74, 78))
+    # Small white/yellow store emblem plaque centered at x=41..54, y=10..20
+    d.rectangle([41, 10, 54, 20], fill=(248, 246, 238), outline=(146, 18, 26))
+    d.rectangle([42, 11, 53, 14], fill=(252, 214, 48))
+    d.line([(43, 16), (52, 16)], fill=(216, 36, 44))
+    d.line([(44, 18), (51, 18)], fill=(36, 86, 178))
+
+    # BL (x=0..31, y=32..63): Red molded waffle-grid basket floor (188, 28, 36)
+    d.rectangle([0, 32, 31, 63], fill=(188, 28, 36), outline=(126, 16, 24))
+    for gy in range(34, 61, 5):
+        for gx in range(2, 29, 5):
+            d.rectangle([gx, gy, gx + 2, gy + 2], fill=(108, 16, 22))
+            d.point((gx + 3, gy + 3), fill=(236, 68, 72))
+
+    return img
+
+
+def make_loft_bed() -> Image.Image:
+    """90s dorm loft bed wood, tartan plaid & pillow atlas (64x64).
+    TL (x=0..31, y=0..31): Warm honey-pine dorm loft wood w/ crisp grain, dowel bolt heads & bevel trim.
+    TR (x=32..63, y=0..31): Cozy 90s flannel tartan plaid mattress top (forest-teal, burgundy, mustard, cream).
+    BL (x=0..31, y=32..63): Quilted cream mattress side ticking w/ pale blue-grey piping & diamond stitches.
+    BR TOP (x=32..63, y=32..47): Pastel sky-blue/cream folded pillow fabric.
+    BR BOT (x=32..63, y=48..63): Darker underside pine slats.
+    """
+    img = Image.new("RGB", (64, 64), (192, 142, 82))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Warm honey-pine dorm loft wood (192, 142, 82)
+    for y in range(32):
+        for x in range(32):
+            grain = int(math.sin(y * 0.72 + math.sin(x * 0.18) * 1.4) * 9 + math.sin(y * 2.1) * 3)
+            px[x, y] = (
+                _clamp8(192 + grain),
+                _clamp8(142 + int(grain * 0.80)),
+                _clamp8(82 + int(grain * 0.56)),
+            )
+
+    # TR (x=32..63, y=0..31): Cozy 90s flannel tartan plaid mattress top
+    # Forest-teal (32,112,114) + burgundy-red (176,46,58) + mustard-gold (232,188,68) + cream (242,234,212)
+    for y in range(32):
+        py = y % 16
+        for x in range(32, 64):
+            px_m = (x - 32) % 16
+            twill = 5 if ((x + y) % 2 == 0) else -5
+            in_bx = 0 <= px_m <= 4
+            in_by = 0 <= py <= 4
+            is_cream = (px_m == 2 or py == 2)
+            is_mustard = (px_m == 10 or py == 10)
+            if is_cream and ((x + y) % 2 == 0 or (px_m == 2 and py == 2)):
+                r, g, b = 242, 234, 212
+            elif is_mustard:
+                r, g, b = 232, 188, 68
+            elif in_bx and in_by:
+                # Deep burgundy-plum woven intersection
+                r, g, b = 128, 38, 52
+            elif in_bx or in_by:
+                # Burgundy-red flannel band blended cleanly over teal
+                if (x + y) % 2 == 0:
+                    r, g, b = 176, 46, 58
+                else:
+                    r, g, b = 112, 68, 80
+            else:
+                # Deep forest-teal base field
+                r, g, b = 32, 112, 114
+            px[x, y] = (_clamp8(r + twill), _clamp8(g + twill), _clamp8(b + twill))
+
+    # BL (x=0..31, y=32..63): Quilted cream mattress side ticking (236, 232, 218)
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32):
+            weave = 2 if ((x + y) % 2 == 0) else -2
+            r, g, b = 236 + weave, 232 + weave, 218 + weave
+            # Subtle diamond quilt stitching lines every 10px
+            if 4 <= ly <= 27 and ((x + ly) % 10 == 0 or (x - ly) % 10 == 0):
+                if (x + ly) % 2 == 0:
+                    r, g, b = 188, 194, 196
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BR TOP (x=32..63, y=32..47): Pastel sky-blue/cream folded pillow fabric (186, 214, 232)
+    for y in range(32, 48):
+        ly = y - 32
+        fold = int(math.sin((ly / 15.0) * math.pi) * 14)
+        for x in range(32, 64):
+            lx = x - 32
+            weave = 3 if ((x + y) % 2 == 0) else -3
+            if lx % 8 == 0:
+                # Subtle cream pinstripe on pillowcase
+                r, g, b = 238, 234, 222
+            else:
+                r, g, b = 182 + fold + weave, 210 + fold + weave, 228 + fold + weave
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BR BOT (x=32..63, y=48..63): Darker underside pine slats (136, 94, 48)
+    for y in range(48, 64):
+        ly = y - 48
+        for x in range(32, 64):
+            if ly % 4 == 0:
+                # Dark shadow gap between slats
+                px[x, y] = (62, 40, 20)
+            else:
+                grain = int(math.sin(ly * 1.1 + math.sin(x * 0.22) * 1.2) * 8)
+                lit = 12 if ly % 4 == 1 else (-10 if ly % 4 == 3 else 0)
+                px[x, y] = (
+                    _clamp8(136 + grain + lit),
+                    _clamp8(94 + int((grain + lit) * 0.78)),
+                    _clamp8(48 + int((grain + lit) * 0.56)),
+                )
+
+    d = ImageDraw.Draw(img)
+
+    # TL: Honey-pine bevel trim & recessed metallic dowel bolt heads
+    d.rectangle([0, 0, 31, 31], outline=(132, 90, 44))
+    d.line([(1, 1), (30, 1)], fill=(224, 178, 114))
+    d.line([(1, 1), (1, 30)], fill=(218, 172, 108))
+    for bx, by in ((5, 5), (26, 5), (5, 26), (26, 26)):
+        d.ellipse([bx - 1, by - 1, bx + 1, by + 1], fill=(168, 174, 182), outline=(88, 62, 32))
+        d.point((bx, by), fill=(62, 66, 74))
+
+    # BL: Pale blue-grey top/bottom mattress piping welt seams
+    d.rectangle([0, 32, 31, 34], fill=(154, 172, 190))
+    d.line([(0, 35), (31, 35)], fill=(120, 134, 150))
+    d.rectangle([0, 61, 31, 63], fill=(154, 172, 190))
+    d.line([(0, 60), (31, 60)], fill=(120, 134, 150))
+
+    # BR TOP: Crisp cream pillowcase hem & soft fold crease
+    d.rectangle([32, 32, 63, 47], outline=(132, 162, 186))
+    d.line([(33, 34), (62, 34)], fill=(242, 238, 226))
+    d.line([(33, 45), (62, 45)], fill=(138, 168, 192))
+
+    return img
+
+
+def make_conference_table() -> Image.Image:
+    """90s corporate polished walnut & chrome conference table atlas (64x64).
+    TOP (x=0..63, y=0..31): Polished dark walnut tabletop w/ inlaid gold/brass pinstripe & recessed cable hatch.
+    BL (x=0..31, y=32..63): Rich dark beveled walnut apron & underside wood.
+    BR (x=32..63, y=32..63): Sleek brushed gunmetal/chrome corporate pedestal steel & dark charcoal foot trim.
+    """
+    img = Image.new("RGB", (64, 64), (126, 72, 40))
+    px = img.load()
+
+    # TOP (x=0..63, y=0..31): Polished dark walnut tabletop (118,66,36) -> (146,86,48)
+    for y in range(32):
+        for x in range(64):
+            grain = int(
+                math.sin(y * 0.78 + math.sin(x * 0.11) * 1.6) * 11
+                + math.sin(y * 2.1 + x * 0.06) * 4
+            )
+            # Glossy diagonal lacquer sheen across executive tabletop
+            lacquer = int(math.exp(-(((x * 0.55 + y * 1.1) - 34.0) ** 2) / 90.0) * 26)
+            r = _clamp8(126 + grain + lacquer)
+            g = _clamp8(72 + int((grain + lacquer) * 0.72))
+            b = _clamp8(40 + int((grain + lacquer) * 0.50))
+            px[x, y] = (r, g, b)
+
+    # BL (x=0..31, y=32..63): Rich dark beveled walnut apron & underside wood (92, 50, 26)
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32):
+            grain = int(math.sin(ly * 0.85 + math.sin(x * 0.16) * 1.3) * 8)
+            if ly in (2, 3):
+                # Bevel sheen (152, 92, 52)
+                r, g, b = 152 + grain // 2, 92 + grain // 2, 52 + grain // 3
+            elif ly in (0, 1, 29, 30, 31):
+                r, g, b = 56, 28, 14
+            else:
+                r = 92 + grain
+                g = 50 + int(grain * 0.72)
+                b = 26 + int(grain * 0.50)
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BR (x=32..63, y=32..63): Sleek brushed gunmetal/chrome corporate pedestal steel (132, 140, 152)
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32, 64):
+            lx = x - 32
+            if ly >= 25:
+                # Dark charcoal foot trim (56, 60, 68)
+                rim = 14 if ly == 25 else (-10 if ly >= 30 else 0)
+                px[x, y] = (_clamp8(56 + rim), _clamp8(60 + rim), _clamp8(68 + rim))
+            else:
+                brush = ((x * 11 + y * 3) % 3 - 1) * 4
+                if lx in (9, 10, 11, 12):
+                    # Vertical brushed highlight (218, 224, 234) + specular line
+                    if lx == 10:
+                        r, g, b = 244, 248, 255
+                    else:
+                        r, g, b = 218 + brush, 224 + brush, 234 + brush
+                elif lx in (18, 19, 20):
+                    r, g, b = 82 + brush, 88 + brush, 98 + brush
+                elif lx in (24, 25):
+                    r, g, b = 192 + brush, 198 + brush, 210 + brush
+                else:
+                    cyl = math.sin((lx / 31.0) * math.pi)
+                    v = int(112 + cyl * 38) + brush
+                    r, g, b = v - 6, v, v + 12
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    d = ImageDraw.Draw(img)
+
+    # TOP: Crisp dark walnut edge bevel + inlaid warm gold/brass perimeter pinstripe border
+    d.rectangle([0, 0, 63, 31], outline=(62, 32, 16))
+    d.line([(1, 1), (62, 1)], fill=(168, 106, 64))
+    d.line([(1, 1), (1, 30)], fill=(162, 100, 60))
+    # Inlaid brass pinstripe at 3px inset
+    d.rectangle([3, 3, 60, 28], outline=(228, 188, 72))
+    d.line([(4, 3), (59, 3)], fill=(252, 226, 128))
+    d.rectangle([4, 4, 59, 27], outline=(84, 44, 22))
+
+    # Subtle central recessed corporate cable-management hatch (x=25..38, y=12..19)
+    d.rectangle([25, 12, 38, 19], fill=(48, 46, 44), outline=(212, 174, 68))
+    d.rectangle([26, 13, 37, 18], fill=(64, 62, 62))
+    d.line([(26, 15), (37, 15)], fill=(28, 28, 30))
+    d.rectangle([30, 14, 33, 16], fill=(164, 168, 174))
+
+    # BL: Subtle brass inlay accent line along apron
+    d.line([(2, 16 + 32), (29, 16 + 32)], fill=(208, 168, 62))
+    d.rectangle([0, 32, 31, 63], outline=(54, 28, 14))
+
+    # BR: Crisp pedestal border
+    d.rectangle([32, 32, 63, 63], outline=(42, 46, 54))
+
+    return img
+
+
+def make_mall_kiosk() -> Image.Image:
+    """90s Dead-Mall neon pavilion & kiosk atlas (64x64).
+    TL (x=0..31, y=0..31): Pastel-teal & cream terrazzo rooftop viewing deck tile.
+    TR (x=32..63, y=0..31): Iconic 90s Mall Neon Cornice Fascia (deep teal-plum, hot-magenta & gold neon tubes, chevrons).
+    BL (x=0..31, y=32..63): Sculpted pastel-teal fluted terrazzo column stone w/ cream flutes & gold capital collar.
+    BR (x=32..63, y=32..63): Warm cream stucco coffered soffit ceiling w/ warm gold molding.
+    """
+    img = Image.new("RGB", (64, 64), (176, 206, 202))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Pastel-teal & cream terrazzo rooftop viewing deck tile (176, 206, 202)
+    for y in range(32):
+        for x in range(32):
+            h = (x * 41 + y * 73 + (x ^ y) * 19) % 37
+            if h in (0, 14):
+                px[x, y] = (242, 236, 220)   # cream terrazzo chip
+            elif h == 7:
+                px[x, y] = (236, 142, 156)   # 90s coral-pink terrazzo chip
+            elif h in (21, 29):
+                px[x, y] = (96, 166, 162)    # deeper teal terrazzo chip
+            else:
+                n = ((x * 5 + y * 11) % 3 - 1) * 3
+                px[x, y] = (_clamp8(176 + n), _clamp8(206 + n), _clamp8(202 + n))
+
+    # TR (x=32..63, y=0..31): Deep teal-plum mall cornice fascia (38, 66, 86) w/ neon glow bloom
+    for y in range(32):
+        for x in range(32, 64):
+            r, g, b = 38, 66, 86
+            # Hot-magenta neon glow halo around y=6..7
+            dm = abs(y - 6.5)
+            if dm < 3.5:
+                glow = (1.0 - dm / 3.5) * 0.55
+                r = int(r * (1.0 - glow) + 244 * glow)
+                g = int(g * (1.0 - glow) + 54 * glow)
+                b = int(b * (1.0 - glow) + 158 * glow)
+            # Bright gold neon glow halo around y=24..25
+            dg = abs(y - 24.5)
+            if dg < 3.5:
+                glow = (1.0 - dg / 3.5) * 0.55
+                r = int(r * (1.0 - glow) + 252 * glow)
+                g = int(g * (1.0 - glow) + 208 * glow)
+                b = int(b * (1.0 - glow) + 62 * glow)
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BL (x=0..31, y=32..63): Sculpted pastel-teal fluted terrazzo column stone (96, 174, 168)
+    for y in range(32, 64):
+        for x in range(32):
+            flute = x % 6
+            grain = ((x * 7 + y * 13) % 3 - 1) * 3
+            if flute == 0:
+                # Deep teal recessed flute shadow
+                r, g, b = 54 + grain, 118 + grain, 116 + grain
+            elif flute == 1:
+                # Cream-lit vertical flute ridge (198, 204, 198)
+                r, g, b = 198 + grain, 204 + grain, 198 + grain
+            elif flute == 2:
+                r, g, b = 136 + grain, 194 + grain, 188 + grain
+            else:
+                r, g, b = 96 + grain, 174 + grain, 168 + grain
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BR (x=32..63, y=32..63): Warm cream stucco coffered soffit ceiling (224, 216, 200)
+    for y in range(32, 64):
+        for x in range(32, 64):
+            stucco = ((x * 11 + y * 19) % 5 - 2) * 3
+            px[x, y] = (_clamp8(224 + stucco), _clamp8(216 + stucco), _clamp8(200 + stucco))
+
+    d = ImageDraw.Draw(img)
+
+    # TL: Clean plaza deck border & subtle geometric tile seams
+    d.rectangle([0, 0, 31, 31], outline=(112, 156, 152))
+    d.rectangle([2, 2, 29, 29], outline=(238, 232, 214))
+    d.line([(15, 3), (15, 28)], fill=(138, 174, 170))
+    d.line([(3, 15), (28, 15)], fill=(138, 174, 170))
+    d.polygon([(15, 11), (19, 15), (15, 19), (11, 15)], fill=(96, 166, 162), outline=(242, 236, 220))
+
+    # TR: Glowing hot-magenta & gold neon light tubes + art-deco chevron trim!
+    d.rectangle([32, 0, 63, 2], fill=(24, 44, 62))
+    d.rectangle([32, 29, 63, 31], fill=(24, 44, 62))
+    # Hot-magenta neon tube (y=5..8)
+    d.rectangle([32, 5, 63, 8], fill=(244, 54, 158))
+    d.line([(32, 6), (63, 6)], fill=(255, 186, 228))
+    # Bright gold neon tube (y=23..26)
+    d.rectangle([32, 23, 63, 26], fill=(252, 208, 62))
+    d.line([(32, 24), (63, 24)], fill=(255, 248, 194))
+    # Art-deco repeating chevron trim across center fascia (y=12..19)
+    for cx in range(32, 64, 8):
+        d.line([(cx, 18), (cx + 4, 13), (min(63, cx + 8), 18)], fill=(86, 218, 210), width=1)
+        d.line([(cx, 19), (cx + 4, 14), (min(63, cx + 8), 19)], fill=(252, 208, 62), width=1)
+
+    # BL: Ornate gold capital collar band (y=32..37) & cream plinth base trim (y=60..63)
+    d.rectangle([0, 32, 31, 36], fill=(234, 188, 62))
+    d.line([(0, 33), (31, 33)], fill=(255, 234, 138))
+    d.line([(0, 36), (31, 36)], fill=(152, 110, 26))
+    d.line([(0, 37), (31, 37)], fill=(48, 92, 92))
+    d.rectangle([0, 60, 31, 63], fill=(198, 204, 198))
+    d.line([(0, 60), (31, 60)], fill=(234, 188, 62))
+    d.line([(0, 63), (31, 63)], fill=(112, 124, 122))
+
+    # BR: 2x2 recessed architectural coffered soffit ceiling grid w/ warm gold molding
+    d.rectangle([32, 32, 63, 63], outline=(168, 158, 142))
+    for cy0 in (35, 50):
+        for cx0 in (35, 50):
+            # Recessed coffer well
+            d.rectangle([cx0, cy0, cx0 + 10, cy0 + 10], fill=(188, 178, 160), outline=(226, 186, 78))
+            d.line([(cx0 + 1, cy0 + 1), (cx0 + 9, cy0 + 1)], fill=(144, 134, 118))
+            d.line([(cx0 + 1, cy0 + 1), (cx0 + 1, cy0 + 9)], fill=(144, 134, 118))
+            d.line([(cx0 + 1, cy0 + 9), (cx0 + 9, cy0 + 9)], fill=(242, 236, 222))
+            d.line([(cx0 + 9, cy0 + 1), (cx0 + 9, cy0 + 9)], fill=(242, 236, 222))
+            # Subtle warm recessed ceiling downlight pip
+            d.rectangle([cx0 + 4, cy0 + 4, cx0 + 6, cy0 + 6], fill=(255, 244, 204), outline=(218, 178, 76))
+
+    return img
+
+
 def main() -> None:
     textures = {
         # Re-balanced calm environment floors & walls
@@ -3131,6 +4550,20 @@ def main() -> None:
         "prop_ironing_board.png": make_ironing_board(),
         "prop_pallet_wood.png": make_pallet_wood(),
         "prop_display_pyramid.png": make_display_pyramid(),
+        # 13 Sprint 5 sculpted prop & furniture atlas textures
+        "prop_paperclip.png": make_paperclip(),
+        "prop_tamagotchi.png": make_tamagotchi(),
+        "prop_cassette.png": make_cassette(),
+        "prop_game_cart.png": make_game_cart(),
+        "prop_donut_box.png": make_donut_box(),
+        "prop_desk_lamp.png": make_desk_lamp(),
+        "prop_lava_lamp.png": make_lava_lamp(),
+        "prop_pc_tower.png": make_pc_tower(),
+        "prop_printer.png": make_printer(),
+        "prop_shopping_basket.png": make_shopping_basket(),
+        "prop_loft_bed.png": make_loft_bed(),
+        "prop_conference_table.png": make_conference_table(),
+        "prop_mall_kiosk.png": make_mall_kiosk(),
     }
     for name, img in textures.items():
         save_both(name, img)

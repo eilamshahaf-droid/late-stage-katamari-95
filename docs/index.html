@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#1d182b" />
-  <title>Late-Stage Katamari '95 — 3 Maps, 61 Sculpted Neo-PS1 Models</title>
+  <title>Late-Stage Katamari '95 — 3 Maps, 75 Sculpted Neo-PS1 Models</title>
   <style>
     :root {
       --ink-dark: #150f29;
@@ -365,7 +365,7 @@
 
     .mini-btns {
       display: flex;
-      gap: 5px;
+      gap: 4px;
       pointer-events: auto;
     }
 
@@ -392,11 +392,17 @@
       border-color: var(--gold);
     }
     .mini-btn.music-pill {
-      padding: 4px 9px;
+      padding: 4px 8px;
       border-color: rgba(255, 235, 64, 0.85);
       color: var(--teal);
     }
-    .mini-btn.music-pill.muted {
+    .mini-btn.sfx-pill {
+      padding: 4px 8px;
+      border-color: rgba(0, 242, 224, 0.88);
+      color: var(--gold);
+    }
+    .mini-btn.music-pill.muted,
+    .mini-btn.sfx-pill.muted {
       opacity: 0.62;
       border-color: #6b72a8;
       color: #a9b2de;
@@ -534,6 +540,13 @@
       background: linear-gradient(135deg, rgba(44, 24, 84, 0.94) 0%, rgba(22, 14, 48, 0.94) 100%);
       color: var(--gold);
       box-shadow: 0 3px 14px rgba(0, 0, 0, 0.55), 0 0 14px rgba(255, 235, 64, 0.5);
+    }
+
+    #elevation-badge.under {
+      border-color: #9b8cff;
+      background: linear-gradient(135deg, rgba(24, 18, 72, 0.95) 0%, rgba(13, 9, 44, 0.96) 100%);
+      color: #dfd7ff;
+      box-shadow: 0 3px 14px rgba(8, 5, 34, 0.68), 0 0 12px rgba(145, 122, 255, 0.52);
     }
 
     /* ============================================================
@@ -1146,7 +1159,7 @@
           </svg>
           <div class="size-center">
             <div id="size-readout">12 cm</div>
-            <div id="quota-target-readout">GOAL 68cm</div>
+            <div id="quota-target-readout">GOAL 65cm</div>
           </div>
         </div>
         <div id="items-readout">0 ITEMS</div>
@@ -1168,12 +1181,13 @@
               transform="rotate(-90 50 50)"
             />
           </svg>
-          <div id="timer-readout">02:15</div>
+          <div id="timer-readout">03:30</div>
         </div>
         <div class="mini-btns">
           <button id="cam-btn" class="mini-btn" type="button">CAM: LOW</button>
           <button id="crt-btn" class="mini-btn" type="button">CRT: ON</button>
           <button id="music-btn" class="mini-btn music-pill" type="button" aria-label="Toggle Music">🎵</button>
+          <button id="sfx-btn" class="mini-btn sfx-pill" type="button" aria-label="Toggle SFX">🔊</button>
         </div>
       </div>
     </div>
@@ -1260,23 +1274,23 @@
     <!-- Playful Angled 90s Clearance Sticker Quip Ribbon -->
     <div id="ticker">
       <div id="ticker-title">SHIFT STARTED!</div>
-      <div id="ticker-quip">Climb skateboards, book steps &amp; yardstick bridges up onto islands &amp; pyramids — or bump shelves to shake loot down!</div>
+      <div id="ticker-quip">Dive UNDER desks, beds &amp; kiosks for hidden stashes, or climb ON TOP — and bump furniture to shake loot down!</div>
     </div>
 
     <!-- Title Overlay (Neo-PS1 Disc-Manual Sticker Card) -->
     <div id="start-overlay" class="overlay">
       <div class="modal">
-        <div class="disc-badge">NEO-PS1 DISC '95 ★ 3 MAPS</div>
+        <div class="disc-badge">NEO-PS1 DISC '95 ★ 3 MAPS · 75 MODELS</div>
         <h1>LATE-STAGE<br />KATAMARI '95</h1>
-        <p>Start as a <strong>12 cm tiny ball</strong>! <strong>Climb skateboards, book steps &amp; ruler bridges</strong> across central islands &amp; 3-tier pyramids — or <strong>bump furniture to shake loot down</strong>!</p>
+        <p>Start as a <strong>12 cm tiny ball</strong>! <strong>Dive UNDER desks, beds &amp; kiosks for hidden stashes, or climb ON TOP!</strong> Ride skateboards, book steps &amp; ruler bridges — or <strong>bump furniture to shake loot down</strong>!</p>
         <div class="map-picker" id="map-picker"></div>
         <div id="map-brief"></div>
         <div class="controls-card">
-          <div class="ctrl-line"><span class="ctrl-tag">ROLL</span> Left-Thumb drag (or <strong>WASD / Arrows</strong>) — gentle bridge guide keeps you centered up high!</div>
+          <div class="ctrl-line"><span class="ctrl-tag">ROLL</span> Left-Thumb drag (or <strong>WASD / Arrows</strong>) — slip underneath tables while small &amp; glide over sky-bridges!</div>
           <div class="ctrl-line"><span class="ctrl-tag gold">TURN CAMERA</span> Swipe upper/right screen, hold <strong>⟲ / ⟳</strong>, or <strong>Q / E</strong> &amp; Right-Click drag!</div>
-          <div class="ctrl-line"><span class="ctrl-tag pink">⚡ DASH &amp; SHAKE</span> Tap orb (or <strong>Space / Shift</strong>) — climb natural paths OR <strong>bump/dash desks &amp; shelves</strong> for loot! Zone checkpoints grant <strong>+20s</strong>!</div>
+          <div class="ctrl-line"><span class="ctrl-tag pink">⚡ DASH &amp; SHAKE</span> Tap orb (or <strong>Space / Shift</strong>) — climb natural paths OR <strong>bump/dash desks, beds &amp; shelves</strong> for loot! Zone checkpoints grant <strong>+25s</strong>!</div>
         </div>
-        <div id="loading-status">Loading 61 sculpted Neo-PS1 .glb models &amp; textures...</div>
+        <div id="loading-status">Loading 75 sculpted Neo-PS1 .glb models &amp; textures...</div>
         <button id="start-btn" class="ps1-btn" type="button" disabled>LOADING...</button>
       </div>
     </div>

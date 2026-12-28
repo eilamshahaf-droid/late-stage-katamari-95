@@ -5,9 +5,11 @@ extends Node
 ## so Android & desktop playback has zero GC spikes and near-zero CPU overhead.
 ##
 ## Synced with web `docs/audio.js` (StudioAudio):
-## - Multi-tier & material-specific pickup clips (metal, paper, plastic, heavy)
+## - Multi-tier & material-specific pickup clips (metal, paper, plastic, glass, heavy)
 ##   with pentatonic combo pitch-climbing
 ## - 3-level bump feedback ("soft", "medium", "heavy" / knocked_loose)
+## - Hollow furniture shake rattle + wooden clatter ticks, under-furniture duck whoosh,
+##   high-landmark summit celesta chime, and hidden-stash discovery sparkle
 ## - Turbo dash whoosh, brake skid puff, grounded landing thump
 ## - Joyful Katamari zone fanfare, triumphant 90s quota/milestone flourish,
 ##   and win/loss round-end jingles (victory brass vs. comical wah-wah)
@@ -23,12 +25,19 @@ var _sfx_muted: bool = false
 var _wav_pickup_metal: AudioStreamWAV
 var _wav_pickup_paper: AudioStreamWAV
 var _wav_pickup_plastic: AudioStreamWAV
+var _wav_pickup_glass: AudioStreamWAV
 var _wav_pickup_heavy: AudioStreamWAV
 
-# Impact & movement clips
+# Impact, exploration & movement clips
 var _wav_bump_soft: AudioStreamWAV
 var _wav_bump_medium: AudioStreamWAV
 var _wav_bump_heavy: AudioStreamWAV
+var _wav_furniture_shake: AudioStreamWAV
+var _wav_furniture_shake_big: AudioStreamWAV
+var _wav_under_enter: AudioStreamWAV
+var _wav_under_exit: AudioStreamWAV
+var _wav_summit_chime: AudioStreamWAV
+var _wav_discovery: AudioStreamWAV
 var _wav_dash: AudioStreamWAV
 var _wav_brake_skid: AudioStreamWAV
 var _wav_landing: AudioStreamWAV
@@ -41,8 +50,8 @@ var _wav_gameover: AudioStreamWAV
 
 
 func _ready() -> void:
-	# 10-voice round-robin pool prevents fast pickup combos + fanfares from clipping each other
-	for i in range(10):
+	# 12-voice round-robin pool prevents fast pickup combos + fanfares from clipping each other
+	for i in range(12):
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -6.0
 		add_child(p)
@@ -51,11 +60,18 @@ func _ready() -> void:
 	_wav_pickup_metal = _synth_metal_clink(660.0, 0.14)
 	_wav_pickup_paper = _synth_paper_snap(520.0, 0.11)
 	_wav_pickup_plastic = _synth_bubble_pop(360.0, 690.0, 0.11)
+	_wav_pickup_glass = _synth_glass_clink(920.0, 0.17)
 	_wav_pickup_heavy = _synth_heavy_pickup(0.24)
 
 	_wav_bump_soft = _synth_chirp(112.0, 52.0, 0.08, "sine")
 	_wav_bump_medium = _synth_boing(155.0, 82.0, 128.0, 0.15)
 	_wav_bump_heavy = _synth_crash_scatter(0.28)
+	_wav_furniture_shake = _synth_furniture_shake(2, 0.28)
+	_wav_furniture_shake_big = _synth_furniture_shake(5, 0.40)
+	_wav_under_enter = _synth_under_duck(true, 0.18)
+	_wav_under_exit = _synth_under_duck(false, 0.18)
+	_wav_summit_chime = _synth_summit_chime(0.46)
+	_wav_discovery = _synth_discovery(0.42)
 	_wav_dash = _synth_dash_whoosh(0.21)
 	_wav_brake_skid = _synth_skid_puff(0.13)
 	_wav_landing = _synth_chirp(128.0, 42.0, 0.10, "tri")
@@ -68,6 +84,11 @@ func _ready() -> void:
 
 func set_sfx_muted(muted: bool) -> void:
 	_sfx_muted = muted
+
+
+func toggle_sfx_muted() -> bool:
+	_sfx_muted = not _sfx_muted
+	return _sfx_muted
 
 
 func is_sfx_muted() -> bool:
@@ -92,6 +113,8 @@ func play_pickup(tier: int, material_tag: String = "", combo: int = 0) -> void:
 			mat = "plastic"
 
 	match mat:
+		"glass":
+			_play_stream(_wav_pickup_glass, clampf(combo_pitch, 0.60, 2.15), -5.0)
 		"metal":
 			_play_stream(_wav_pickup_metal, clampf(combo_pitch, 0.55, 2.2), -5.5)
 		"paper":
@@ -119,6 +142,29 @@ func play_bump(knocked_loose: bool = false, severity: String = "") -> void:
 			_play_stream(_wav_bump_heavy, randf_range(0.92, 1.08), -2.5)
 		_:
 			_play_stream(_wav_bump_medium, randf_range(0.93, 1.07), -4.5)
+
+
+## Plays hollow wood/metal cabinet rattle + rapid descending wooden-clatter ticks.
+func play_furniture_shake(dropped_count: int = 1) -> void:
+	var clip := _wav_furniture_shake_big if dropped_count >= 3 else _wav_furniture_shake
+	var pitch := clampf(1.04 - float(clampi(dropped_count, 1, 6)) * 0.025, 0.88, 1.08) * randf_range(0.97, 1.03)
+	_play_stream(clip, pitch, -3.5)
+
+
+## Plays cozy soft whoosh when ducking under or popping out from under big furniture.
+func play_under_duck(entering: bool = true) -> void:
+	var clip := _wav_under_enter if entering else _wav_under_exit
+	_play_stream(clip, randf_range(0.96, 1.04), -6.5)
+
+
+## Plays joyful twinkling 3-note celesta chord when reaching high landmarks (>= 0.85m).
+func play_summit_chime() -> void:
+	_play_stream(_wav_summit_chime, 1.0, -3.5)
+
+
+## Plays sparkling retro secret-stash chime when picking up hidden under-furniture loot.
+func play_discovery() -> void:
+	_play_stream(_wav_discovery, 1.0, -3.0)
 
 
 func play_dash() -> void:
@@ -236,6 +282,33 @@ func _synth_metal_clink(base_freq: float, duration: float) -> AudioStreamWAV:
 	return _make_wav(data)
 
 
+func _synth_glass_clink(base_freq: float, duration: float) -> AudioStreamWAV:
+	var count := int(SAMPLE_RATE * duration)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var p1 := 0.0
+	var p2 := 0.0
+	var p3 := 0.0
+	var p4 := 0.0
+	var prev_n := 0.0
+	for i in range(count):
+		var t := float(i) / float(count)
+		p1 += TAU * base_freq / float(SAMPLE_RATE)
+		p2 += TAU * (base_freq * 2.32) / float(SAMPLE_RATE)
+		p3 += TAU * (base_freq * 3.86) / float(SAMPLE_RATE)
+		p4 += TAU * (base_freq * 5.42) / float(SAMPLE_RATE)
+		var env1 := pow(1.0 - t, 1.6) * minf(1.0, t * 70.0)
+		var env2 := pow(maxf(0.0, 1.0 - t * 1.35), 2.0)
+		var env3 := pow(maxf(0.0, 1.0 - t * 2.2), 2.2)
+		var raw_n := randf_range(-1.0, 1.0)
+		var tink_n := (raw_n - prev_n * 0.82) * pow(maxf(0.0, 1.0 - t * 9.0), 2.0)
+		prev_n = raw_n
+		var s := sin(p1) * 0.48 * env1 + sin(p2) * 0.28 * env2 + sin(p3) * 0.15 * env3 + sin(p4) * 0.09 * env3 + tink_n * 0.22
+		var val := int(clampf(s * 26000.0, -32767.0, 32767.0))
+		data.encode_s16(i * 2, val)
+	return _make_wav(data)
+
+
 func _synth_paper_snap(base_freq: float, duration: float) -> AudioStreamWAV:
 	var count := int(SAMPLE_RATE * duration)
 	var data := PackedByteArray()
@@ -309,7 +382,6 @@ func _synth_crash_scatter(duration: float) -> AudioStreamWAV:
 			hold = randf_range(-1.0, 1.0)
 		var thud_f := lerpf(185.0, 36.0, minf(1.0, t * 1.4))
 		p_thud += TAU * thud_f / float(SAMPLE_RATE)
-		# Cascading tumbling scatter pings in second half
 		var clatter := 0.0
 		if t > 0.22:
 			var step_t := fmod((t - 0.22) * 14.0, 1.0)
@@ -319,6 +391,133 @@ func _synth_crash_scatter(duration: float) -> AudioStreamWAV:
 		var env := pow(1.0 - t, 1.35)
 		var s := (hold * 0.48 + sin(p_thud) * 0.52) * env + clatter
 		var val := int(clampf(s * 26500.0, -32767.0, 32767.0))
+		data.encode_s16(i * 2, val)
+	return _make_wav(data)
+
+
+func _synth_furniture_shake(tick_count: int, duration: float) -> AudioStreamWAV:
+	var count := int(SAMPLE_RATE * duration)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var p_body1 := 0.0
+	var p_body2 := 0.0
+	var lp := 0.0
+	var prev_lp := 0.0
+	var tick_phases := PackedFloat64Array()
+	tick_phases.resize(tick_count)
+	for i in range(count):
+		var sec := float(i) / float(SAMPLE_RATE)
+		# Hollow cabinet double-thump
+		var b1_env := pow(maxf(0.0, 1.0 - sec / 0.13), 1.6)
+		var b1_f := lerpf(142.0, 58.0, minf(1.0, sec / 0.11))
+		p_body1 += TAU * b1_f / float(SAMPLE_RATE)
+		var body := (2.0 / PI) * asin(sin(p_body1)) * 0.45 * b1_env
+		if sec >= 0.052:
+			var s2 := sec - 0.052
+			var b2_env := pow(maxf(0.0, 1.0 - s2 / 0.12), 1.6)
+			var b2_f := lerpf(178.0, 62.0, minf(1.0, s2 / 0.10))
+			p_body2 += TAU * b2_f / float(SAMPLE_RATE)
+			body += (2.0 / PI) * asin(sin(p_body2)) * 0.30 * b2_env
+		# Cabinet rattle filtered noise
+		var n := randf_range(-1.0, 1.0)
+		lp = lp + 0.24 * (n - lp)
+		var bp := lp - prev_lp * 0.65
+		prev_lp = lp
+		var rattle_env := pow(maxf(0.0, 1.0 - sec / 0.18), 1.5)
+		# Rapid descending wooden-clatter ticks
+		var ticks := 0.0
+		for k in range(tick_count):
+			var start_k := 0.065 + float(k) * 0.044
+			if sec >= start_k and sec < start_k + 0.046:
+				var lt := (sec - start_k) / 0.046
+				var f0 := maxf(260.0, 920.0 - float(k) * 82.0)
+				var fk := lerpf(f0, f0 * 0.58, lt)
+				tick_phases[k] += TAU * fk / float(SAMPLE_RATE)
+				var t_env := pow(1.0 - lt, 1.4) * minf(1.0, lt * 30.0)
+				ticks += (2.0 / PI) * asin(sin(tick_phases[k])) * t_env * (0.28 - float(k) * 0.025)
+		var s := body + bp * 0.34 * rattle_env + ticks
+		var val := int(clampf(s * 26000.0, -32767.0, 32767.0))
+		data.encode_s16(i * 2, val)
+	return _make_wav(data)
+
+
+func _synth_under_duck(entering: bool, duration: float) -> AudioStreamWAV:
+	var count := int(SAMPLE_RATE * duration)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var lp := 0.0
+	var prev_lp := 0.0
+	var p := 0.0
+	for i in range(count):
+		var t := float(i) / float(count)
+		var n := randf_range(-1.0, 1.0)
+		var alpha := lerpf(0.24, 0.07, t) if entering else lerpf(0.09, 0.32, t)
+		lp = lp + alpha * (n - lp)
+		var bp := lp - prev_lp * 0.58
+		prev_lp = lp
+		var f := lerpf(340.0, 190.0, t) if entering else lerpf(280.0, 520.0, t)
+		p += TAU * f / float(SAMPLE_RATE)
+		var env := pow(1.0 - t, 1.25) * minf(1.0, t * 18.0)
+		var s := (bp * 0.65 + sin(p) * 0.28) * env
+		var val := int(clampf(s * 23000.0, -32767.0, 32767.0))
+		data.encode_s16(i * 2, val)
+	return _make_wav(data)
+
+
+func _synth_summit_chime(duration: float) -> AudioStreamWAV:
+	# Joyful twinkling 3-note celesta chord (F5 -> A5 -> C6)
+	var notes := [698.46, 880.00, 1046.50]
+	var offsets := [0.0, 0.068, 0.136]
+	var count := int(SAMPLE_RATE * duration)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var p1 := [0.0, 0.0, 0.0]
+	var p2 := [0.0, 0.0, 0.0]
+	for i in range(count):
+		var sec := float(i) / float(SAMPLE_RATE)
+		var s := 0.0
+		for n_idx in range(notes.size()):
+			if sec >= float(offsets[n_idx]):
+				var lt := sec - float(offsets[n_idx])
+				var dur_n := 0.32 if n_idx == 2 else 0.24
+				if lt < dur_n:
+					var u := lt / dur_n
+					var f := float(notes[n_idx])
+					p1[n_idx] += TAU * f / float(SAMPLE_RATE)
+					p2[n_idx] += TAU * (f * 2.0) / float(SAMPLE_RATE)
+					var env := pow(1.0 - u, 1.55) * minf(1.0, u * 45.0)
+					var over_env := pow(maxf(0.0, 1.0 - u * 2.4), 1.8)
+					s += (sin(p1[n_idx]) * 0.42 * env + (2.0 / PI) * asin(sin(p2[n_idx])) * 0.18 * over_env)
+		var val := int(clampf(s * 25000.0, -32767.0, 32767.0))
+		data.encode_s16(i * 2, val)
+	return _make_wav(data)
+
+
+func _synth_discovery(duration: float) -> AudioStreamWAV:
+	# Sparkling retro secret-stash chime (C5 -> E5 -> G5 -> C6 with 3x sparkle shimmer)
+	var notes := [523.25, 659.25, 783.99, 1046.50]
+	var offsets := [0.0, 0.052, 0.104, 0.156]
+	var count := int(SAMPLE_RATE * duration)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var p1 := [0.0, 0.0, 0.0, 0.0]
+	var p3 := [0.0, 0.0, 0.0, 0.0]
+	for i in range(count):
+		var sec := float(i) / float(SAMPLE_RATE)
+		var s := 0.0
+		for n_idx in range(notes.size()):
+			if sec >= float(offsets[n_idx]):
+				var lt := sec - float(offsets[n_idx])
+				var dur_n := 0.26 if n_idx == 3 else 0.14
+				if lt < dur_n:
+					var u := lt / dur_n
+					var f := float(notes[n_idx])
+					p1[n_idx] += TAU * f / float(SAMPLE_RATE)
+					p3[n_idx] += TAU * (f * 3.0) / float(SAMPLE_RATE)
+					var env := pow(1.0 - u, 1.45) * minf(1.0, u * 50.0)
+					var sp_env := pow(maxf(0.0, 1.0 - u * 2.2), 1.9)
+					s += ((2.0 / PI) * asin(sin(p1[n_idx])) * 0.36 * env + sin(p3[n_idx]) * 0.16 * sp_env)
+		var val := int(clampf(s * 25000.0, -32767.0, 32767.0))
 		data.encode_s16(i * 2, val)
 	return _make_wav(data)
 

@@ -1,29 +1,34 @@
 class_name KatamariBall
 extends CharacterBody3D
-## Weighted Katamari sphere controller synced with Sprint 4 docs/game.js:
+## Weighted Katamari sphere controller synced with Sprint 5 docs/game.js:
 ## - 12 cm tiny starting diameter (start_radius = 0.06) with cubic volume growth.
 ## - Nimble micro-scale speed curve (base_max_speed = 4.35, 0.76 + r * 1.15),
 ##   weighty mass-scaled acceleration ramp (2.05 -> 1.48 m/s^2), silky rolling
 ##   coast (decel = 1.45), crisp counter-steer braking (brake_decel = 4.6),
 ##   pow(mag, 1.55) analog curve, and DASH boost (Space/Shift/ui_accept).
+## - True Over-and-Under Clearance Tracking: roll freely underneath desks,
+##   coffee/dining tables, drafting worktables, conference tables, loft beds, and
+##   mall arch kiosks to scoop hidden `under_host` stashes with smooth camera duck.
 ## - Dynamic Furniture Bump-to-Shake: bump (>= 1.45 m/s) or dash into shakable
-##   desks, bookshelves, counters, kitchen_island, display_pyramid & tables to
-##   rattle them for 0.26s and launch 1-3 (up to 4 when dashing!) tabletop/shelf
-##   props tumbling to the floor with ZERO self-scatter penalty.
+##   desks, bookshelves, counters, islands, loft beds, drafting/conference tables,
+##   and kiosks to rattle them for 0.26s and launch 1-3 (up to 4 when dashing!)
+##   tabletop/shelf props tumbling to the floor (ignoring under_host stashes) with
+##   ZERO self-scatter penalty.
 ## - Forgiving normal-velocity impact tiers: slow brush slides (0 loss), medium
 ##   bump (< 4.4 m/s) bounces cleanly (0 loss), high-speed head-on slam triggers
 ##   45ms hitstop + max 1-item scatter on walls/furniture/oversized props!
 ## - Generous vertical climbing (54 deg max slope, 0.16m floor snap, subtle
-##   ramp/bridge centering assist) + Sprint 4 +20s checkpoint overtime bonus.
+##   ramp/bridge centering assist) + Sprint 5 +25s checkpoint overtime bonus.
 
 signal size_changed(new_diameter_m: float, item_count: int)
 signal item_picked_up(prop: PickupProp, new_diameter_m: float)
 signal items_knocked_loose(count: int, impact_strength: float)
 signal bumped_obstacle(impact_strength: float)
 signal furniture_shaken(furniture_name: String, dropped_count: int)
+signal under_furniture_changed(is_under: bool, furniture_name: String, clearance: float)
 
 const SPAWN_XZ := Vector2(-6.0, 9.4)
-const CHECKPOINT_OVERTIME_BONUS_SEC := 20.0
+const CHECKPOINT_OVERTIME_BONUS_SEC := 25.0
 const SHAKABLE_FURNITURE_TYPES := [
 	"study_desk",
 	"bookshelf",
@@ -35,7 +40,27 @@ const SHAKABLE_FURNITURE_TYPES := [
 	"coffee_table",
 	"file_cabinet",
 	"vhs_shelf",
+	"loft_bed",
+	"conference_table",
+	"mall_arch_kiosk",
+	"drafting_table",
 ]
+const FURN_SHORT_LABELS: Dictionary = {
+	"study_desk": "Study Desk",
+	"bookshelf": "Bookshelf",
+	"kitchen_counter": "Kitchen Counter",
+	"kitchen_island": "Kitchen Island",
+	"display_pyramid": "Display Pyramid",
+	"dining_table": "Table",
+	"tv_stand": "TV Stand",
+	"coffee_table": "Coffee Table",
+	"file_cabinet": "File Cabinet",
+	"vhs_shelf": "VHS Rack",
+	"loft_bed": "Loft Bed",
+	"conference_table": "Boardroom Table",
+	"mall_arch_kiosk": "Mall Kiosk",
+	"drafting_table": "Worktable",
+}
 
 @export var start_radius: float = 0.06       # 12 cm tiny starting diameter
 @export var max_radius: float = 1.65         # 330 cm cap
@@ -64,6 +89,9 @@ var steer_input: Vector2 = Vector2.ZERO
 var controls_enabled: bool = true
 var dash_cooldown: float = 0.0
 var dash_active_timer: float = 0.0
+var is_under_furniture: bool = false
+var under_furniture_name: String = ""
+var under_furniture_clearance: float = 0.0
 
 var _bump_cooldown: float = 0.0
 var _hitstop_timer: float = 0.0
@@ -182,6 +210,9 @@ func reset_ball() -> void:
 	dash_active_timer = 0.0
 	_was_on_floor = true
 	_current_climb_body = null
+	is_under_furniture = false
+	under_furniture_name = ""
+	under_furniture_clearance = 0.0
 	global_position = Vector3(SPAWN_XZ.x, current_radius, SPAWN_XZ.y)
 	_ball_visual.rotation = Vector3.ZERO
 	size_changed.emit(get_diameter(), 0)
@@ -353,7 +384,8 @@ func _physics_process(delta: float) -> void:
 			var into := -_horiz_vel.dot(n)
 			if collider is StaticBody3D:
 				var sb := collider as StaticBody3D
-				var is_shakable := (sb.has_meta("shakable") and bool(sb.get_meta("shakable"))) or (sb.has_meta("furniture_type") and str(sb.get_meta("furniture_type")) in SHAKABLE_FURNITURE_TYPES)
+				var f_type := str(sb.get_meta("furn_type", sb.get_meta("furniture_type", "")))
+				var is_shakable := (sb.has_meta("shakable") and bool(sb.get_meta("shakable"))) or (f_type != "" and f_type in SHAKABLE_FURNITURE_TYPES)
 				if is_shakable and into > best_shakable_into:
 					best_shakable_into = into
 					best_shakable_normal = n
@@ -393,6 +425,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			_handle_smart_impact(best_normal, best_into)
 
+	# 4b. True Over-and-Under tracking: detect when the Katamari is tucked underneath tables,
+	# desks, drafting worktables, conference tables, loft beds, or mall arch kiosks!
+	_update_under_furniture_state()
+
 	# Keep velocity synced with updated horizontal/vertical state for CameraRig look-ahead
 	velocity = Vector3(_horiz_vel.x, _vertical_vel, _horiz_vel.z)
 
@@ -405,6 +441,105 @@ func _physics_process(delta: float) -> void:
 		if roll_axis.length_squared() > 0.001:
 			var angle := dist / current_radius
 			_ball_visual.global_rotate(roll_axis.normalized(), angle)
+
+
+func _get_under_furniture_label(furn_type: String, furn_name: String) -> String:
+	match furn_type:
+		"loft_bed":
+			return "LOFT BED"
+		"conference_table":
+			return "BOARDROOM TABLE"
+		"mall_arch_kiosk":
+			return "MALL KIOSK"
+		"drafting_table":
+			return "WORKTABLE"
+		"study_desk":
+			return "STUDY DESK"
+		"dining_table":
+			return "DINING TABLE"
+		"coffee_table":
+			return "COFFEE TABLE"
+		_:
+			var short_lbl := str(FURN_SHORT_LABELS.get(furn_type, furn_name))
+			return (short_lbl if short_lbl != "" else "FURNITURE").to_upper()
+
+
+func _update_under_furniture_state() -> void:
+	if not is_inside_tree():
+		return
+	var ball_bottom := global_position.y - current_radius
+	var ball_top := global_position.y + current_radius
+	var best_body: StaticBody3D = null
+	var best_uc := INF
+
+	for node in get_tree().get_nodes_in_group("under_clearance_furniture"):
+		if not (node is StaticBody3D) or not is_instance_valid(node):
+			continue
+		var sb := node as StaticBody3D
+		var uc := float(sb.get_meta("under_clearance", 0.0))
+		if uc <= 0.0:
+			continue
+		var base_pos: Vector3 = sb.get_meta("base_pos", sb.global_position)
+		var yaw := float(sb.get_meta("yaw", sb.global_rotation.y))
+		var half_w := float(sb.get_meta("half_w", 0.65))
+		var half_d := float(sb.get_meta("half_d", 0.42))
+		var cos_y := cos(yaw)
+		var sin_y := sin(yaw)
+		var dx := global_position.x - base_pos.x
+		var dz := global_position.z - base_pos.z
+		var lx := dx * cos_y - dz * sin_y
+		var lz := dx * sin_y + dz * cos_y
+
+		if ball_top <= uc + 0.02 and ball_bottom < 0.14:
+			if absf(lx) <= half_w + 0.02 and absf(lz) <= half_d + 0.02:
+				if best_body == null or uc < best_uc:
+					best_body = sb
+					best_uc = uc
+		elif is_under_furniture and ball_bottom < 0.14 and ball_top > uc + 0.02 and absf(lx) < half_w and absf(lz) < half_d:
+			# Player just outgrew under_clearance while scooping loot underneath -> pop out gently with zero scatter!
+			var dl := absf(lx + half_w)
+			var dr := absf(half_w - lx)
+			var dt_side := absf(lz + half_d)
+			var db_side := absf(half_d - lz)
+			var min_d := minf(minf(dl, dr), minf(dt_side, db_side))
+			var lnx := 0.0
+			var lnz := 0.0
+			var pen := 0.0
+			if min_d == dl:
+				lnx = -1.0
+				pen = dl + current_radius
+			elif min_d == dr:
+				lnx = 1.0
+				pen = dr + current_radius
+			elif min_d == dt_side:
+				lnz = -1.0
+				pen = dt_side + current_radius
+			else:
+				lnz = 1.0
+				pen = db_side + current_radius
+			var wx := lnx * cos_y + lnz * sin_y
+			var wz := -lnx * sin_y + lnz * cos_y
+			var wall_lim := room_half_size - current_radius - 0.05
+			global_position.x = clampf(global_position.x + wx * (pen + 0.015), -wall_lim, wall_lim)
+			global_position.z = clampf(global_position.z + wz * (pen + 0.015), -wall_lim, wall_lim)
+			var out_spd := maxf(1.4, _horiz_vel.length() * 0.65)
+			_horiz_vel = Vector3(wx * out_spd, 0.0, wz * out_spd)
+
+	var next_under := best_body != null
+	var next_name := ""
+	var next_clearance := 0.0
+	if best_body != null:
+		var f_type := str(best_body.get_meta("furn_type", best_body.get_meta("furniture_type", "")))
+		var f_name := str(best_body.get_meta("furn_name", best_body.get_meta("furniture_name", best_body.name)))
+		next_name = _get_under_furniture_label(f_type, f_name)
+		next_clearance = best_uc
+
+	var changed := next_under != is_under_furniture or next_name != under_furniture_name
+	is_under_furniture = next_under
+	under_furniture_name = next_name
+	under_furniture_clearance = next_clearance
+	if changed:
+		under_furniture_changed.emit(is_under_furniture, under_furniture_name, under_furniture_clearance)
 
 
 func _is_furniture_shake_ready(body: StaticBody3D) -> bool:
@@ -421,7 +556,7 @@ func _shake_furniture(body: StaticBody3D, normal: Vector3, impact_into: float, d
 	var yaw := float(body.get_meta("yaw", body.rotation.y))
 	var half_w := float(body.get_meta("half_w", 0.65))
 	var half_d := float(body.get_meta("half_d", 0.42))
-	var furn_name := str(body.get_meta("furniture_name", body.name))
+	var furn_name := str(body.get_meta("furn_name", body.get_meta("furniture_name", body.name)))
 	var mesh_root: Node3D = body.get_meta("mesh_root", null) as Node3D
 
 	# Start 0.26s rattle animation on the furniture mesh (updating existing entry if already shaking)
@@ -448,7 +583,8 @@ func _shake_furniture(body: StaticBody3D, normal: Vector3, impact_into: float, d
 	if OS.has_feature("mobile"):
 		Input.vibrate_handheld(22 if dashing else 14)
 
-	# Gather unattached, non-flying props resting on tabletop/shelves (y > 0.15m) within expanded furniture AABB (+0.25m)
+	# Gather unattached, non-flying props resting on tabletop/shelves (y > 0.15m),
+	# safely ignoring under_host stashes tucked underneath furniture!
 	var cos_y := cos(yaw)
 	var sin_y := sin(yaw)
 	var candidates: Array[Dictionary] = []
@@ -456,6 +592,8 @@ func _shake_furniture(body: StaticBody3D, normal: Vector3, impact_into: float, d
 		if not is_instance_valid(prop) or prop.is_attached:
 			continue
 		if bool(prop.get_meta("shaken_flying", false)):
+			continue
+		if bool(prop.get_meta("under_host", false)):
 			continue
 		if prop.global_position.y <= 0.15:
 			continue
@@ -703,6 +841,7 @@ func _check_props_interaction() -> void:
 
 
 func _absorb_prop(prop: PickupProp) -> void:
+	prop.set_meta("under_host", false)
 	prop.stick_to_katamari(_ball_visual, current_radius)
 	attached_props.append(prop)
 

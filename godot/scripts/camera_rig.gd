@@ -2,9 +2,9 @@ class_name CameraRig
 extends Node3D
 ## Dramatic Katamari-style Portrait 9:16 chase camera with LOW / MID / HIGH POV
 ## presets tuned for the 12 cm micro-scale starting Katamari, smooth dynamic FOV
-## surge, high-altitude panoramic vantage (Sprint 4 elevated desk/island/pyramid
-## vista boost), and full manual 360-degree camera orbit (Q/E, J/L, Right-Mouse
-## drag, and add_manual_yaw() for HUD/touch controls).
+## surge, high-altitude panoramic vantage (elevated desk/island/loft bed/kiosk
+## vista boost), smooth Sprint 5 Under-Furniture Camera Duck, and full manual
+## 360-degree camera orbit (Q/E, J/L, Right-Mouse drag, and add_manual_yaw()).
 
 const POV_MODES := [
 	{"label": "LOW", "fov": 54.0, "base_dist": 0.56, "dist_per_r": 4.15, "base_h": 0.25, "h_per_r": 2.05, "look_y": 1.05},
@@ -25,6 +25,8 @@ var _camera: Camera3D = null
 var _current_yaw: float = 0.0
 var _current_fov: float = 54.0
 var _elev_cam_factor: float = 0.0
+var _under_duck: float = 0.0
+var _last_under_clearance: float = 0.0
 var _shake_trauma: float = 0.0
 var _look_ahead: Vector3 = Vector3.ZERO
 var _manual_turn_pause_timer: float = 0.0
@@ -64,6 +66,8 @@ func add_shake(amount: float) -> void:
 func reset_camera() -> void:
 	_current_yaw = 0.0
 	_elev_cam_factor = 0.0
+	_under_duck = 0.0
+	_last_under_clearance = 0.0
 	_shake_trauma = 0.0
 	_look_ahead = Vector3.ZERO
 	_manual_turn_pause_timer = 0.0
@@ -99,7 +103,7 @@ func _process(delta: float) -> void:
 	var r := target.current_radius
 	var m: Dictionary = POV_MODES[mode_index]
 
-	# High-altitude panoramic vantage: when up on a 0.76-1.24m desk, island, or pyramid crown,
+	# High-altitude panoramic vantage: when up on a 0.76-1.48m desk, loft bed, island, or kiosk roof,
 	# subtly raise & pitch CAM: LOW (and MID) down so overlooking the room below feels breathtaking!
 	var support_y := maxf(0.0, target.global_position.y - r)
 	var target_elev_t := clampf((support_y - 0.30) / 0.85, 0.0, 1.0)
@@ -108,8 +112,23 @@ func _process(delta: float) -> void:
 	var elev_dist_boost := _elev_cam_factor * 0.26 if mode_index == 0 else (_elev_cam_factor * 0.12 if mode_index == 1 else 0.0)
 	var elev_look_drop := _elev_cam_factor * 0.20 if mode_index == 0 else (_elev_cam_factor * 0.10 if mode_index == 1 else 0.0)
 
-	var desired_dist := float(m["base_dist"]) + r * float(m["dist_per_r"]) + elev_dist_boost
-	var desired_height := float(m["base_h"]) + r * float(m["h_per_r"]) + elev_height_boost
+	# Smooth Under-Furniture Camera Duck: gently dip & pull closer underneath low tables/desks/loft beds
+	# so tabletops never obscure the Katamari while scooping hidden stashes!
+	var under_now := bool(target.is_under_furniture)
+	if under_now and target.under_furniture_clearance > 0.0:
+		_last_under_clearance = target.under_furniture_clearance
+	var target_under_duck := 1.0 if under_now else 0.0
+	var duck_lerp_rate := 6.5 if target_under_duck > _under_duck else 5.0
+	_under_duck = lerpf(_under_duck, target_under_duck, minf(1.0, duck_lerp_rate * delta))
+
+	var base_dist := float(m["base_dist"]) + r * float(m["dist_per_r"]) + elev_dist_boost
+	var base_height := float(m["base_h"]) + r * float(m["h_per_r"]) + elev_height_boost
+	var duck_dist_scale := 0.42 if mode_index == 2 else (0.32 if mode_index == 1 else 0.22)
+	var desired_dist := base_dist * (1.0 - _under_duck * duck_dist_scale)
+	var duck_clearance_h := (_last_under_clearance - 0.10 - r) if _last_under_clearance > 0.0 else 0.22
+	var duck_target_h := minf(base_height, maxf(0.13 + r * 0.72, duck_clearance_h))
+	var desired_height := lerpf(base_height, duck_target_h, _under_duck)
+	var look_y_mult := float(m["look_y"]) * (1.0 - _under_duck * 0.35)
 
 	# Manual keyboard orbit (Q/E and J/L)
 	if target.controls_enabled:
@@ -154,4 +173,4 @@ func _process(delta: float) -> void:
 		_shake_trauma = maxf(0.0, _shake_trauma - delta * 2.6)
 
 	_camera.position = _camera.position.lerp(cam_local, minf(1.0, 8.5 * delta))
-	_camera.look_at(global_position + Vector3.UP * (r * float(m["look_y"]) - elev_look_drop), Vector3.UP)
+	_camera.look_at(global_position + Vector3.UP * (r * look_y_mult - elev_look_drop), Vector3.UP)

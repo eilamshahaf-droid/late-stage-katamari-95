@@ -1,26 +1,47 @@
 /**
- * StudioAudio — Zero-External-Asset Web Audio Engine for Late-Stage Katamari '95
+ * StudioAudio — Zero-External-Asset Web Audio & Adaptive Music Engine for Late-Stage Katamari '95
  *
  * Features:
- * - 3 distinct looping procedural 90s Shibuya-kei / lounge / vapor-funk soundtracks
- *   driven by a drift-free Web Audio lookahead scheduler (setInterval + ctx.currentTime):
- *     1. "studio" (112 BPM, F Major)  — Warm 90s Shibuya-kei / lo-fi bedroom funk
- *     2. "office" (118 BPM, C Major)  — Satirical 90s corporate elevator bossa-nova
- *     3. "mall"   (126 BPM, G Major)  — High-energy 90s Shibuya mall-pop / vapor-funk
- * - Material-specific foley pickups ("metal", "paper", "plastic", "heavy") with
+ * - 4 distinct looping 128-step (A -> B -> C Chorus -> Hook) procedural 90s Shibuya-kei /
+ *   lounge / vapor-funk soundtracks driven by a drift-free Web Audio lookahead scheduler:
+ *     1. "studio" (112 BPM, F Major)  — Warm 90s Shibuya-kei / lo-fi bedroom funk + vocaloid chorus
+ *     2. "office" (118 BPM, C Major)  — Satirical 90s corporate elevator bossa-nova + scat vocaloid
+ *     3. "mall"   (126 BPM, G Major)  — High-energy 90s Shibuya mall-pop / vapor-funk + choir hook
+ *     4. "review" ( 96 BPM, F Major)  — Chill lounge-jazz epilogue chords for the round-end screen
+ * - Playful Katamari-style dual-bandpass formant synth-choir ("la-la-la") vocaloid lead in C/Hook
+ *   sections + crisp drum fills every 32 steps
+ * - Dynamic Adaptive Music Layers via `setEnvironmentState({ elevated, underFurniture, progress })`:
+ *     * `underFurniture`: smooth low-pass muffle sweep (9500 Hz -> 780 Hz -> 9500 Hz)
+ *     * `elevated`: sparkling high-octave glockenspiel / celesta counter-accents on off-beats
+ *     * `progress > 0.55`: extra upbeat 16th hi-hat shimmer + punchier bass energy
+ *     * `progress >= 1.0`: joyful celebratory brass & choir harmonies unlocked!
+ * - Rich Material-Specific Foley ("metal", "paper", "plastic", "glass", "heavy") with
  *   key-synced pentatonic combo climbing (combo 0..12)
- * - Tactile bumps ("soft", "medium", "heavy"), turbo dash, brake skid, landing thump,
- *   zone/quota fanfares, win/loss jingles, and smooth velocity-reactive rolling hum
- * - Safe mobile iOS Safari & Android Chrome AudioContext unlock + gentle master bus
+ * - Tactile bumps, furniture bump-to-shake rattle, cozy under-furniture whoosh,
+ *   high-landmark summit celesta chime, hidden-stash discovery sparkle, turbo dash,
+ *   brake skid, landing thump, zone/quota fanfares, win/loss jingles, and smooth roll hum
+ * - Safe mobile iOS Safari & Android Chrome AudioContext unlock + gentle master compressor
  */
 
 const LOOKAHEAD_MS = 25;
 const SCHEDULE_AHEAD_SEC = 0.115;
 const MAX_STEPS_PER_TICK = 6;
-const DEFAULT_MUSIC_GAIN = 0.16;
+const DEFAULT_MUSIC_GAIN = 0.165;
 const DEFAULT_SFX_GAIN = 0.88;
+const OPEN_MUSIC_CUTOFF = 9500;
+const UNDER_MUSIC_CUTOFF = 780;
+const STEPS_PER_LOOP = 128;
 
 const PENTATONIC_OFFSETS = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28];
+
+// Dual-bandpass resonant vowel formants [F1 Hz, F2 Hz, Q1, Q2] for Katamari "la-la-la" choir
+const FORMANT_VOWELS = {
+  la: [740, 1220, 4.8, 5.8],
+  ah: [760, 1180, 4.6, 5.5],
+  oh: [500, 960, 5.0, 6.0],
+  oo: [360, 860, 5.2, 6.2],
+  ee: [330, 2240, 5.0, 6.4],
+};
 
 function midiToHz(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -32,12 +53,88 @@ function clamp(v, lo, hi) {
 
 /**
  * Pure helper to map any Late-Stage Katamari '95 prop/furniture ID + tier
- * onto one of StudioAudio's 4 foley material tags: "metal" | "paper" | "plastic" | "heavy".
+ * onto one of StudioAudio's 5 foley material tags:
+ *   "metal" | "paper" | "plastic" | "glass" | "heavy"
+ *
+ * Covers all 48 props (including the 10 Sprint 5 props) and all 20 furniture landmarks
+ * (including loft_bed, conference_table, mall_arch_kiosk, drafting_table).
  */
 export function inferMaterialTag(propId = "", tier = 0) {
-  if (tier >= 4) return "heavy";
   const id = String(propId || "").toLowerCase();
+
+  // Sparkling ceramic / glass items (checked before tier/heavy so CRT TV/monitor & lamps sparkle)
   if (
+    id.includes("lava_lamp") ||
+    id.includes("desk_lamp") ||
+    id.includes("coffee_mug") ||
+    id.includes("crt_tv") ||
+    id.includes("crt_monitor") ||
+    id.includes("lamp") ||
+    id.includes("mug") ||
+    id.includes("glass")
+  ) {
+    return "glass";
+  }
+
+  // Tier 4+ macro items and big architectural landmarks
+  if (tier >= 4) return "heavy";
+  if (
+    id.includes("loft_bed") ||
+    id.includes("conference_table") ||
+    id.includes("mall_arch_kiosk") ||
+    id.includes("drafting_table") ||
+    id.includes("kitchen_island") ||
+    id.includes("display_pyramid") ||
+    id.includes("futon") ||
+    id.includes("bed") ||
+    id.includes("desk") ||
+    id.includes("table") ||
+    id.includes("kiosk") ||
+    id.includes("couch") ||
+    id.includes("sofa") ||
+    id.includes("bookshelf") ||
+    id.includes("stand") ||
+    id.includes("bench") ||
+    id.includes("counter") ||
+    id.includes("planter") ||
+    id.includes("cubicle") ||
+    id.includes("copy_machine") ||
+    id.includes("vending") ||
+    id.includes("sedan") ||
+    id.includes("arcade_cabinet") ||
+    id.includes("file_cabinet")
+  ) {
+    return "heavy";
+  }
+
+  // Explicit plastic Sprint 5 + classic props (checked before metal so shopping_basket != cart)
+  if (
+    id.includes("tamagotchi") ||
+    id.includes("cassette") ||
+    id.includes("game_cartridge") ||
+    id.includes("shopping_basket") ||
+    id.includes("printer_inkjet") ||
+    id.includes("printer") ||
+    id.includes("phone") ||
+    id.includes("floppy") ||
+    id.includes("trial_cd") ||
+    id.includes("mouse") ||
+    id.includes("vhs") ||
+    id.includes("keyboard") ||
+    id.includes("console") ||
+    id.includes("boombox") ||
+    id.includes("chair") ||
+    id.includes("cooler") ||
+    id.includes("sneaker") ||
+    id.includes("trash")
+  ) {
+    return "plastic";
+  }
+
+  // Metallic coins, clips, cans, PC towers, carts, appliances
+  if (
+    id.includes("paperclip") ||
+    id.includes("pc_tower") ||
     id.includes("penny") ||
     id.includes("coin") ||
     id.includes("token") ||
@@ -48,16 +145,16 @@ export function inferMaterialTag(propId = "", tier = 0) {
     id.includes("cart") ||
     id.includes("register") ||
     id.includes("cabinet") ||
-    id.includes("vending") ||
-    id.includes("sedan") ||
-    id.includes("lamp") ||
     id.includes("fountain")
   ) {
     return tier >= 3 && (id.includes("vending") || id.includes("sedan") || id.includes("cabinet"))
       ? "heavy"
       : "metal";
   }
+
+  // Paper / cardboard / bakery boxes / zines
   if (
+    id.includes("donut_box") ||
     id.includes("note") ||
     id.includes("buck") ||
     id.includes("bill") ||
@@ -71,240 +168,472 @@ export function inferMaterialTag(propId = "", tier = 0) {
   ) {
     return "paper";
   }
-  if (id.includes("phone")) {
-    return "plastic";
-  }
-  if (
-    id.includes("futon") ||
-    id.includes("desk") ||
-    id.includes("couch") ||
-    id.includes("sofa") ||
-    id.includes("stand") ||
-    id.includes("bench") ||
-    id.includes("copy_machine") ||
-    id.includes("crt_tv")
-  ) {
-    return "heavy";
-  }
+
   return "plastic";
 }
 
 // ---------------------------------------------------------------------------
-// 3 Procedural 90s Track Definitions (64 steps = 4 bars of 16th notes, A/B)
+// 4 Procedural 128-Step Multi-Section Soundtracks (A -> B -> C Chorus -> Hook)
+// Each section is 32 steps (2 bars of 16th notes):
+//   Section 0 (steps  0.. 31): A — Groove / Verse
+//   Section 1 (steps 32.. 63): B — Pre-Chorus Lift
+//   Section 2 (steps 64.. 95): C — Joyful Katamari "La-La-La" Vocaloid Chorus!
+//   Section 3 (steps 96..127): D — Call-and-Response Hook + Turnaround
 // ---------------------------------------------------------------------------
 
 const TRACKS = {
-  // 1. Studio Apartment '95 — 112 BPM, F Major Shibuya-kei / lo-fi bedroom funk
+  // 1. Studio Apartment '95 — 112 BPM, F Major Shibuya-kei / bedroom funk + Katamari choir
   studio: {
     id: "studio",
     bpm: 112,
-    swing: 0.16,
+    swing: 0.15,
     scaleRoot: 65, // F4
-    chordsA: {
-      // Bar 0: Fmaj9, Bar 1: Dm9, Bar 2: Gm9, Bar 3: C13
-      0: { notes: [53, 57, 60, 64, 67], dur: 0.58, vel: 0.82 },
-      6: { notes: [57, 60, 64, 67], dur: 0.28, vel: 0.55 },
-      10: { notes: [53, 57, 60, 64], dur: 0.42, vel: 0.65 },
-      16: { notes: [50, 53, 57, 60, 64], dur: 0.58, vel: 0.82 },
-      22: { notes: [53, 57, 60, 64], dur: 0.28, vel: 0.55 },
-      28: { notes: [50, 57, 60, 64], dur: 0.34, vel: 0.62 },
-      32: { notes: [55, 58, 62, 65, 69], dur: 0.58, vel: 0.84 },
-      38: { notes: [58, 62, 65, 69], dur: 0.28, vel: 0.58 },
-      42: { notes: [55, 58, 62, 65], dur: 0.40, vel: 0.65 },
-      48: { notes: [48, 52, 55, 58, 62, 69], dur: 0.52, vel: 0.85 },
-      54: { notes: [52, 58, 62, 69], dur: 0.26, vel: 0.60 },
-      58: { notes: [52, 58, 62, 67], dur: 0.42, vel: 0.72 },
-    },
-    chordsB: {
-      // B-section lift: Bbmaj9 -> Am7 -> Gm9 -> C13
-      0: { notes: [58, 62, 65, 69, 72], dur: 0.58, vel: 0.86 },
-      6: { notes: [62, 65, 69, 72], dur: 0.28, vel: 0.58 },
-      10: { notes: [58, 62, 65, 69], dur: 0.42, vel: 0.68 },
-      16: { notes: [57, 60, 64, 67], dur: 0.56, vel: 0.82 },
-      22: { notes: [57, 60, 64, 69], dur: 0.28, vel: 0.56 },
-      26: { notes: [57, 60, 64, 67], dur: 0.40, vel: 0.65 },
-      32: { notes: [55, 58, 62, 65, 69], dur: 0.58, vel: 0.85 },
-      38: { notes: [58, 62, 65, 69], dur: 0.28, vel: 0.60 },
-      44: { notes: [55, 62, 65, 69], dur: 0.34, vel: 0.66 },
-      48: { notes: [48, 52, 58, 62, 69], dur: 0.48, vel: 0.88 },
-      54: { notes: [48, 52, 58, 64, 67], dur: 0.30, vel: 0.66 },
-      60: { notes: [52, 58, 62, 67], dur: 0.36, vel: 0.78 },
-    },
-    // Bouncy muted slap-bass (MIDI notes)
-    bassA: {
-      0: [41, 0.22, 0.95], 3: [41, 0.12, 0.65], 6: [53, 0.14, 0.80], 10: [48, 0.16, 0.78], 14: [45, 0.14, 0.72],
-      16: [38, 0.22, 0.95], 19: [38, 0.12, 0.65], 22: [50, 0.14, 0.82], 26: [45, 0.16, 0.76], 30: [41, 0.14, 0.72],
-      32: [43, 0.22, 0.95], 35: [43, 0.12, 0.68], 38: [55, 0.14, 0.82], 42: [50, 0.16, 0.78], 46: [46, 0.14, 0.72],
-      48: [36, 0.22, 0.95], 51: [43, 0.12, 0.70], 54: [48, 0.14, 0.86], 58: [46, 0.14, 0.76], 60: [43, 0.14, 0.80], 62: [40, 0.14, 0.75],
-    },
-    bassB: {
-      0: [46, 0.22, 0.95], 3: [46, 0.12, 0.68], 6: [58, 0.14, 0.82], 10: [53, 0.16, 0.78], 14: [50, 0.14, 0.74],
-      16: [45, 0.22, 0.92], 19: [45, 0.12, 0.66], 22: [57, 0.14, 0.80], 26: [52, 0.16, 0.76], 30: [48, 0.14, 0.72],
-      32: [43, 0.22, 0.95], 35: [43, 0.12, 0.68], 38: [55, 0.14, 0.84], 42: [50, 0.16, 0.78], 46: [45, 0.14, 0.75],
-      48: [36, 0.22, 0.96], 50: [48, 0.12, 0.78], 54: [43, 0.14, 0.82], 56: [48, 0.16, 0.86], 60: [46, 0.14, 0.78], 62: [43, 0.14, 0.80],
-    },
-    // Playful whistling/bell syncopated Katamari bedroom lead
-    leadA: {
-      0: [77, 0.18, 0.78], 2: [79, 0.14, 0.72], 4: [81, 0.24, 0.88], 7: [79, 0.16, 0.72], 10: [77, 0.20, 0.80], 12: [72, 0.28, 0.74],
-      18: [74, 0.16, 0.76], 20: [77, 0.20, 0.84], 22: [81, 0.18, 0.86], 25: [79, 0.18, 0.76], 28: [77, 0.26, 0.82],
-      32: [79, 0.20, 0.82], 34: [81, 0.16, 0.78], 36: [84, 0.26, 0.92], 40: [81, 0.18, 0.80], 42: [79, 0.18, 0.76], 44: [77, 0.24, 0.78],
-      50: [79, 0.18, 0.82], 52: [81, 0.18, 0.86], 54: [79, 0.16, 0.76], 56: [76, 0.22, 0.82], 60: [72, 0.28, 0.74],
-    },
-    leadB: {
-      0: [86, 0.20, 0.88], 3: [84, 0.16, 0.78], 6: [81, 0.22, 0.84], 10: [77, 0.18, 0.76], 12: [79, 0.26, 0.80],
-      16: [84, 0.22, 0.86], 19: [81, 0.16, 0.76], 22: [79, 0.20, 0.82], 26: [76, 0.24, 0.76],
-      32: [77, 0.18, 0.80], 34: [79, 0.16, 0.78], 36: [81, 0.18, 0.84], 38: [84, 0.22, 0.90], 42: [86, 0.26, 0.92],
-      48: [84, 0.20, 0.86], 51: [81, 0.16, 0.78], 54: [79, 0.18, 0.82], 58: [81, 0.16, 0.80], 60: [79, 0.28, 0.78],
-    },
+    chords: [
+      // Section A (0..31): Fmaj9 -> Dm9 -> Gm9 -> C13
+      {
+        0: { notes: [53, 57, 60, 64, 67], dur: 0.44, vel: 0.84 },
+        6: { notes: [57, 60, 64, 67], dur: 0.22, vel: 0.56 },
+        8: { notes: [50, 53, 57, 60, 64], dur: 0.44, vel: 0.82 },
+        14: { notes: [53, 57, 60, 64], dur: 0.22, vel: 0.58 },
+        16: { notes: [55, 58, 62, 65, 69], dur: 0.44, vel: 0.84 },
+        22: { notes: [58, 62, 65, 69], dur: 0.22, vel: 0.58 },
+        24: { notes: [48, 52, 55, 58, 62, 69], dur: 0.42, vel: 0.86 },
+        30: { notes: [52, 58, 62, 67], dur: 0.24, vel: 0.70 },
+      },
+      // Section B (32..63): Bbmaj9 -> Am7 -> Gm9 -> C13 lift
+      {
+        0: { notes: [58, 62, 65, 69, 72], dur: 0.44, vel: 0.86 },
+        6: { notes: [62, 65, 69, 72], dur: 0.22, vel: 0.60 },
+        8: { notes: [57, 60, 64, 67], dur: 0.42, vel: 0.82 },
+        14: { notes: [57, 60, 64, 69], dur: 0.22, vel: 0.60 },
+        16: { notes: [55, 58, 62, 65, 69], dur: 0.44, vel: 0.86 },
+        22: { notes: [58, 62, 65, 69], dur: 0.22, vel: 0.62 },
+        24: { notes: [48, 52, 58, 62, 69], dur: 0.40, vel: 0.88 },
+        28: { notes: [52, 58, 62, 67], dur: 0.30, vel: 0.78 },
+      },
+      // Section C (64..95) CHORUS: Fmaj9 -> A7 -> Dm9 -> C7 -> Bbmaj9 -> Am7 -> Gm9 -> C13
+      {
+        0: { notes: [53, 57, 60, 64, 67], dur: 0.38, vel: 0.90 },
+        4: { notes: [57, 61, 64, 67], dur: 0.36, vel: 0.84 },
+        8: { notes: [50, 53, 57, 60, 64], dur: 0.38, vel: 0.88 },
+        12: { notes: [48, 52, 55, 58, 64], dur: 0.36, vel: 0.82 },
+        16: { notes: [58, 62, 65, 69, 72], dur: 0.38, vel: 0.92 },
+        20: { notes: [57, 60, 64, 67], dur: 0.36, vel: 0.84 },
+        24: { notes: [55, 58, 62, 65, 69], dur: 0.38, vel: 0.88 },
+        28: { notes: [48, 52, 58, 62, 69], dur: 0.36, vel: 0.90 },
+      },
+      // Section D (96..127) HOOK: Bbmaj9 -> C13 -> Am7 -> Dm9 -> Gm9 -> C13 -> Fmaj9 -> C13
+      {
+        0: { notes: [58, 62, 65, 69, 72], dur: 0.38, vel: 0.90 },
+        6: { notes: [52, 58, 62, 69], dur: 0.24, vel: 0.74 },
+        8: { notes: [57, 60, 64, 67], dur: 0.36, vel: 0.86 },
+        12: { notes: [50, 53, 57, 60, 64], dur: 0.36, vel: 0.84 },
+        16: { notes: [55, 58, 62, 65, 69], dur: 0.38, vel: 0.88 },
+        20: { notes: [48, 52, 58, 62, 69], dur: 0.36, vel: 0.88 },
+        24: { notes: [53, 57, 60, 64, 67], dur: 0.34, vel: 0.90 },
+        28: { notes: [48, 52, 58, 62, 67], dur: 0.32, vel: 0.84 },
+      },
+    ],
+    bass: [
+      // Section A
+      {
+        0: [41, 0.20, 0.95], 3: [41, 0.12, 0.66], 6: [53, 0.14, 0.82],
+        8: [38, 0.20, 0.95], 11: [38, 0.12, 0.66], 14: [50, 0.14, 0.82],
+        16: [43, 0.20, 0.95], 19: [43, 0.12, 0.68], 22: [55, 0.14, 0.84],
+        24: [36, 0.20, 0.96], 27: [43, 0.12, 0.72], 29: [48, 0.12, 0.84], 30: [45, 0.14, 0.78],
+      },
+      // Section B
+      {
+        0: [46, 0.20, 0.95], 3: [46, 0.12, 0.68], 6: [58, 0.14, 0.82],
+        8: [45, 0.20, 0.92], 11: [45, 0.12, 0.68], 14: [57, 0.14, 0.80],
+        16: [43, 0.20, 0.95], 19: [43, 0.12, 0.70], 22: [55, 0.14, 0.84],
+        24: [36, 0.20, 0.96], 26: [48, 0.12, 0.80], 28: [43, 0.14, 0.84], 30: [40, 0.14, 0.80],
+      },
+      // Section C (Chorus pumping bouncy bass)
+      {
+        0: [41, 0.16, 0.96], 2: [53, 0.12, 0.82], 4: [45, 0.16, 0.92], 6: [52, 0.12, 0.80],
+        8: [38, 0.16, 0.96], 10: [50, 0.12, 0.84], 12: [36, 0.16, 0.92], 14: [48, 0.12, 0.82],
+        16: [46, 0.16, 0.96], 18: [58, 0.12, 0.84], 20: [45, 0.16, 0.92], 22: [57, 0.12, 0.82],
+        24: [43, 0.16, 0.96], 26: [55, 0.12, 0.84], 28: [36, 0.16, 0.96], 30: [48, 0.14, 0.88],
+      },
+      // Section D (Hook)
+      {
+        0: [46, 0.18, 0.96], 3: [46, 0.12, 0.72], 6: [48, 0.14, 0.86],
+        8: [45, 0.16, 0.94], 10: [52, 0.12, 0.80], 12: [38, 0.16, 0.94], 14: [50, 0.12, 0.82],
+        16: [43, 0.18, 0.96], 18: [50, 0.12, 0.80], 20: [36, 0.18, 0.96], 22: [48, 0.12, 0.84],
+        24: [41, 0.18, 0.96], 26: [53, 0.12, 0.82], 28: [36, 0.14, 0.92], 30: [43, 0.14, 0.86],
+      },
+    ],
+    lead: [
+      // Section A: Playful whistling bell
+      {
+        0: [77, 0.16, 0.80], 2: [79, 0.14, 0.74], 4: [81, 0.22, 0.88], 7: [79, 0.14, 0.74],
+        10: [77, 0.18, 0.82], 12: [74, 0.22, 0.78],
+        16: [79, 0.18, 0.84], 18: [81, 0.14, 0.80], 20: [84, 0.24, 0.92],
+        24: [81, 0.16, 0.82], 26: [79, 0.16, 0.78], 28: [76, 0.24, 0.82],
+      },
+      // Section B: Rising sparkle melody
+      {
+        0: [86, 0.18, 0.88], 3: [84, 0.14, 0.78], 6: [81, 0.20, 0.84],
+        10: [79, 0.16, 0.78], 12: [76, 0.22, 0.80],
+        16: [77, 0.16, 0.82], 18: [79, 0.14, 0.80], 20: [81, 0.18, 0.86], 22: [84, 0.20, 0.90],
+        26: [86, 0.22, 0.92], 29: [84, 0.18, 0.84],
+      },
+      // Section C: Delicate bell counter-twinkles behind the vocaloid choir
+      {
+        6: [89, 0.14, 0.52], 14: [86, 0.14, 0.52], 22: [89, 0.14, 0.54], 30: [91, 0.16, 0.58],
+      },
+      // Section D: Call-and-response whistle hook (answers choir)
+      {
+        8: [84, 0.14, 0.86], 10: [86, 0.14, 0.84], 12: [89, 0.22, 0.92], 15: [86, 0.14, 0.80],
+        24: [81, 0.14, 0.86], 26: [84, 0.14, 0.88], 28: [86, 0.22, 0.92], 30: [84, 0.18, 0.86],
+      },
+    ],
+    // Katamari-style formant synth-choir "La-La-La!" vocaloid lead
+    choir: [
+      null,
+      null,
+      // Section C (CHORUS): Unmistakable joyful Shibuya-kei "La-la-la-la-laa!"
+      {
+        0: [77, 0.14, 0.88, "la"], 2: [81, 0.14, 0.90, "la"], 4: [84, 0.24, 0.96, "ah"],
+        7: [81, 0.14, 0.84, "la"], 8: [86, 0.22, 0.96, "la"], 11: [84, 0.14, 0.86, "la"], 12: [81, 0.24, 0.92, "oh"],
+        16: [86, 0.14, 0.92, "la"], 18: [84, 0.14, 0.88, "la"], 20: [81, 0.22, 0.92, "la"],
+        22: [79, 0.16, 0.86, "la"], 24: [81, 0.20, 0.94, "la"], 26: [84, 0.18, 0.96, "ee"], 28: [86, 0.28, 0.98, "ah"],
+      },
+      // Section D (HOOK): Playful "La-la-la!" calls
+      {
+        0: [86, 0.14, 0.90, "la"], 2: [84, 0.14, 0.86, "la"], 4: [81, 0.22, 0.94, "oh"],
+        16: [79, 0.14, 0.88, "la"], 18: [81, 0.14, 0.90, "la"], 20: [84, 0.22, 0.96, "ah"],
+      },
+    ],
   },
 
-  // 2. Cubicle Farm Hell '97 — 118 BPM, C Major corporate elevator bossa-nova
+  // 2. Cubicle Farm Hell '97 — 118 BPM, C Major corporate elevator bossa-nova + scat vocaloid
   office: {
     id: "office",
     bpm: 118,
     swing: 0.04,
     scaleRoot: 60, // C4
-    chordsA: {
-      // Classic bossa comping: Cmaj7 -> Am9 -> Dm9 -> G13
-      0: { notes: [48, 52, 55, 59], dur: 0.44, vel: 0.78 },
-      3: { notes: [52, 55, 59, 62], dur: 0.24, vel: 0.58 },
-      6: { notes: [48, 52, 55, 59], dur: 0.36, vel: 0.68 },
-      10: { notes: [52, 55, 59, 64], dur: 0.26, vel: 0.60 },
-      12: { notes: [48, 52, 55, 59], dur: 0.32, vel: 0.64 },
-      16: { notes: [45, 52, 55, 59, 60], dur: 0.44, vel: 0.78 },
-      19: { notes: [52, 55, 59, 60], dur: 0.24, vel: 0.58 },
-      22: { notes: [45, 52, 55, 59], dur: 0.36, vel: 0.66 },
-      26: { notes: [52, 55, 59, 64], dur: 0.26, vel: 0.60 },
-      28: { notes: [45, 52, 55, 60], dur: 0.32, vel: 0.64 },
-      32: { notes: [50, 53, 57, 60, 64], dur: 0.44, vel: 0.80 },
-      35: { notes: [53, 57, 60, 64], dur: 0.24, vel: 0.60 },
-      38: { notes: [50, 53, 57, 60], dur: 0.36, vel: 0.68 },
-      42: { notes: [53, 57, 60, 64], dur: 0.26, vel: 0.62 },
-      48: { notes: [43, 50, 53, 57, 59, 64], dur: 0.44, vel: 0.82 },
-      51: { notes: [50, 53, 59, 64], dur: 0.24, vel: 0.62 },
-      54: { notes: [43, 50, 53, 59], dur: 0.34, vel: 0.70 },
-      58: { notes: [50, 53, 57, 59], dur: 0.28, vel: 0.64 },
-      60: { notes: [53, 57, 59, 64], dur: 0.30, vel: 0.68 },
-    },
-    chordsB: {
-      // Cheesy upbeat lounge turnaround: Em7 -> A7 -> Dm9 -> G13
-      0: { notes: [52, 55, 59, 62], dur: 0.44, vel: 0.80 },
-      3: { notes: [55, 59, 62, 64], dur: 0.24, vel: 0.60 },
-      6: { notes: [52, 55, 59, 62], dur: 0.36, vel: 0.68 },
-      10: { notes: [55, 59, 62, 67], dur: 0.28, vel: 0.62 },
-      16: { notes: [45, 49, 52, 55, 61], dur: 0.44, vel: 0.80 },
-      19: { notes: [49, 52, 55, 61], dur: 0.24, vel: 0.60 },
-      22: { notes: [45, 52, 55, 61], dur: 0.36, vel: 0.68 },
-      26: { notes: [49, 55, 61, 64], dur: 0.28, vel: 0.64 },
-      32: { notes: [50, 53, 57, 60, 64], dur: 0.44, vel: 0.82 },
-      35: { notes: [53, 57, 60, 64], dur: 0.24, vel: 0.60 },
-      38: { notes: [50, 53, 57, 64], dur: 0.36, vel: 0.70 },
-      42: { notes: [53, 57, 60, 64], dur: 0.28, vel: 0.64 },
-      48: { notes: [43, 50, 53, 59, 64], dur: 0.42, vel: 0.84 },
-      51: { notes: [50, 53, 59, 62], dur: 0.24, vel: 0.62 },
-      54: { notes: [43, 50, 53, 59], dur: 0.32, vel: 0.72 },
-      58: { notes: [50, 53, 59, 64], dur: 0.34, vel: 0.70 },
-    },
-    // Smooth walking bossa bass (classic 1 - 2& - 3 - 4& feel)
-    bassA: {
-      0: [48, 0.34, 0.90], 6: [48, 0.14, 0.62], 8: [43, 0.34, 0.84], 14: [47, 0.14, 0.66],
-      16: [45, 0.34, 0.90], 22: [45, 0.14, 0.62], 24: [40, 0.34, 0.84], 30: [44, 0.14, 0.66],
-      32: [50, 0.34, 0.90], 38: [50, 0.14, 0.62], 40: [45, 0.34, 0.84], 46: [46, 0.14, 0.66],
-      48: [43, 0.34, 0.92], 54: [43, 0.14, 0.64], 56: [50, 0.30, 0.84], 62: [47, 0.14, 0.72],
-    },
-    bassB: {
-      0: [40, 0.34, 0.90], 6: [40, 0.14, 0.62], 8: [47, 0.34, 0.84], 14: [46, 0.14, 0.68],
-      16: [45, 0.34, 0.90], 22: [45, 0.14, 0.62], 24: [52, 0.34, 0.84], 30: [51, 0.14, 0.68],
-      32: [50, 0.34, 0.90], 38: [50, 0.14, 0.62], 40: [45, 0.34, 0.84], 46: [44, 0.14, 0.68],
-      48: [43, 0.34, 0.92], 54: [43, 0.14, 0.64], 56: [47, 0.26, 0.82], 60: [50, 0.16, 0.78], 62: [47, 0.14, 0.74],
-    },
-    // Quirky upbeat xylophone (A) / breezy lounge flute (B)
-    leadA: {
-      0: [76, 0.14, 0.84], 2: [79, 0.14, 0.80], 4: [83, 0.20, 0.90], 7: [79, 0.14, 0.76], 10: [76, 0.18, 0.82], 12: [74, 0.16, 0.76],
-      16: [72, 0.18, 0.84], 19: [76, 0.14, 0.78], 22: [79, 0.20, 0.86], 26: [76, 0.16, 0.76], 28: [72, 0.20, 0.78],
-      32: [74, 0.14, 0.84], 34: [77, 0.14, 0.82], 36: [81, 0.22, 0.92], 40: [79, 0.14, 0.80], 42: [77, 0.16, 0.78], 44: [74, 0.18, 0.78],
-      48: [79, 0.16, 0.86], 50: [77, 0.14, 0.80], 52: [76, 0.16, 0.84], 54: [74, 0.16, 0.78], 56: [71, 0.22, 0.82], 60: [74, 0.18, 0.80],
-    },
-    leadB: {
-      0: [83, 0.26, 0.82], 4: [79, 0.20, 0.78], 6: [83, 0.22, 0.84], 10: [86, 0.30, 0.88],
-      16: [85, 0.24, 0.84], 20: [81, 0.20, 0.78], 22: [79, 0.22, 0.80], 26: [76, 0.28, 0.78],
-      32: [81, 0.24, 0.86], 36: [77, 0.18, 0.80], 38: [81, 0.20, 0.84], 42: [84, 0.28, 0.90],
-      48: [83, 0.22, 0.88], 52: [79, 0.18, 0.82], 54: [77, 0.18, 0.80], 58: [79, 0.26, 0.84],
-    },
+    chords: [
+      // Section A: Cmaj7 -> Am9 -> Dm9 -> G13
+      {
+        0: { notes: [48, 52, 55, 59], dur: 0.36, vel: 0.80 },
+        3: { notes: [52, 55, 59, 62], dur: 0.20, vel: 0.58 },
+        6: { notes: [48, 52, 55, 59], dur: 0.26, vel: 0.68 },
+        8: { notes: [45, 52, 55, 59, 60], dur: 0.36, vel: 0.80 },
+        11: { notes: [52, 55, 59, 60], dur: 0.20, vel: 0.58 },
+        14: { notes: [45, 52, 55, 59], dur: 0.26, vel: 0.66 },
+        16: { notes: [50, 53, 57, 60, 64], dur: 0.36, vel: 0.82 },
+        19: { notes: [53, 57, 60, 64], dur: 0.20, vel: 0.60 },
+        22: { notes: [50, 53, 57, 60], dur: 0.26, vel: 0.68 },
+        24: { notes: [43, 50, 53, 57, 59, 64], dur: 0.36, vel: 0.84 },
+        27: { notes: [50, 53, 59, 64], dur: 0.20, vel: 0.62 },
+        30: { notes: [53, 57, 59, 64], dur: 0.24, vel: 0.68 },
+      },
+      // Section B: Em7 -> A7 -> Dm9 -> G13
+      {
+        0: { notes: [52, 55, 59, 62], dur: 0.36, vel: 0.82 },
+        3: { notes: [55, 59, 62, 64], dur: 0.20, vel: 0.60 },
+        6: { notes: [52, 55, 59, 62], dur: 0.26, vel: 0.68 },
+        8: { notes: [45, 49, 52, 55, 61], dur: 0.36, vel: 0.82 },
+        11: { notes: [49, 52, 55, 61], dur: 0.20, vel: 0.60 },
+        14: { notes: [49, 55, 61, 64], dur: 0.26, vel: 0.66 },
+        16: { notes: [50, 53, 57, 60, 64], dur: 0.36, vel: 0.84 },
+        19: { notes: [53, 57, 60, 64], dur: 0.20, vel: 0.62 },
+        22: { notes: [50, 53, 57, 64], dur: 0.26, vel: 0.70 },
+        24: { notes: [43, 50, 53, 59, 64], dur: 0.36, vel: 0.86 },
+        27: { notes: [50, 53, 59, 62], dur: 0.20, vel: 0.64 },
+        30: { notes: [50, 53, 59, 64], dur: 0.24, vel: 0.72 },
+      },
+      // Section C (CHORUS): Fmaj7 -> Fm6 -> Em7 -> A7 -> Dm9 -> G13 -> Cmaj7 -> G13
+      {
+        0: { notes: [53, 57, 60, 64], dur: 0.34, vel: 0.86 },
+        4: { notes: [53, 56, 60, 62], dur: 0.34, vel: 0.84 },
+        8: { notes: [52, 55, 59, 62], dur: 0.34, vel: 0.86 },
+        12: { notes: [45, 49, 55, 61], dur: 0.34, vel: 0.84 },
+        16: { notes: [50, 53, 57, 60, 64], dur: 0.34, vel: 0.88 },
+        20: { notes: [43, 50, 53, 59, 64], dur: 0.34, vel: 0.88 },
+        24: { notes: [48, 52, 55, 59, 62], dur: 0.34, vel: 0.90 },
+        28: { notes: [43, 50, 53, 59, 64], dur: 0.32, vel: 0.86 },
+      },
+      // Section D (HOOK): Cmaj7 -> E7 -> Am9 -> D9 -> Dm9 -> G13 -> Cmaj7 -> G13
+      {
+        0: { notes: [48, 52, 55, 59], dur: 0.34, vel: 0.86 },
+        4: { notes: [52, 56, 59, 62], dur: 0.34, vel: 0.84 },
+        8: { notes: [45, 52, 55, 59, 60], dur: 0.34, vel: 0.86 },
+        12: { notes: [50, 54, 57, 60, 64], dur: 0.34, vel: 0.84 },
+        16: { notes: [50, 53, 57, 60, 64], dur: 0.34, vel: 0.88 },
+        20: { notes: [43, 50, 53, 59, 64], dur: 0.34, vel: 0.88 },
+        24: { notes: [48, 52, 55, 59, 64], dur: 0.34, vel: 0.90 },
+        28: { notes: [43, 50, 53, 57, 62], dur: 0.30, vel: 0.84 },
+      },
+    ],
+    bass: [
+      // Section A
+      {
+        0: [48, 0.30, 0.90], 6: [48, 0.14, 0.64],
+        8: [45, 0.30, 0.90], 14: [45, 0.14, 0.64],
+        16: [50, 0.30, 0.90], 22: [50, 0.14, 0.64],
+        24: [43, 0.30, 0.92], 30: [47, 0.14, 0.72],
+      },
+      // Section B
+      {
+        0: [40, 0.30, 0.90], 6: [47, 0.14, 0.66],
+        8: [45, 0.30, 0.90], 14: [52, 0.14, 0.68],
+        16: [50, 0.30, 0.90], 22: [45, 0.14, 0.68],
+        24: [43, 0.30, 0.92], 28: [50, 0.16, 0.78], 30: [47, 0.14, 0.74],
+      },
+      // Section C (Chorus smooth walking bossa bass)
+      {
+        0: [41, 0.24, 0.92], 4: [41, 0.24, 0.88], 6: [44, 0.12, 0.68],
+        8: [40, 0.24, 0.92], 12: [45, 0.24, 0.90], 14: [49, 0.12, 0.70],
+        16: [50, 0.24, 0.92], 20: [43, 0.24, 0.92], 22: [47, 0.12, 0.72],
+        24: [48, 0.24, 0.94], 28: [43, 0.22, 0.90], 30: [47, 0.14, 0.76],
+      },
+      // Section D (Hook)
+      {
+        0: [48, 0.24, 0.92], 4: [40, 0.24, 0.88], 6: [44, 0.12, 0.70],
+        8: [45, 0.24, 0.92], 12: [50, 0.24, 0.90], 14: [54, 0.12, 0.72],
+        16: [50, 0.24, 0.92], 20: [43, 0.24, 0.92], 22: [47, 0.12, 0.72],
+        24: [48, 0.24, 0.94], 28: [43, 0.20, 0.90], 30: [47, 0.14, 0.78],
+      },
+    ],
+    lead: [
+      // Section A: Quirky corporate xylophone
+      {
+        0: [76, 0.14, 0.84], 2: [79, 0.14, 0.80], 4: [83, 0.18, 0.90], 7: [79, 0.14, 0.76],
+        10: [76, 0.16, 0.82], 12: [72, 0.18, 0.80],
+        16: [74, 0.14, 0.84], 18: [77, 0.14, 0.82], 20: [81, 0.20, 0.92],
+        24: [79, 0.16, 0.86], 26: [77, 0.14, 0.80], 28: [74, 0.18, 0.82], 30: [71, 0.16, 0.80],
+      },
+      // Section B: Breezy elevator lounge flute
+      {
+        0: [83, 0.24, 0.84], 4: [79, 0.18, 0.78], 6: [83, 0.20, 0.84],
+        8: [85, 0.24, 0.86], 12: [81, 0.20, 0.80], 14: [79, 0.18, 0.80],
+        16: [81, 0.22, 0.88], 20: [77, 0.18, 0.82], 22: [81, 0.20, 0.86],
+        24: [83, 0.22, 0.90], 28: [79, 0.22, 0.86],
+      },
+      // Section C: Delicate xylophone accent pings behind vocaloid chorus
+      {
+        6: [88, 0.12, 0.48], 14: [85, 0.12, 0.48], 22: [86, 0.12, 0.50], 30: [91, 0.14, 0.54],
+      },
+      // Section D: Playful xylophone call-and-response hook
+      {
+        8: [81, 0.14, 0.86], 10: [84, 0.14, 0.86], 12: [86, 0.18, 0.92], 14: [84, 0.14, 0.82],
+        24: [79, 0.14, 0.86], 26: [83, 0.14, 0.88], 28: [84, 0.20, 0.94], 30: [83, 0.16, 0.86],
+      },
+    ],
+    choir: [
+      null,
+      null,
+      // Section C (CHORUS): Breezy Shibuya-kei bossa "La-la-la-la-oh!"
+      {
+        0: [77, 0.14, 0.86, "la"], 2: [81, 0.14, 0.88, "la"], 4: [80, 0.24, 0.92, "oh"],
+        7: [79, 0.14, 0.84, "la"], 8: [83, 0.20, 0.94, "la"], 11: [81, 0.14, 0.86, "la"], 12: [79, 0.24, 0.90, "ah"],
+        16: [77, 0.14, 0.88, "la"], 18: [81, 0.14, 0.90, "la"], 20: [83, 0.22, 0.94, "ee"],
+        22: [81, 0.14, 0.86, "la"], 24: [84, 0.24, 0.96, "ah"], 28: [83, 0.24, 0.92, "oo"],
+      },
+      // Section D (HOOK): Cheeky elevator choir call-and-response
+      {
+        0: [79, 0.14, 0.88, "la"], 2: [83, 0.14, 0.90, "la"], 4: [86, 0.22, 0.94, "ah"],
+        16: [81, 0.14, 0.88, "la"], 18: [83, 0.14, 0.90, "la"], 20: [86, 0.22, 0.96, "oh"],
+      },
+    ],
   },
 
-  // 3. Dead Strip Mall '99 — 126 BPM, G Major Shibuya mall-pop / vapor-funk
+  // 3. Dead Strip Mall '99 — 126 BPM, G Major Shibuya mall-pop / vapor-funk + anthemic vocaloid
   mall: {
     id: "mall",
     bpm: 126,
     swing: 0.05,
     scaleRoot: 67, // G4
-    chordsA: {
-      // Classic 90s J-pop / mall-funk: Cmaj7 -> D9 -> Bm7/Em7 -> Am7/D13
-      0: { notes: [60, 64, 67, 71], dur: 0.22, vel: 0.88 },
-      3: { notes: [60, 64, 67, 71], dur: 0.16, vel: 0.72 },
-      6: { notes: [60, 64, 67, 71], dur: 0.26, vel: 0.82 },
-      12: { notes: [60, 64, 67, 71], dur: 0.18, vel: 0.74 },
-      16: { notes: [62, 66, 69, 72, 76], dur: 0.22, vel: 0.88 },
-      19: { notes: [62, 66, 69, 72], dur: 0.16, vel: 0.72 },
-      22: { notes: [62, 66, 69, 76], dur: 0.28, vel: 0.84 },
-      28: { notes: [62, 66, 69, 72], dur: 0.18, vel: 0.76 },
-      32: { notes: [59, 62, 66, 69], dur: 0.24, vel: 0.88 },
-      36: { notes: [59, 62, 66, 69], dur: 0.16, vel: 0.72 },
-      40: { notes: [64, 67, 71, 74], dur: 0.26, vel: 0.90 },
-      44: { notes: [64, 67, 71, 74], dur: 0.18, vel: 0.76 },
-      48: { notes: [57, 60, 64, 67], dur: 0.24, vel: 0.88 },
-      52: { notes: [57, 60, 64, 67], dur: 0.16, vel: 0.74 },
-      56: { notes: [62, 66, 69, 72, 76], dur: 0.24, vel: 0.92 },
-      60: { notes: [62, 66, 69, 74], dur: 0.16, vel: 0.80 },
-      62: { notes: [62, 66, 69, 76], dur: 0.18, vel: 0.84 },
-    },
-    chordsB: {
-      // Energetic chorus lift: Gmaj7 -> Em9 -> Cmaj7 -> D13
-      0: { notes: [55, 59, 62, 66, 69], dur: 0.24, vel: 0.92 },
-      3: { notes: [59, 62, 66, 69], dur: 0.16, vel: 0.76 },
-      6: { notes: [55, 59, 62, 66], dur: 0.26, vel: 0.86 },
-      12: { notes: [59, 62, 66, 71], dur: 0.18, vel: 0.80 },
-      16: { notes: [64, 67, 71, 74, 78], dur: 0.24, vel: 0.92 },
-      19: { notes: [64, 67, 71, 74], dur: 0.16, vel: 0.76 },
-      22: { notes: [64, 67, 71, 78], dur: 0.26, vel: 0.86 },
-      28: { notes: [64, 67, 71, 74], dur: 0.18, vel: 0.80 },
-      32: { notes: [60, 64, 67, 71, 74], dur: 0.24, vel: 0.92 },
-      35: { notes: [60, 64, 67, 71], dur: 0.16, vel: 0.78 },
-      38: { notes: [60, 64, 67, 74], dur: 0.26, vel: 0.88 },
-      44: { notes: [60, 64, 67, 71], dur: 0.18, vel: 0.80 },
-      48: { notes: [62, 66, 69, 72, 76], dur: 0.22, vel: 0.94 },
-      52: { notes: [62, 66, 69, 76], dur: 0.16, vel: 0.82 },
-      56: { notes: [62, 66, 69, 74], dur: 0.18, vel: 0.88 },
-      59: { notes: [62, 66, 69, 76], dur: 0.16, vel: 0.84 },
-      62: { notes: [62, 66, 69, 78], dur: 0.18, vel: 0.92 },
-    },
-    // Pumping funky disco-pop octave bassline
-    bassA: {
-      0: [36, 0.14, 0.95], 2: [48, 0.12, 0.82], 4: [36, 0.14, 0.90], 6: [48, 0.12, 0.84], 8: [36, 0.14, 0.92], 10: [48, 0.12, 0.82], 12: [43, 0.14, 0.84], 14: [48, 0.12, 0.86],
-      16: [38, 0.14, 0.95], 18: [50, 0.12, 0.82], 20: [38, 0.14, 0.90], 22: [50, 0.12, 0.84], 24: [38, 0.14, 0.92], 26: [50, 0.12, 0.82], 28: [45, 0.14, 0.84], 30: [50, 0.12, 0.86],
-      32: [47, 0.14, 0.92], 34: [59, 0.12, 0.80], 36: [47, 0.14, 0.88], 38: [54, 0.12, 0.82], 40: [40, 0.14, 0.95], 42: [52, 0.12, 0.84], 44: [40, 0.14, 0.90], 46: [52, 0.12, 0.84],
-      48: [45, 0.14, 0.92], 50: [57, 0.12, 0.82], 52: [45, 0.14, 0.88], 54: [52, 0.12, 0.80], 56: [38, 0.14, 0.96], 58: [50, 0.12, 0.86], 60: [45, 0.12, 0.84], 62: [50, 0.12, 0.88],
-    },
-    bassB: {
-      0: [43, 0.14, 0.96], 2: [55, 0.12, 0.84], 4: [43, 0.14, 0.92], 6: [55, 0.12, 0.84], 8: [43, 0.14, 0.92], 10: [55, 0.12, 0.84], 12: [50, 0.14, 0.84], 14: [55, 0.12, 0.86],
-      16: [40, 0.14, 0.96], 18: [52, 0.12, 0.84], 20: [40, 0.14, 0.92], 22: [52, 0.12, 0.84], 24: [40, 0.14, 0.92], 26: [52, 0.12, 0.84], 28: [47, 0.14, 0.84], 30: [52, 0.12, 0.86],
-      32: [36, 0.14, 0.96], 34: [48, 0.12, 0.84], 36: [36, 0.14, 0.92], 38: [48, 0.12, 0.86], 40: [36, 0.14, 0.92], 42: [48, 0.12, 0.84], 44: [43, 0.14, 0.86], 46: [48, 0.12, 0.88],
-      48: [38, 0.14, 0.96], 50: [50, 0.12, 0.86], 52: [38, 0.14, 0.92], 54: [50, 0.12, 0.86], 56: [45, 0.14, 0.90], 58: [50, 0.12, 0.88], 60: [48, 0.12, 0.86], 62: [50, 0.12, 0.90],
-    },
-    // Bright catchy 90s arcade-synth lead
-    leadA: {
-      0: [79, 0.14, 0.86], 2: [83, 0.14, 0.84], 4: [86, 0.22, 0.92], 7: [83, 0.14, 0.80], 10: [79, 0.16, 0.84], 12: [76, 0.18, 0.80],
-      16: [78, 0.14, 0.86], 18: [81, 0.14, 0.84], 20: [86, 0.22, 0.92], 24: [83, 0.16, 0.84], 26: [81, 0.16, 0.82], 28: [78, 0.20, 0.82],
-      32: [83, 0.16, 0.88], 34: [86, 0.14, 0.86], 36: [88, 0.20, 0.94], 40: [86, 0.16, 0.86], 42: [83, 0.16, 0.84], 44: [79, 0.20, 0.82],
-      48: [81, 0.14, 0.86], 50: [83, 0.14, 0.86], 52: [86, 0.18, 0.90], 56: [88, 0.16, 0.92], 58: [86, 0.14, 0.86], 60: [83, 0.14, 0.84], 62: [81, 0.16, 0.84],
-    },
-    leadB: {
-      0: [91, 0.18, 0.92], 3: [88, 0.14, 0.84], 6: [86, 0.18, 0.88], 10: [83, 0.16, 0.84], 12: [86, 0.20, 0.88],
-      16: [88, 0.18, 0.92], 19: [86, 0.14, 0.84], 22: [83, 0.18, 0.88], 26: [79, 0.22, 0.84],
-      32: [83, 0.14, 0.88], 34: [86, 0.14, 0.88], 36: [88, 0.16, 0.92], 38: [91, 0.20, 0.95], 42: [88, 0.18, 0.88], 44: [86, 0.18, 0.86],
-      48: [88, 0.16, 0.92], 50: [86, 0.14, 0.88], 52: [83, 0.16, 0.88], 54: [81, 0.16, 0.86], 56: [86, 0.22, 0.94], 60: [83, 0.14, 0.86], 62: [86, 0.18, 0.90],
-    },
+    chords: [
+      // Section A: Cmaj7 -> D9 -> Bm7/Em7 -> Am7/D13
+      {
+        0: { notes: [60, 64, 67, 71], dur: 0.22, vel: 0.88 },
+        3: { notes: [60, 64, 67, 71], dur: 0.16, vel: 0.72 },
+        6: { notes: [60, 64, 67, 71], dur: 0.22, vel: 0.82 },
+        8: { notes: [62, 66, 69, 72, 76], dur: 0.22, vel: 0.88 },
+        11: { notes: [62, 66, 69, 72], dur: 0.16, vel: 0.72 },
+        14: { notes: [62, 66, 69, 76], dur: 0.22, vel: 0.84 },
+        16: { notes: [59, 62, 66, 69], dur: 0.22, vel: 0.88 },
+        20: { notes: [64, 67, 71, 74], dur: 0.24, vel: 0.90 },
+        24: { notes: [57, 60, 64, 67], dur: 0.22, vel: 0.88 },
+        28: { notes: [62, 66, 69, 72, 76], dur: 0.22, vel: 0.92 },
+        30: { notes: [62, 66, 69, 76], dur: 0.18, vel: 0.84 },
+      },
+      // Section B: Gmaj7 -> Em9 -> Cmaj7 -> D13
+      {
+        0: { notes: [55, 59, 62, 66, 69], dur: 0.24, vel: 0.92 },
+        3: { notes: [59, 62, 66, 69], dur: 0.16, vel: 0.76 },
+        6: { notes: [55, 59, 62, 66], dur: 0.22, vel: 0.86 },
+        8: { notes: [64, 67, 71, 74, 78], dur: 0.24, vel: 0.92 },
+        11: { notes: [64, 67, 71, 74], dur: 0.16, vel: 0.76 },
+        14: { notes: [64, 67, 71, 78], dur: 0.22, vel: 0.86 },
+        16: { notes: [60, 64, 67, 71, 74], dur: 0.24, vel: 0.92 },
+        19: { notes: [60, 64, 67, 71], dur: 0.16, vel: 0.78 },
+        22: { notes: [60, 64, 67, 74], dur: 0.22, vel: 0.88 },
+        24: { notes: [62, 66, 69, 72, 76], dur: 0.22, vel: 0.94 },
+        28: { notes: [62, 66, 69, 74], dur: 0.18, vel: 0.88 },
+        30: { notes: [62, 66, 69, 78], dur: 0.18, vel: 0.92 },
+      },
+      // Section C (CHORUS): Gmaj7 -> B7 -> Em9 -> G7 -> Cmaj7 -> D9 -> Bm7 -> D13
+      {
+        0: { notes: [55, 59, 62, 66, 69], dur: 0.24, vel: 0.94 },
+        4: { notes: [59, 63, 66, 69], dur: 0.24, vel: 0.90 },
+        8: { notes: [64, 67, 71, 74, 78], dur: 0.24, vel: 0.94 },
+        12: { notes: [55, 59, 62, 65, 69], dur: 0.24, vel: 0.90 },
+        16: { notes: [60, 64, 67, 71, 74], dur: 0.24, vel: 0.96 },
+        20: { notes: [62, 66, 69, 72, 76], dur: 0.24, vel: 0.94 },
+        24: { notes: [59, 62, 66, 69], dur: 0.24, vel: 0.92 },
+        28: { notes: [62, 66, 69, 72, 76], dur: 0.24, vel: 0.96 },
+      },
+      // Section D (HOOK): Cmaj7 -> D9 -> Gmaj7 -> Em9 -> Am7 -> D13 -> Gmaj7 -> D13
+      {
+        0: { notes: [60, 64, 67, 71], dur: 0.22, vel: 0.94 },
+        4: { notes: [62, 66, 69, 72, 76], dur: 0.22, vel: 0.92 },
+        8: { notes: [55, 59, 62, 66, 69], dur: 0.22, vel: 0.94 },
+        12: { notes: [64, 67, 71, 74], dur: 0.22, vel: 0.92 },
+        16: { notes: [57, 60, 64, 67], dur: 0.22, vel: 0.94 },
+        20: { notes: [62, 66, 69, 72, 76], dur: 0.22, vel: 0.94 },
+        24: { notes: [55, 59, 62, 66, 71], dur: 0.22, vel: 0.96 },
+        28: { notes: [62, 66, 69, 76], dur: 0.22, vel: 0.94 },
+      },
+    ],
+    bass: [
+      // Section A
+      {
+        0: [36, 0.14, 0.95], 2: [48, 0.12, 0.82], 4: [36, 0.14, 0.90], 6: [48, 0.12, 0.84],
+        8: [38, 0.14, 0.95], 10: [50, 0.12, 0.82], 12: [38, 0.14, 0.90], 14: [50, 0.12, 0.84],
+        16: [47, 0.14, 0.92], 18: [59, 0.12, 0.80], 20: [40, 0.14, 0.95], 22: [52, 0.12, 0.84],
+        24: [45, 0.14, 0.92], 26: [57, 0.12, 0.82], 28: [38, 0.14, 0.96], 30: [50, 0.12, 0.88],
+      },
+      // Section B
+      {
+        0: [43, 0.14, 0.96], 2: [55, 0.12, 0.84], 4: [43, 0.14, 0.92], 6: [55, 0.12, 0.84],
+        8: [40, 0.14, 0.96], 10: [52, 0.12, 0.84], 12: [40, 0.14, 0.92], 14: [52, 0.12, 0.84],
+        16: [36, 0.14, 0.96], 18: [48, 0.12, 0.84], 20: [36, 0.14, 0.92], 22: [48, 0.12, 0.86],
+        24: [38, 0.14, 0.96], 26: [50, 0.12, 0.86], 28: [45, 0.14, 0.90], 30: [50, 0.12, 0.90],
+      },
+      // Section C (Chorus pumping disco octaves)
+      {
+        0: [43, 0.14, 0.98], 2: [55, 0.12, 0.86], 4: [47, 0.14, 0.94], 6: [59, 0.12, 0.84],
+        8: [40, 0.14, 0.98], 10: [52, 0.12, 0.86], 12: [43, 0.14, 0.94], 14: [55, 0.12, 0.84],
+        16: [36, 0.14, 0.98], 18: [48, 0.12, 0.86], 20: [38, 0.14, 0.96], 22: [50, 0.12, 0.86],
+        24: [47, 0.14, 0.94], 26: [59, 0.12, 0.84], 28: [38, 0.14, 0.98], 30: [50, 0.12, 0.90],
+      },
+      // Section D (Hook)
+      {
+        0: [36, 0.14, 0.98], 2: [48, 0.12, 0.86], 4: [38, 0.14, 0.96], 6: [50, 0.12, 0.86],
+        8: [43, 0.14, 0.98], 10: [55, 0.12, 0.86], 12: [40, 0.14, 0.96], 14: [52, 0.12, 0.86],
+        16: [45, 0.14, 0.96], 18: [57, 0.12, 0.84], 20: [38, 0.14, 0.98], 22: [50, 0.12, 0.88],
+        24: [43, 0.14, 0.98], 26: [55, 0.12, 0.86], 28: [38, 0.14, 0.96], 30: [50, 0.12, 0.90],
+      },
+    ],
+    lead: [
+      // Section A: Bright 90s arcade-synth lead
+      {
+        0: [79, 0.14, 0.86], 2: [83, 0.14, 0.84], 4: [86, 0.20, 0.92], 7: [83, 0.14, 0.80],
+        8: [78, 0.14, 0.86], 10: [81, 0.14, 0.84], 12: [86, 0.20, 0.92], 14: [83, 0.14, 0.84],
+        16: [83, 0.16, 0.88], 18: [86, 0.14, 0.86], 20: [88, 0.18, 0.94], 22: [86, 0.14, 0.86],
+        24: [81, 0.14, 0.86], 26: [83, 0.14, 0.86], 28: [86, 0.18, 0.92], 30: [83, 0.16, 0.86],
+      },
+      // Section B: High energy lift
+      {
+        0: [91, 0.16, 0.92], 3: [88, 0.14, 0.84], 6: [86, 0.16, 0.88],
+        8: [88, 0.16, 0.92], 11: [86, 0.14, 0.84], 14: [83, 0.16, 0.88],
+        16: [83, 0.14, 0.88], 18: [86, 0.14, 0.88], 20: [88, 0.16, 0.92], 22: [91, 0.18, 0.95],
+        24: [88, 0.16, 0.92], 26: [86, 0.14, 0.88], 28: [83, 0.16, 0.88], 30: [86, 0.18, 0.92],
+      },
+      // Section C: Sparkling arcade counter-fills
+      {
+        6: [91, 0.12, 0.56], 14: [93, 0.12, 0.58], 22: [95, 0.12, 0.60], 30: [93, 0.14, 0.62],
+      },
+      // Section D: Arcade-synth hook answers
+      {
+        8: [86, 0.14, 0.90], 10: [88, 0.14, 0.90], 12: [91, 0.18, 0.96], 14: [88, 0.14, 0.88],
+        24: [83, 0.14, 0.90], 26: [86, 0.14, 0.92], 28: [91, 0.18, 0.96], 30: [88, 0.16, 0.90],
+      },
+    ],
+    choir: [
+      null,
+      null,
+      // Section C (CHORUS): Joyful Shibuya mall-pop "LA-LA-LA-LA-LA!"
+      {
+        0: [79, 0.13, 0.92, "la"], 2: [83, 0.13, 0.94, "la"], 4: [86, 0.22, 0.98, "ah"],
+        7: [83, 0.13, 0.88, "la"], 8: [88, 0.20, 0.98, "la"], 10: [86, 0.13, 0.90, "la"], 12: [83, 0.22, 0.94, "oh"],
+        16: [88, 0.13, 0.94, "la"], 18: [86, 0.13, 0.90, "la"], 20: [83, 0.18, 0.94, "la"],
+        22: [86, 0.14, 0.92, "la"], 24: [88, 0.18, 0.96, "ee"], 26: [91, 0.16, 0.98, "la"], 28: [86, 0.26, 0.98, "ah"],
+      },
+      // Section D (HOOK): Anthemic mall-pop choir call
+      {
+        0: [88, 0.14, 0.94, "la"], 2: [86, 0.14, 0.90, "la"], 4: [83, 0.20, 0.96, "oh"],
+        16: [81, 0.14, 0.92, "la"], 18: [83, 0.14, 0.94, "la"], 20: [86, 0.22, 0.98, "ah"],
+      },
+    ],
+  },
+
+  // 4. Round-End Review Epilogue — 96 BPM, F Major chill lounge-jazz chords
+  review: {
+    id: "review",
+    bpm: 96,
+    swing: 0.14,
+    scaleRoot: 65, // F4
+    chords: [
+      // Section A: Fmaj9 -> Em7b5/A7 -> Dm9 -> G13
+      {
+        0: { notes: [53, 57, 60, 64, 67], dur: 0.95, vel: 0.72 },
+        8: { notes: [52, 55, 58, 64], dur: 0.55, vel: 0.64 },
+        12: { notes: [45, 52, 55, 61], dur: 0.50, vel: 0.66 },
+        16: { notes: [50, 53, 57, 60, 64], dur: 0.95, vel: 0.72 },
+        24: { notes: [43, 50, 53, 59, 64], dur: 0.90, vel: 0.70 },
+      },
+      // Section B: Bbmaj9 -> Am7 -> Gm9 -> C13
+      {
+        0: { notes: [58, 62, 65, 69, 72], dur: 0.95, vel: 0.74 },
+        8: { notes: [57, 60, 64, 67], dur: 0.90, vel: 0.70 },
+        16: { notes: [55, 58, 62, 65, 69], dur: 0.95, vel: 0.74 },
+        24: { notes: [48, 52, 58, 62, 69], dur: 0.90, vel: 0.72 },
+      },
+      // Section C: Fmaj9 -> D7#9 -> Gm9 -> C13 (dreamy velvet choir pad)
+      {
+        0: { notes: [53, 57, 60, 64, 67], dur: 0.95, vel: 0.74 },
+        8: { notes: [50, 54, 60, 65], dur: 0.90, vel: 0.70 },
+        16: { notes: [55, 58, 62, 65, 69], dur: 0.95, vel: 0.74 },
+        24: { notes: [48, 52, 58, 62, 69], dur: 0.90, vel: 0.72 },
+      },
+      // Section D: Bbmaj9 -> Am7/Dm9 -> Gm9 -> C13 turnaround
+      {
+        0: { notes: [58, 62, 65, 69, 72], dur: 0.90, vel: 0.74 },
+        8: { notes: [57, 60, 64, 67], dur: 0.55, vel: 0.68 },
+        12: { notes: [50, 53, 57, 60, 64], dur: 0.55, vel: 0.68 },
+        16: { notes: [55, 58, 62, 65, 69], dur: 0.90, vel: 0.74 },
+        24: { notes: [48, 52, 58, 62, 67], dur: 0.85, vel: 0.72 },
+      },
+    ],
+    bass: [
+      { 0: [41, 0.60, 0.74], 8: [40, 0.36, 0.68], 12: [45, 0.36, 0.70], 16: [38, 0.60, 0.74], 24: [43, 0.55, 0.72], 30: [45, 0.20, 0.64] },
+      { 0: [46, 0.60, 0.74], 8: [45, 0.60, 0.72], 16: [43, 0.60, 0.74], 24: [36, 0.55, 0.74], 30: [40, 0.20, 0.66] },
+      { 0: [41, 0.60, 0.74], 8: [38, 0.60, 0.72], 16: [43, 0.60, 0.74], 24: [36, 0.55, 0.74], 30: [43, 0.20, 0.66] },
+      { 0: [46, 0.60, 0.74], 8: [45, 0.38, 0.70], 12: [38, 0.38, 0.70], 16: [43, 0.60, 0.74], 24: [36, 0.55, 0.74], 30: [40, 0.22, 0.68] },
+    ],
+    lead: [
+      // Gentle lounge vibraphone/celesta notes
+      { 0: [77, 0.42, 0.58], 6: [81, 0.34, 0.54], 12: [79, 0.38, 0.52], 16: [76, 0.44, 0.58], 22: [77, 0.36, 0.54], 26: [79, 0.42, 0.56] },
+      // Mellow lounge flute sighs
+      { 0: [81, 0.48, 0.56], 6: [79, 0.36, 0.50], 10: [76, 0.44, 0.54], 16: [77, 0.44, 0.56], 24: [79, 0.52, 0.56] },
+      // Gentle vibra sparkles over choir
+      { 4: [84, 0.38, 0.46], 20: [86, 0.40, 0.46] },
+      // Nostalgic resolving epilogue melody
+      { 0: [86, 0.42, 0.58], 6: [84, 0.36, 0.54], 10: [81, 0.40, 0.56], 16: [79, 0.44, 0.56], 24: [77, 0.54, 0.60] },
+    ],
+    choir: [
+      null,
+      null,
+      // Cozy velvet "oo-ah" lounge choir hum
+      { 0: [77, 0.62, 0.54, "oo"], 8: [75, 0.58, 0.50, "ah"], 16: [77, 0.62, 0.54, "oo"], 24: [79, 0.62, 0.52, "oh"] },
+      null,
+    ],
   },
 };
 
@@ -338,9 +667,18 @@ export class StudioAudio {
     this._desiredTrackId = null;
     this._schedulerTimer = null;
     this._nextNoteTime = 0;
-    this._currentStep = 0;
-    this._phraseToggle = 0; // 0 = A section, 1 = B section
+    this._currentStep = 0; // 0..127 (128-step A -> B -> C Chorus -> Hook loop)
+    this._phraseToggle = 0; // Kept for backward inspection (0..3 section index)
     this._unlocked = false;
+
+    // Adaptive Music Environment State
+    this._envState = {
+      elevated: false,
+      underFurniture: false,
+      progress: 0,
+    };
+    this._lastFilterUnder = null;
+    this._lastChordNotes = [60, 64, 67, 71];
 
     // Bound listener for tab hide/resume so mobile Safari never stalls or bursts
     this._onVisibilityChange = () => {
@@ -419,14 +757,16 @@ export class StudioAudio {
     this.masterCompressor.connect(this.masterGain);
     this.masterGain.connect(ctx.destination);
 
-    // Music bus: gentle warm lowpass + ducking node + master music gain (~0.16)
+    // Music bus: adaptive low-pass filter (9500 Hz open <-> 780 Hz under furniture)
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = 1.0;
 
+    const initialUnder = this._envState.underFurniture && this._activeTrackId !== "review";
     this.musicFilter = ctx.createBiquadFilter();
     this.musicFilter.type = "lowpass";
-    this.musicFilter.frequency.value = 5800;
-    this.musicFilter.Q.value = 0.65;
+    this.musicFilter.frequency.value = initialUnder ? UNDER_MUSIC_CUTOFF : OPEN_MUSIC_CUTOFF;
+    this.musicFilter.Q.value = initialUnder ? 0.95 : 0.65;
+    this._lastFilterUnder = initialUnder;
 
     this.musicDuckGain = ctx.createGain();
     this.musicDuckGain.gain.value = 1.0;
@@ -534,6 +874,43 @@ export class StudioAudio {
     g.setTargetAtTime(1.0, now + holdSec, releaseSec * 0.35);
   }
 
+  _applyMusicFilterTarget(force = false) {
+    if (!this.ctx || !this.musicFilter) return;
+    const shouldMuffle = Boolean(this._envState.underFurniture) && this._activeTrackId !== "review";
+    if (!force && shouldMuffle === this._lastFilterUnder) return;
+    this._lastFilterUnder = shouldMuffle;
+    const now = this.ctx.currentTime;
+    const targetHz = shouldMuffle ? UNDER_MUSIC_CUTOFF : OPEN_MUSIC_CUTOFF;
+    const targetQ = shouldMuffle ? 0.95 : 0.65;
+    this.musicFilter.frequency.setTargetAtTime(targetHz, now, 0.075);
+    this.musicFilter.Q.setTargetAtTime(targetQ, now, 0.075);
+  }
+
+  // -------------------------------------------------------------------------
+  // Adaptive Music Environment State
+  // -------------------------------------------------------------------------
+
+  /**
+   * Update dynamic adaptive music layers in real time (safe to call every frame or throttled).
+   * @param {Object} state
+   * @param {boolean} [state.elevated]       - High up on desks/loft beds/pyramids/kiosks -> celesta off-beat sparkle
+   * @param {boolean} [state.underFurniture] - Rolling underneath furniture -> cozy 780 Hz low-pass muffle
+   * @param {number}  [state.progress]       - Quota progress (0.0..1.0+): >0.55 adds percussion/bass energy, >=1.0 unlocks brass/choir harmonies!
+   */
+  setEnvironmentState(state = {}) {
+    if (!state || typeof state !== "object") return;
+    if (state.elevated !== undefined) {
+      this._envState.elevated = Boolean(state.elevated);
+    }
+    if (state.underFurniture !== undefined) {
+      this._envState.underFurniture = Boolean(state.underFurniture);
+    }
+    if (state.progress !== undefined && Number.isFinite(Number(state.progress))) {
+      this._envState.progress = Math.max(0, Number(state.progress));
+    }
+    this._applyMusicFilterTarget(false);
+  }
+
   // -------------------------------------------------------------------------
   // Music Controls & Lookahead Scheduler
   // -------------------------------------------------------------------------
@@ -552,6 +929,7 @@ export class StudioAudio {
 
     // Already playing this exact track? Keep seamless groove without restarting!
     if (this._activeTrackId === resolvedId && this._schedulerTimer) {
+      this._applyMusicFilterTarget(false);
       return;
     }
 
@@ -559,6 +937,13 @@ export class StudioAudio {
     this._currentStep = 0;
     this._phraseToggle = 0;
     this._nextNoteTime = this.ctx.currentTime + 0.05;
+
+    const track = TRACKS[resolvedId];
+    if (track && track.chords && track.chords[0] && track.chords[0][0]) {
+      this._lastChordNotes = track.chords[0][0].notes;
+    }
+
+    this._applyMusicFilterTarget(true);
 
     if (this._schedulerTimer) {
       clearInterval(this._schedulerTimer);
@@ -568,7 +953,8 @@ export class StudioAudio {
     if (!this._musicMuted) {
       const now = this.ctx.currentTime;
       this.musicGain.gain.cancelScheduledValues(now);
-      this.musicGain.gain.setTargetAtTime(DEFAULT_MUSIC_GAIN, now, 0.08);
+      const targetGain = resolvedId === "review" ? DEFAULT_MUSIC_GAIN * 0.88 : DEFAULT_MUSIC_GAIN;
+      this.musicGain.gain.setTargetAtTime(targetGain, now, 0.08);
       this._startSchedulerLoop();
     }
   }
@@ -593,8 +979,9 @@ export class StudioAudio {
 
     if (this.ctx && this.musicGain) {
       const now = this.ctx.currentTime;
+      const targetGain = this._activeTrackId === "review" ? DEFAULT_MUSIC_GAIN * 0.88 : DEFAULT_MUSIC_GAIN;
       this.musicGain.gain.cancelScheduledValues(now);
-      this.musicGain.gain.setTargetAtTime(flag ? 0.0 : DEFAULT_MUSIC_GAIN, now, 0.05);
+      this.musicGain.gain.setTargetAtTime(flag ? 0.0 : targetGain, now, 0.05);
     }
 
     if (flag) {
@@ -635,6 +1022,11 @@ export class StudioAudio {
     }
   }
 
+  toggleSfxMuted() {
+    this.setSfxMuted(!this._sfxMuted);
+    return this._sfxMuted;
+  }
+
   isSfxMuted() {
     return this._sfxMuted;
   }
@@ -664,108 +1056,264 @@ export class StudioAudio {
       const swingOffset = isOdd16th ? stepSec * track.swing : 0;
       const playTime = this._nextNoteTime + swingOffset;
 
-      this._scheduleStep(track, this._currentStep, this._phraseToggle, playTime, stepSec);
+      const section = Math.floor(this._currentStep / 32) % 4;
+      this._phraseToggle = section;
+      this._scheduleStep(track, this._currentStep, section, playTime, stepSec);
 
       this._nextNoteTime += stepSec;
-      this._currentStep = (this._currentStep + 1) % 64;
-      if (this._currentStep === 0) {
-        this._phraseToggle = 1 - this._phraseToggle;
-      }
+      this._currentStep = (this._currentStep + 1) % STEPS_PER_LOOP;
       stepsScheduled++;
     }
   }
 
-  _scheduleStep(track, step, phrase, time, stepSec) {
+  _scheduleStep(track, step, section, time, stepSec) {
+    const secStep = step % 32;
     const barStep = step % 16;
-    const chords = phrase === 0 ? track.chordsA : track.chordsB;
-    const bass = phrase === 0 ? track.bassA : track.bassB;
-    const lead = phrase === 0 ? track.leadA : track.leadB;
+    const chords = track.chords[section] || track.chords[0];
+    const bass = track.bass[section] || track.bass[0];
+    const lead = track.lead[section] || track.lead[0];
+    const choir = track.choir ? track.choir[section] : null;
+
+    const isReview = track.id === "review";
+    const progress = isReview ? 0 : this._envState.progress;
+    const highEnergy = !isReview && progress > 0.55;
+    const quotaCrushed = !isReview && progress >= 1.0;
+    const bassEnergyBoost = quotaCrushed ? 1.24 : highEnergy ? 1.14 : 1.0;
+
+    if (chords[secStep]) {
+      this._lastChordNotes = chords[secStep].notes;
+    }
+
+    // Section transition crash cymbal accent (entering C Chorus or wrapping to A)
+    if (!isReview && secStep === 0 && (section === 0 || section === 2)) {
+      this._musicCrash(time, section === 2 ? 0.24 : 0.18);
+    }
+
+    // Crisp drum fills on the last 4 steps of every 32-step section (steps 28..31, 60..63, 92..95, 124..127)
+    const inFill = secStep >= 28;
+    if (inFill) {
+      this._scheduleDrumFill(track.id, section, secStep - 28, time);
+    }
 
     if (track.id === "studio") {
-      // --- STUDIO '95: Lo-fi Shibuya-kei bedroom funk ---
-      // Drums: bouncy boom-bap funk kit
-      if (barStep === 0 || barStep === 7 || barStep === 10 || (step === 62)) {
-        this._musicKick(time, barStep === 0 ? 0.85 : 0.62, 132, 46);
-      }
-      if (barStep === 4 || barStep === 12) {
-        this._musicSnare(time, 0.56, 185, 0.11);
-      } else if (barStep === 15 && phrase === 1) {
-        this._musicSnare(time, 0.24, 210, 0.06); // Ghost snare
-      }
-      if (barStep % 2 === 0) {
-        const open = barStep === 14;
-        this._musicHiHat(time, open ? 0.24 : (barStep % 4 === 0 ? 0.22 : 0.14), open ? 0.14 : 0.045);
-      }
-
-      if (chords[step]) {
-        const c = chords[step];
-        this._musicRhodesChord(time, c.notes, c.dur, c.vel * 0.26);
-      }
-      if (bass[step]) {
-        const [m, dur, vel] = bass[step];
-        this._musicSlapBass(time, midiToHz(m), dur, vel * 0.42);
-      }
-      if (lead[step]) {
-        const [m, dur, vel] = lead[step];
-        this._musicWhistleBell(time, midiToHz(m), dur, vel * 0.25);
-      }
-    } else if (track.id === "office") {
-      // --- OFFICE '97: Corporate elevator bossa-nova ---
-      // Bossa kick pattern: 1, 2&, 3, 4&
-      if (barStep === 0 || barStep === 6 || barStep === 8 || barStep === 14) {
-        this._musicKick(time, barStep === 0 || barStep === 8 ? 0.68 : 0.48, 112, 48);
-      }
-      // Classic 3-2 bossa clave woodblock rim-click
-      if (barStep === 0 || barStep === 3 || barStep === 6 || barStep === 10 || barStep === 12) {
-        this._musicClave(time, barStep === 0 || barStep === 6 ? 0.30 : 0.22);
-      }
-      // Steady silky 16th bossa shaker
-      const shakerVel = barStep % 4 === 0 ? 0.16 : (barStep % 2 === 0 ? 0.11 : 0.065);
-      this._musicShaker(time, shakerVel);
-
-      if (chords[step]) {
-        const c = chords[step];
-        this._musicDx7Chord(time, c.notes, c.dur, c.vel * 0.22);
-      }
-      if (bass[step]) {
-        const [m, dur, vel] = bass[step];
-        this._musicWalkingBass(time, midiToHz(m), dur, vel * 0.44);
-      }
-      if (lead[step]) {
-        const [m, dur, vel] = lead[step];
-        if (phrase === 0) {
-          this._musicXylophone(time, midiToHz(m), dur, vel * 0.28);
-        } else {
-          this._musicLoungeFlute(time, midiToHz(m), dur, vel * 0.24);
+      // --- STUDIO '95: 112 BPM Shibuya-kei bedroom funk ---
+      if (!inFill) {
+        if (barStep === 0 || barStep === 7 || barStep === 10 || (section >= 2 && barStep === 14)) {
+          this._musicKick(time, barStep === 0 ? 0.86 : 0.64, 134, 46);
+        }
+        if (barStep === 4 || barStep === 12) {
+          this._musicSnare(time, section >= 2 ? 0.62 : 0.56, 185, 0.11);
+        } else if (barStep === 15 && section % 2 === 1) {
+          this._musicSnare(time, 0.24, 210, 0.06);
+        }
+        if (barStep % 2 === 0) {
+          const open = barStep === 14;
+          this._musicHiHat(time, open ? 0.24 : (barStep % 4 === 0 ? 0.22 : 0.14), open ? 0.14 : 0.045);
         }
       }
-    } else {
-      // --- MALL '99: High-energy 90s Shibuya mall-pop / vapor-funk ---
-      // Four-on-the-floor dance beat + crisp disco clap + pumping offbeat hats
-      if (barStep % 4 === 0) {
-        this._musicKick(time, 0.90, 150, 48);
+
+      if (chords[secStep]) {
+        const c = chords[secStep];
+        this._musicRhodesChord(time, c.notes, c.dur, c.vel * 0.26);
       }
-      if (barStep === 4 || barStep === 12) {
-        this._musicSnare(time, 0.62, 220, 0.10);
+      if (bass[secStep]) {
+        const [m, dur, vel] = bass[secStep];
+        this._musicSlapBass(time, midiToHz(m), dur, vel * 0.42 * bassEnergyBoost, highEnergy ? 1.25 : 1.0);
       }
-      if (barStep % 4 === 2) {
-        this._musicHiHat(time, 0.26, 0.12); // Pumping off-beat open hat
-      } else if (barStep % 2 === 1) {
-        this._musicHiHat(time, 0.10, 0.035);
+      if (lead[secStep]) {
+        const [m, dur, vel] = lead[secStep];
+        this._musicWhistleBell(time, midiToHz(m), dur, vel * 0.25);
+      }
+      if (choir && choir[secStep]) {
+        const [m, dur, vel, vowel] = choir[secStep];
+        this._musicFormantChoir(time, midiToHz(m), dur, vel * 0.28, vowel || "la");
+      }
+    } else if (track.id === "office") {
+      // --- OFFICE '97: 118 BPM Corporate elevator bossa-nova ---
+      if (!inFill) {
+        if (barStep === 0 || barStep === 6 || barStep === 8 || barStep === 14) {
+          this._musicKick(time, barStep === 0 || barStep === 8 ? 0.68 : 0.48, 112, 48);
+        }
+        if (barStep === 0 || barStep === 3 || barStep === 6 || barStep === 10 || barStep === 12) {
+          this._musicClave(time, barStep === 0 || barStep === 6 ? 0.30 : 0.22);
+        }
+        const shakerVel = barStep % 4 === 0 ? 0.16 : (barStep % 2 === 0 ? 0.11 : 0.065);
+        this._musicShaker(time, shakerVel);
       }
 
-      if (chords[step]) {
-        const c = chords[step];
+      if (chords[secStep]) {
+        const c = chords[secStep];
+        this._musicDx7Chord(time, c.notes, c.dur, c.vel * 0.22);
+      }
+      if (bass[secStep]) {
+        const [m, dur, vel] = bass[secStep];
+        this._musicWalkingBass(time, midiToHz(m), dur, vel * 0.44 * bassEnergyBoost, highEnergy ? 1.25 : 1.0);
+      }
+      if (lead[secStep]) {
+        const [m, dur, vel] = lead[secStep];
+        if (section === 1) {
+          this._musicLoungeFlute(time, midiToHz(m), dur, vel * 0.24);
+        } else {
+          this._musicXylophone(time, midiToHz(m), dur, vel * 0.28);
+        }
+      }
+      if (choir && choir[secStep]) {
+        const [m, dur, vel, vowel] = choir[secStep];
+        this._musicFormantChoir(time, midiToHz(m), dur, vel * 0.26, vowel || "la");
+      }
+    } else if (track.id === "mall") {
+      // --- MALL '99: 126 BPM Shibuya mall-pop / vapor-funk ---
+      if (!inFill) {
+        if (barStep % 4 === 0) {
+          this._musicKick(time, 0.90, 150, 48);
+        }
+        if (barStep === 4 || barStep === 12) {
+          this._musicSnare(time, section >= 2 ? 0.68 : 0.62, 220, 0.10);
+        }
+        if (barStep % 4 === 2) {
+          this._musicHiHat(time, 0.26, 0.12);
+        } else if (barStep % 2 === 1) {
+          this._musicHiHat(time, 0.10, 0.035);
+        }
+      }
+
+      if (chords[secStep]) {
+        const c = chords[secStep];
         this._musicSynthBrassChord(time, c.notes, c.dur, c.vel * 0.20);
       }
-      if (bass[step]) {
-        const [m, dur, vel] = bass[step];
-        this._musicDiscoBass(time, midiToHz(m), dur, vel * 0.42);
+      if (bass[secStep]) {
+        const [m, dur, vel] = bass[secStep];
+        this._musicDiscoBass(time, midiToHz(m), dur, vel * 0.42 * bassEnergyBoost, highEnergy ? 1.25 : 1.0);
       }
-      if (lead[step]) {
-        const [m, dur, vel] = lead[step];
+      if (lead[secStep]) {
+        const [m, dur, vel] = lead[secStep];
         this._musicArcadeLead(time, midiToHz(m), dur, vel * 0.22);
       }
+      if (choir && choir[secStep]) {
+        const [m, dur, vel, vowel] = choir[secStep];
+        this._musicFormantChoir(time, midiToHz(m), dur, vel * 0.27, vowel || "la");
+      }
+    } else {
+      // --- REVIEW: 96 BPM Chill lounge-jazz epilogue ---
+      if (barStep === 0 || barStep === 10) {
+        this._musicKick(time, 0.36, 98, 44);
+      }
+      if (barStep === 4 || barStep === 12) {
+        this._musicClave(time, 0.12);
+      }
+      if (barStep % 2 === 0) {
+        this._musicShaker(time, barStep % 4 === 0 ? 0.08 : 0.05);
+      }
+
+      if (chords[secStep]) {
+        const c = chords[secStep];
+        this._musicRhodesChord(time, c.notes, c.dur, c.vel * 0.24);
+      }
+      if (bass[secStep]) {
+        const [m, dur, vel] = bass[secStep];
+        this._musicWalkingBass(time, midiToHz(m), dur, vel * 0.36, 0.9);
+      }
+      if (lead[secStep]) {
+        const [m, dur, vel] = lead[secStep];
+        if (section === 1) {
+          this._musicLoungeFlute(time, midiToHz(m), dur, vel * 0.20);
+        } else {
+          this._musicCelestaSparkle(time, midiToHz(m), dur, vel * 0.18);
+        }
+      }
+      if (choir && choir[secStep]) {
+        const [m, dur, vel, vowel] = choir[secStep];
+        this._musicFormantChoir(time, midiToHz(m), dur, vel * 0.16, vowel || "oo");
+      }
+    }
+
+    // --- ADAPTIVE LAYER 1: High-Altitude Celesta / Glockenspiel Sparkle (`elevated: true`) ---
+    if (!isReview && this._envState.elevated && (barStep === 2 || barStep === 6 || barStep === 10 || barStep === 14)) {
+      const pool = this._lastChordNotes && this._lastChordNotes.length > 0 ? this._lastChordNotes : [track.scaleRoot];
+      const idx = (Math.floor(barStep / 4) + section) % pool.length;
+      let sparkleMidi = pool[idx] + 24;
+      while (sparkleMidi > 100) sparkleMidi -= 12;
+      while (sparkleMidi < 84) sparkleMidi += 12;
+      const sparkleAmp = barStep === 6 || barStep === 14 ? 0.14 : 0.105;
+      this._musicCelestaSparkle(time, midiToHz(sparkleMidi), 0.24, sparkleAmp);
+    }
+
+    // --- ADAPTIVE LAYER 2: High-Progress Percussion Shimmer (`progress > 0.55`) ---
+    if (highEnergy && !inFill) {
+      if (barStep % 2 === 1) {
+        this._musicHiHat(time, 0.13, 0.032);
+      }
+      if (barStep === 6 || barStep === 14) {
+        this._musicShaker(time, 0.14);
+      }
+    }
+
+    // --- ADAPTIVE LAYER 3: Quota Crushed! Celebratory Brass & Choir Harmonies (`progress >= 1.0`) ---
+    if (quotaCrushed && (barStep === 0 || (section >= 2 && barStep === 8))) {
+      const pool = this._lastChordNotes && this._lastChordNotes.length >= 3
+        ? this._lastChordNotes.slice(-3).map((n) => n + 12)
+        : [track.scaleRoot + 12, track.scaleRoot + 16, track.scaleRoot + 19];
+      this._musicCelebrationHarmony(time, pool, stepSec * 5.2, section >= 2 ? 0.15 : 0.11);
+    }
+  }
+
+  _scheduleDrumFill(trackId, section, subStep, time) {
+    if (trackId === "review") {
+      // Ultra-gentle lounge brush whisper on end of phrase
+      if (subStep === 2 || subStep === 3) {
+        this._musicShaker(time, subStep === 3 ? 0.12 : 0.08);
+      }
+      return;
+    }
+
+    if (trackId === "office") {
+      // Crisp bossa rim-clave + descending tuned tom pickup
+      const tomPitches = [245, 205, 165, 130];
+      if (subStep === 0) {
+        this._musicClave(time, 0.34);
+        this._musicTom(time, tomPitches[0], tomPitches[0] * 0.65, 0.42);
+      } else if (subStep === 1) {
+        this._musicTom(time, tomPitches[1], tomPitches[1] * 0.65, 0.44);
+      } else if (subStep === 2) {
+        this._musicClave(time, 0.36);
+        this._musicTom(time, tomPitches[2], tomPitches[2] * 0.65, 0.48);
+      } else {
+        this._musicTom(time, tomPitches[3], tomPitches[3] * 0.62, 0.54);
+        this._musicHiHat(time, 0.24, 0.11);
+      }
+      return;
+    }
+
+    if (trackId === "mall") {
+      // Energetic 90s arcade-pop snare + synth tom cascade into Chorus/Hook!
+      const tomPitches = [290, 235, 185, 145];
+      if (subStep === 0) {
+        this._musicSnare(time, 0.64, 230, 0.09);
+      } else if (subStep === 1) {
+        this._musicTom(time, tomPitches[1], tomPitches[1] * 0.6, 0.52);
+      } else if (subStep === 2) {
+        this._musicSnare(time, 0.68, 240, 0.09);
+        this._musicTom(time, tomPitches[2], tomPitches[2] * 0.6, 0.54);
+      } else {
+        this._musicSnare(time, 0.72, 250, 0.11);
+        this._musicTom(time, tomPitches[3], tomPitches[3] * 0.58, 0.58);
+        this._musicHiHat(time, 0.28, 0.12);
+      }
+      return;
+    }
+
+    // Studio '95 funky boom-bap drum fill
+    const studioToms = [240, 196, 158, 128];
+    if (subStep === 0) {
+      this._musicSnare(time, 0.54, 195, 0.08);
+    } else if (subStep === 1) {
+      this._musicTom(time, studioToms[1], studioToms[1] * 0.64, 0.46);
+    } else if (subStep === 2) {
+      this._musicSnare(time, 0.62, 205, 0.09);
+    } else {
+      this._musicTom(time, studioToms[3], studioToms[3] * 0.62, 0.54);
+      this._musicKick(time, 0.66, 130, 48);
+      this._musicHiHat(time, 0.25, 0.12);
     }
   }
 
@@ -785,6 +1333,20 @@ export class StudioAudio {
     osc.connect(g).connect(this.musicBus);
     osc.start(time);
     osc.stop(time + 0.17);
+  }
+
+  _musicTom(time, startHz, endHz, amp) {
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(startHz, time);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, endHz), time + 0.085);
+    g.gain.setValueAtTime(amp * 0.58, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+    osc.connect(g).connect(this.musicBus);
+    osc.start(time);
+    osc.stop(time + 0.13);
   }
 
   _musicSnare(time, amp, bodyHz = 190, dur = 0.10) {
@@ -827,6 +1389,22 @@ export class StudioAudio {
     g.gain.exponentialRampToValueAtTime(0.001, time + dur);
     n.connect(hp).connect(g).connect(this.musicBus);
     n.start(time, Math.random() * 0.7, dur + 0.015);
+  }
+
+  _musicCrash(time, amp = 0.22) {
+    if (!this.whiteNoiseBuffer) return;
+    const ctx = this.ctx;
+    const n = ctx.createBufferSource();
+    n.buffer = this.whiteNoiseBuffer;
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 5400;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, time);
+    g.gain.linearRampToValueAtTime(amp * 0.55, time + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.38);
+    n.connect(hp).connect(g).connect(this.musicBus);
+    n.start(time, Math.random() * 0.4, 0.42);
   }
 
   _musicClave(time, amp) {
@@ -953,7 +1531,7 @@ export class StudioAudio {
     }
   }
 
-  _musicSlapBass(time, hz, dur, amp) {
+  _musicSlapBass(time, hz, dur, amp, brightness = 1.0) {
     const ctx = this.ctx;
     const osc = ctx.createOscillator();
     const lp = ctx.createBiquadFilter();
@@ -963,8 +1541,8 @@ export class StudioAudio {
     osc.frequency.setValueAtTime(hz, time);
 
     lp.type = "lowpass";
-    lp.frequency.setValueAtTime(1450, time);
-    lp.frequency.exponentialRampToValueAtTime(260, time + 0.065);
+    lp.frequency.setValueAtTime(1450 * brightness, time);
+    lp.frequency.exponentialRampToValueAtTime(260 * brightness, time + 0.065);
     lp.Q.value = 2.4;
 
     g.gain.setValueAtTime(0.001, time);
@@ -976,7 +1554,7 @@ export class StudioAudio {
     osc.stop(time + dur + 0.05);
   }
 
-  _musicWalkingBass(time, hz, dur, amp) {
+  _musicWalkingBass(time, hz, dur, amp, brightness = 1.0) {
     const ctx = this.ctx;
     const osc = ctx.createOscillator();
     const lp = ctx.createBiquadFilter();
@@ -986,8 +1564,8 @@ export class StudioAudio {
     osc.frequency.setValueAtTime(hz, time);
 
     lp.type = "lowpass";
-    lp.frequency.setValueAtTime(520, time);
-    lp.frequency.exponentialRampToValueAtTime(210, time + dur);
+    lp.frequency.setValueAtTime(520 * brightness, time);
+    lp.frequency.exponentialRampToValueAtTime(210 * brightness, time + dur);
 
     g.gain.setValueAtTime(0.001, time);
     g.gain.linearRampToValueAtTime(amp, time + 0.01);
@@ -998,7 +1576,7 @@ export class StudioAudio {
     osc.stop(time + dur + 0.04);
   }
 
-  _musicDiscoBass(time, hz, dur, amp) {
+  _musicDiscoBass(time, hz, dur, amp, brightness = 1.0) {
     const ctx = this.ctx;
     const osc = ctx.createOscillator();
     const lp = ctx.createBiquadFilter();
@@ -1008,8 +1586,8 @@ export class StudioAudio {
     osc.frequency.setValueAtTime(hz, time);
 
     lp.type = "lowpass";
-    lp.frequency.setValueAtTime(1650, time);
-    lp.frequency.exponentialRampToValueAtTime(340, time + 0.08);
+    lp.frequency.setValueAtTime(1650 * brightness, time);
+    lp.frequency.exponentialRampToValueAtTime(340 * brightness, time + 0.08);
     lp.Q.value = 3.2;
 
     g.gain.setValueAtTime(0.001, time);
@@ -1034,7 +1612,6 @@ export class StudioAudio {
     osc.frequency.setValueAtTime(hz * 0.985, time);
     osc.frequency.exponentialRampToValueAtTime(hz, time + 0.022);
 
-    // Subtle playful whistle vibrato
     lfo.type = "sine";
     lfo.frequency.value = 5.8;
     lfoGain.gain.value = hz * 0.009;
@@ -1132,6 +1709,141 @@ export class StudioAudio {
     osc.stop(time + dur + 0.06);
   }
 
+  /**
+   * Katamari-style formant synth-choir / "la-la-la" vocaloid lead!
+   * Dual-oscillator bright saw + warm detuned triangle routed into dual parallel
+   * resonant formant bandpass filters (F1 & F2) with expressive vocal scoop & vibrato.
+   */
+  _musicFormantChoir(time, hz, dur, amp, vowel = "la") {
+    const ctx = this.ctx;
+    const [f1Hz, f2Hz, q1, q2] = FORMANT_VOWELS[vowel] || FORMANT_VOWELS.la;
+
+    const saw = ctx.createOscillator();
+    const tri = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+
+    // Playful vocal scoop on attack ("la!")
+    saw.type = "sawtooth";
+    saw.frequency.setValueAtTime(hz * 0.968, time);
+    saw.frequency.exponentialRampToValueAtTime(hz, time + 0.022);
+
+    tri.type = "triangle";
+    tri.frequency.setValueAtTime(hz * 0.968, time);
+    tri.frequency.exponentialRampToValueAtTime(hz, time + 0.022);
+    tri.detune.setValueAtTime(6, time);
+
+    lfo.type = "sine";
+    lfo.frequency.value = 5.6;
+    lfoGain.gain.value = hz * 0.010;
+    lfo.connect(lfoGain).connect(saw.frequency);
+    lfo.connect(lfoGain).connect(tri.frequency);
+
+    const srcMix = ctx.createGain();
+    srcMix.gain.value = 0.75;
+    saw.connect(srcMix);
+    tri.connect(srcMix);
+
+    // Dual-bandpass resonant formant filter bank (F1 chest + F2 vowel brightness)
+    const bp1 = ctx.createBiquadFilter();
+    bp1.type = "bandpass";
+    bp1.frequency.setValueAtTime(vowel === "la" ? f1Hz * 0.72 : f1Hz, time);
+    bp1.frequency.exponentialRampToValueAtTime(f1Hz, time + 0.024);
+    bp1.Q.value = q1;
+
+    const bp2 = ctx.createBiquadFilter();
+    bp2.type = "bandpass";
+    bp2.frequency.setValueAtTime(vowel === "la" ? f2Hz * 1.18 : f2Hz, time);
+    bp2.frequency.exponentialRampToValueAtTime(f2Hz, time + 0.026);
+    bp2.Q.value = q2;
+
+    const g1 = ctx.createGain();
+    g1.gain.value = 0.92;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.68;
+
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.001, time);
+    env.gain.linearRampToValueAtTime(amp, time + 0.022);
+    env.gain.setValueAtTime(amp * 0.88, time + Math.max(0.03, dur * 0.75));
+    env.gain.exponentialRampToValueAtTime(0.001, time + dur + 0.075);
+
+    srcMix.connect(bp1).connect(g1).connect(env);
+    srcMix.connect(bp2).connect(g2).connect(env);
+    env.connect(this.musicBus);
+
+    const stopAt = time + dur + 0.09;
+    saw.start(time);
+    tri.start(time);
+    lfo.start(time);
+    saw.stop(stopAt);
+    tri.stop(stopAt);
+    lfo.stop(stopAt);
+  }
+
+  /**
+   * Sparkling high-octave glockenspiel / celesta counter-accent for elevated altitude!
+   */
+  _musicCelestaSparkle(time, hz, dur, amp) {
+    const ctx = this.ctx;
+    const fund = ctx.createOscillator();
+    const over = ctx.createOscillator();
+    const g = ctx.createGain();
+    const og = ctx.createGain();
+
+    fund.type = "sine";
+    fund.frequency.setValueAtTime(hz, time);
+
+    over.type = "sine";
+    over.frequency.setValueAtTime(hz * 2.0, time);
+
+    g.gain.setValueAtTime(0.001, time);
+    g.gain.linearRampToValueAtTime(amp, time + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+    og.gain.setValueAtTime(amp * 0.36, time);
+    og.gain.exponentialRampToValueAtTime(0.001, time + Math.min(0.09, dur * 0.45));
+
+    fund.connect(g).connect(this.musicBus);
+    over.connect(og).connect(this.musicBus);
+
+    fund.start(time);
+    over.start(time);
+    fund.stop(time + dur + 0.02);
+    over.stop(time + Math.min(0.11, dur + 0.02));
+  }
+
+  /**
+   * Joyful celebratory brass & choir harmony swell unlocked when progress >= 1.0 (Quota Crushed!)
+   */
+  _musicCelebrationHarmony(time, midiNotes, dur, amp) {
+    const ctx = this.ctx;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(1200, time);
+    lp.frequency.exponentialRampToValueAtTime(3800, time + 0.055);
+    lp.frequency.exponentialRampToValueAtTime(1600, time + dur);
+    lp.Q.value = 1.4;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, time);
+    g.gain.linearRampToValueAtTime(amp, time + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur + 0.05);
+
+    lp.connect(g).connect(this.musicBus);
+
+    for (let i = 0; i < midiNotes.length; i++) {
+      const hz = midiToHz(midiNotes[i]);
+      const osc = ctx.createOscillator();
+      osc.type = i % 2 === 0 ? "sawtooth" : "triangle";
+      osc.frequency.setValueAtTime(hz, time);
+      osc.detune.setValueAtTime(i % 2 === 0 ? -6 : 6, time);
+      osc.connect(lp);
+      osc.start(time);
+      osc.stop(time + dur + 0.06);
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Rich Material-Specific Foley & Katamari Game-Feel SFX
   // -------------------------------------------------------------------------
@@ -1144,7 +1856,7 @@ export class StudioAudio {
   /**
    * Play a material-specific Katamari pickup sound harmonized to the active soundtrack!
    * @param {number} tier - Prop tier (0..5)
-   * @param {string} materialTag - "metal" | "paper" | "plastic" | "heavy"
+   * @param {string} materialTag - "metal" | "paper" | "plastic" | "glass" | "heavy"
    * @param {number} combo - Active pickup combo count (0..12+) for pentatonic climb
    */
   playPickup(tier = 0, materialTag = "plastic", combo = 0) {
@@ -1158,7 +1870,7 @@ export class StudioAudio {
       mat = tier >= 4 ? "heavy" : "plastic";
     }
     mat = String(mat || "plastic").toLowerCase();
-    if (tier >= 4 && mat !== "metal") {
+    if (tier >= 4 && mat !== "metal" && mat !== "glass") {
       mat = "heavy";
     }
 
@@ -1171,8 +1883,53 @@ export class StudioAudio {
     const musicalMidi = scaleRoot + tierOctaveShift + PENTATONIC_OFFSETS[comboIdx];
     const baseHz = midiToHz(musicalMidi);
 
-    if (mat === "metal") {
-      // Bright metallic coin/can clink: crisp inharmonic bell partials + musical chime
+    if (mat === "glass") {
+      // Crisp sparkling ceramic / glass clink chime (lava_lamp, desk_lamp, coffee_mug, crt_tv, crt_monitor)
+      const glassRoot = Math.min(2600, baseHz * 1.5);
+      const partials = [1.0, 2.32, 3.86, 5.42];
+      const amps = [0.11, 0.068, 0.036, 0.020];
+      const durs = [0.20, 0.14, 0.085, 0.055];
+      for (let i = 0; i < partials.length; i++) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(glassRoot * partials[i], now);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(amps[i], now + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.001, now + durs[i]);
+        osc.connect(g).connect(this.sfxBus);
+        osc.start(now);
+        osc.stop(now + durs[i] + 0.015);
+      }
+      if (this.whiteNoiseBuffer) {
+        // Tiny crisp porcelain "tink" transient
+        const n = ctx.createBufferSource();
+        n.buffer = this.whiteNoiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 5600;
+        bp.Q.value = 3.2;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.085, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
+        n.connect(bp).connect(ng).connect(this.sfxBus);
+        n.start(now, Math.random() * 0.5, 0.025);
+      }
+      // Subtle cathode-tube thump for hefty Tier 3 CRT TVs / monitors
+      if (tier >= 3) {
+        const sub = ctx.createOscillator();
+        const sg = ctx.createGain();
+        sub.type = "sine";
+        sub.frequency.setValueAtTime(148, now);
+        sub.frequency.exponentialRampToValueAtTime(52, now + 0.11);
+        sg.gain.setValueAtTime(0.14, now);
+        sg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        sub.connect(sg).connect(this.sfxBus);
+        sub.start(now);
+        sub.stop(now + 0.14);
+      }
+    } else if (mat === "metal") {
+      // Bright metallic coin/can/clip clink: crisp inharmonic bell partials + musical chime
       const partials = [1.0, 2.756, 4.18];
       const amps = [0.11, 0.055, 0.032];
       const durs = [0.16, 0.11, 0.075];
@@ -1297,7 +2054,6 @@ export class StudioAudio {
     const now = ctx.currentTime;
 
     if (level === "soft") {
-      // Gentle carpet/furniture nudge thud
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = "sine";
@@ -1312,7 +2068,6 @@ export class StudioAudio {
     }
 
     if (level === "heavy") {
-      // Dramatic low crash + tumbling scatter clatter!
       const impact = ctx.createOscillator();
       const ig = ctx.createGain();
       impact.type = "sawtooth";
@@ -1341,7 +2096,6 @@ export class StudioAudio {
         n.start(now, Math.random() * 0.4, 0.18);
       }
 
-      // 4-piece cascading tumbling scatter clatter
       const clatterFreqs = [680, 510, 820, 440];
       for (let i = 0; i < clatterFreqs.length; i++) {
         const t = now + 0.055 + i * 0.048;
@@ -1379,13 +2133,201 @@ export class StudioAudio {
     this.playBump("soft");
   }
 
+  /**
+   * Punchy hollow wood/metal cabinet rattle + rapid descending wooden-clatter ticks
+   * matching `droppedCount` when bumping shakable furniture!
+   */
+  playFurnitureShake(droppedCount = 1) {
+    if (!this.ctx || this._sfxMuted) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const count = clamp(Math.round(Number(droppedCount) || 1), 1, 8);
+
+    // 1. Hollow wooden/metal cabinet double-thump body
+    const bodyFreqs = [138, 178];
+    for (let b = 0; b < 2; b++) {
+      const t = now + b * 0.052;
+      const osc = ctx.createOscillator();
+      const bp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(bodyFreqs[b], t);
+      osc.frequency.exponentialRampToValueAtTime(58, t + 0.11);
+      bp.type = "bandpass";
+      bp.frequency.value = 340 + b * 120;
+      bp.Q.value = 2.2;
+      g.gain.setValueAtTime(b === 0 ? 0.22 : 0.14, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+      osc.connect(bp).connect(g).connect(this.sfxBus);
+      osc.start(t);
+      osc.stop(t + 0.14);
+    }
+
+    // 2. Cabinet drawer / metal frame rattle burst
+    if (this.whiteNoiseBuffer) {
+      const n = ctx.createBufferSource();
+      n.buffer = this.whiteNoiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(1100, now);
+      bp.frequency.exponentialRampToValueAtTime(580, now + 0.16);
+      bp.Q.value = 2.6;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.14, now);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      n.connect(bp).connect(ng).connect(this.sfxBus);
+      n.start(now, Math.random() * 0.5, 0.19);
+    }
+
+    // 3. Rapid descending wooden-clatter ticks matching droppedCount
+    for (let i = 0; i < count; i++) {
+      const t = now + 0.065 + i * 0.044;
+      const startHz = Math.max(260, 920 - i * 82);
+      const tick = ctx.createOscillator();
+      const tg = ctx.createGain();
+      tick.type = "triangle";
+      tick.frequency.setValueAtTime(startHz, t);
+      tick.frequency.exponentialRampToValueAtTime(startHz * 0.58, t + 0.036);
+      tg.gain.setValueAtTime(0.11 * (1 - i * 0.07), t);
+      tg.gain.exponentialRampToValueAtTime(0.001, t + 0.044);
+      tick.connect(tg).connect(this.sfxBus);
+      tick.start(t);
+      tick.stop(t + 0.05);
+    }
+  }
+
+  /**
+   * Subtle cozy soft whoosh when ducking under (`entering = true`) or popping out
+   * (`entering = false`) from underneath big furniture!
+   */
+  playUnderDuck(entering = true) {
+    if (!this.ctx || this._sfxMuted) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const isEntering = Boolean(entering);
+
+    // Cozy filtered pink-noise air whoosh
+    if (this.pinkNoiseBuffer) {
+      const n = ctx.createBufferSource();
+      n.buffer = this.pinkNoiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(isEntering ? 760 : 310, now);
+      bp.frequency.exponentialRampToValueAtTime(isEntering ? 240 : 1220, now + 0.16);
+      bp.Q.value = 1.9;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.001, now);
+      ng.gain.linearRampToValueAtTime(0.11, now + 0.035);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      n.connect(bp).connect(ng).connect(this.sfxBus);
+      n.start(now, Math.random() * 0.6, 0.20);
+    }
+
+    // Soft tonal ducking sigh / pop-out lift
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(isEntering ? 340 : 280, now);
+    osc.frequency.exponentialRampToValueAtTime(isEntering ? 190 : 520, now + 0.13);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.055, now + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(g).connect(this.sfxBus);
+    osc.start(now);
+    osc.stop(now + 0.16);
+  }
+
+  /**
+   * Joyful twinkling 3-note celesta chord when reaching high landmarks (>= 0.85m)!
+   */
+  playSummitChime() {
+    if (!this.ctx || this._sfxMuted) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const root = this._activeScaleRoot();
+    // Twinkling 3-note high Major triad (root+12, root+16, root+19) with bell shimmer
+    const intervals = [12, 16, 19];
+    intervals.forEach((semi, i) => {
+      const t = now + i * 0.068;
+      const hz = midiToHz(root + semi);
+      const dur = i === 2 ? 0.44 : 0.28;
+
+      const fund = ctx.createOscillator();
+      const over = ctx.createOscillator();
+      const g = ctx.createGain();
+      const og = ctx.createGain();
+
+      fund.type = "sine";
+      fund.frequency.setValueAtTime(hz, t);
+      over.type = "triangle";
+      over.frequency.setValueAtTime(hz * 2.0, t);
+
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.11, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      og.gain.setValueAtTime(0.048, t);
+      og.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+
+      fund.connect(g).connect(this.sfxBus);
+      over.connect(og).connect(this.sfxBus);
+
+      fund.start(t);
+      over.start(t);
+      fund.stop(t + dur + 0.02);
+      over.stop(t + 0.12);
+    });
+  }
+
+  /**
+   * Sparkling retro secret-stash chime when picking up hidden under-furniture loot!
+   */
+  playDiscovery() {
+    if (!this.ctx || this._sfxMuted) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const root = this._activeScaleRoot();
+    // Classic 90s retro treasure sparkle arpeggio: 5th -> Maj7 -> 9th -> High 5th
+    const intervals = [7, 11, 14, 19];
+    intervals.forEach((semi, i) => {
+      const t = now + i * 0.052;
+      const hz = midiToHz(root + semi);
+      const isLast = i === intervals.length - 1;
+      const dur = isLast ? 0.38 : 0.16;
+
+      const car = ctx.createOscillator();
+      const sparkle = ctx.createOscillator();
+      const g = ctx.createGain();
+      const sg = ctx.createGain();
+
+      car.type = "triangle";
+      car.frequency.setValueAtTime(hz, t);
+      sparkle.type = "sine";
+      sparkle.frequency.setValueAtTime(hz * 3.0, t);
+
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.105, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+      sg.gain.setValueAtTime(0.045, t);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + (isLast ? 0.18 : 0.07));
+
+      car.connect(g).connect(this.sfxBus);
+      sparkle.connect(sg).connect(this.sfxBus);
+
+      car.start(t);
+      sparkle.start(t);
+      car.stop(t + dur + 0.02);
+      sparkle.stop(t + (isLast ? 0.20 : 0.08));
+    });
+  }
+
   /** Punchy rising turbo synth whoosh! */
   playDash() {
     if (!this.ctx || this._sfxMuted) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
 
-    // Rising synth core + bright fifth
     const osc1 = ctx.createOscillator();
     const osc2 = ctx.createOscillator();
     const g = ctx.createGain();
@@ -1413,7 +2355,6 @@ export class StudioAudio {
     osc1.stop(now + 0.22);
     osc2.stop(now + 0.22);
 
-    // Rising turbo noise jet
     if (this.whiteNoiseBuffer) {
       const n = ctx.createBufferSource();
       n.buffer = this.whiteNoiseBuffer;
@@ -1482,7 +2423,6 @@ export class StudioAudio {
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const root = this._activeScaleRoot();
-    // Joyful Major-9 ascending arpeggio
     const notes = [0, 4, 7, 11, 14].map((o) => midiToHz(root + o));
     this._duckMusic(0.55, 0.50, 0.35);
 
@@ -1526,7 +2466,6 @@ export class StudioAudio {
     const root = this._activeScaleRoot();
     this._duckMusic(0.42, 0.90, 0.45);
 
-    // Quick sparkling glissando into a lush held 90s Maj9 chord
     const run = [0, 2, 4, 7, 9, 12];
     run.forEach((o, i) => {
       const t = now + i * 0.045;
@@ -1573,7 +2512,6 @@ export class StudioAudio {
     this._duckMusic(0.35, 1.15, 0.5);
 
     if (won) {
-      // Celebratory 90s Katamari victory brass melody!
       const root = this._activeScaleRoot();
       const seq = [
         [0, 0.00, 0.12],
@@ -1609,7 +2547,6 @@ export class StudioAudio {
         over.stop(t + dur + 0.03);
       });
     } else {
-      // Comical descending wah-wah corporate jingle (G4 -> Gb4 -> F4 -> E4 wobble!)
       const wahNotes = [
         { midi: 67, offset: 0.00, dur: 0.24, wobble: false },
         { midi: 66, offset: 0.25, dur: 0.24, wobble: false },

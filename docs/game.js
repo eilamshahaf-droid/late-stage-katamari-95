@@ -4,16 +4,14 @@ import { PROP_CATALOG, FURNITURE_CATALOG, CLIMB_CATALOG, MAPS } from "./maps.js"
 import { StudioAudio, inferMaterialTag } from "./audio.js";
 
 /**
- * Late-Stage Katamari '95 — Vertical Playgrounds & Natural Climbs Build (Sprint 4)
+ * Late-Stage Katamari '95 — Over-and-Under Exploration & Adaptive Audio Build (Sprint 5)
  * - Weighty Katamari momentum physics (mass-scaled acceleration ramp, silky coast,
  *   crisp counter-steer braking, pow(mag, 1.55) analog curve, nimble micro-scale speed).
- * - Sculpted Natural Climb Paths (skateboards, stacked book steps, 3-ring office binders,
- *   wooden yardstick sky-bridges, leaning ironing boards, loading-dock pallets) with
- *   subtle lateral bridge/ramp centering assist for effortless portrait thumbstick rolling.
- * - Multi-Tier Stepped Vertical Landmarks (3-tier Display Pyramid, Butcher-Block Kitchen Island,
- *   climbable File Towers) with generous 0.24m step-up tolerance and Dynamic Bump-to-Shake.
- * - More forgiving difficulty: 4.4 m/s slam threshold, 1-item normal wall/furniture scatter cap,
- *   +20s Zone Checkpoint overtime bonus, dynamic vertical Elevation Badge & elevated CAM: LOW vista.
+ * - True Over-and-Under Furniture Physics: roll freely UNDERNEATH open-leg tables, study desks,
+ *   loft beds, conference tables, worktables, and mall arch kiosks (`underClearance`) to discover
+ *   hidden under-furniture stashes (`underHost`), with smooth camera ducking & deep-indigo HUD badge!
+ * - Sculpted Natural Climb Paths & Multi-Tier Stepped Vertical Landmarks with Summit Celebrations,
+ *   Dynamic Bump-to-Shake, adaptive StudioAudio layers, and relaxed +25s Zone Checkpoint overtime.
  */
 
 const MAX_RADIUS = 1.65; // 330 cm max diameter
@@ -47,7 +45,28 @@ const SHAKABLE_FURNITURE = new Set([
   "coffee_table",
   "file_cabinet",
   "vhs_shelf",
+  "loft_bed",
+  "conference_table",
+  "mall_arch_kiosk",
+  "drafting_table",
 ]);
+
+const FURN_SHORT_LABELS = {
+  study_desk: "Study Desk",
+  bookshelf: "Bookshelf",
+  kitchen_counter: "Kitchen Counter",
+  kitchen_island: "Kitchen Island",
+  display_pyramid: "Display Pyramid",
+  dining_table: "Table",
+  tv_stand: "TV Stand",
+  coffee_table: "Coffee Table",
+  file_cabinet: "File Cabinet",
+  vhs_shelf: "VHS Rack",
+  loft_bed: "Loft Bed",
+  conference_table: "Boardroom Table",
+  mall_arch_kiosk: "Mall Kiosk",
+  drafting_table: "Worktable",
+};
 
 // 3 Camera POV presets tuned for the tiny 12–14 cm starting Katamari!
 const CAM_MODES = [
@@ -75,6 +94,7 @@ const crtOverlay = document.getElementById("crt-overlay");
 const crtBtn = document.getElementById("crt-btn");
 const camBtn = document.getElementById("cam-btn");
 const musicBtn = document.getElementById("music-btn");
+const sfxBtn = document.getElementById("sfx-btn");
 const sizeDial = document.getElementById("size-dial");
 const quotaRingFill = document.getElementById("quota-ring-fill");
 const sizeReadout = document.getElementById("size-readout");
@@ -132,6 +152,26 @@ if (musicBtn) {
     syncMusicBtn();
   });
   syncMusicBtn();
+}
+
+function syncSfxBtn() {
+  if (!sfxBtn) return;
+  const muted = typeof sfx.isSfxMuted === "function" ? sfx.isSfxMuted() : false;
+  sfxBtn.textContent = muted ? "🔈" : "🔊";
+  sfxBtn.classList.toggle("muted", muted);
+  sfxBtn.setAttribute("aria-pressed", String(muted));
+}
+if (sfxBtn) {
+  sfxBtn.addEventListener("click", () => {
+    sfx.unlock();
+    if (typeof sfx.toggleSfxMuted === "function") {
+      sfx.toggleSfxMuted();
+    } else if (typeof sfx.setSfxMuted === "function") {
+      sfx.setSfxMuted(!sfx.isSfxMuted());
+    }
+    syncSfxBtn();
+  });
+  syncSfxBtn();
 }
 
 // Renderer with crisp Neo-PS1 sharpness
@@ -278,14 +318,15 @@ async function preloadAllAssets() {
       loadGlbGeometries(spec.model),
     ]);
     textureCache.set(id, tex);
+    const propEmissive = spec.emissive || (id === "lava_lamp" ? 0.35 : (id === "desk_lamp" ? 0.18 : 0));
     materialCache.set(
       id,
       new THREE.MeshLambertMaterial({
         map: tex,
         flatShading: true,
-        emissive: spec.emissive > 0 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
-        emissiveMap: spec.emissive > 0 ? tex : null,
-        emissiveIntensity: spec.emissive || 0,
+        emissive: propEmissive > 0 ? new THREE.Color(0xffffff) : new THREE.Color(0x000000),
+        emissiveMap: propEmissive > 0 ? tex : null,
+        emissiveIntensity: propEmissive,
       })
     );
     geometryCache.set(id, geoms);
@@ -299,13 +340,14 @@ async function preloadAllAssets() {
       loadPs1Texture(spec.texture, 1, 1, false),
       loadGlbGeometries(spec.model),
     ]);
-    const furnEmissive = spec.emissive || (id === "floor_lamp" ? 0.24 : (id === "display_pyramid" ? 0.14 : 0));
+    const furnEmissive = spec.emissive || (id === "floor_lamp" ? 0.24 : (id === "display_pyramid" || id === "mall_arch_kiosk" ? 0.14 : 0));
+    const furnEmissiveTint = id === "display_pyramid" ? 0xffefba : (id === "mall_arch_kiosk" ? 0xffd6f4 : 0xffe6b8);
     furnitureMatCache.set(
       id,
       new THREE.MeshLambertMaterial({
         map: tex,
         flatShading: true,
-        emissive: furnEmissive > 0 ? new THREE.Color(id === "display_pyramid" ? 0xffefba : 0xffe6b8) : new THREE.Color(0x000000),
+        emissive: furnEmissive > 0 ? new THREE.Color(furnEmissiveTint) : new THREE.Color(0x000000),
         emissiveMap: furnEmissive > 0 ? tex : null,
         emissiveIntensity: furnEmissive,
       })
@@ -438,7 +480,23 @@ function spawnParticle(x, y, z, vx, vy, vz, matKey, maxLife, baseScale, grav, gr
 function spawnBurst(x, y, z, count, kind, scaleMult = 1.0) {
   for (let i = 0; i < count; i++) {
     const ang = Math.random() * Math.PI * 2;
-    if (kind === "pickup") {
+    if (kind === "gold") {
+      const spd = (1.3 + Math.random() * 2.2) * scaleMult;
+      const key = i % 4 === 0 ? "cyan" : "gold";
+      spawnParticle(
+        x + (Math.random() - 0.5) * 0.20 * scaleMult,
+        y + Math.random() * 0.18 * scaleMult,
+        z + (Math.random() - 0.5) * 0.20 * scaleMult,
+        Math.cos(ang) * spd,
+        2.4 + Math.random() * 2.4,
+        Math.sin(ang) * spd,
+        key,
+        0.44 + Math.random() * 0.22,
+        (0.95 + Math.random() * 0.65) * Math.min(2.4, scaleMult),
+        6.8,
+        false
+      );
+    } else if (kind === "pickup") {
       const spd = (1.1 + Math.random() * 1.8) * scaleMult;
       const key = SPARKLE_KEYS[i % SPARKLE_KEYS.length];
       spawnParticle(
@@ -575,6 +633,11 @@ let currentSupportY = 0;
 let currentSurfaceKind = "floor";
 let currentSurfaceLabel = "";
 let currentSurfaceRamp = null;
+let currentSurfaceFurniture = null;
+let isUnderFurniture = false;
+let underFurnitureName = "";
+let underFurnitureClearance = 0;
+let lastUnderClearance = 0;
 let lastElevationBadgeText = "";
 let isGrounded = true;
 
@@ -588,6 +651,10 @@ let skidDustTimer = 0;
 let skidSfxCooldown = 0;
 let pickupCombo = 0;
 let pickupComboTimer = 0;
+let discoverySfxCooldown = 0;
+let envAudioTimer = 0;
+let reviewMusicTimerId = null;
+const visitedSummits = new Set();
 
 let camYaw = 0;
 let manualCamPauseTimer = 0;
@@ -597,8 +664,9 @@ let camLookAhead = new THREE.Vector3();
 let camShake = 0;
 let currentFov = CAM_MODES[0].fov;
 let elevCamFactor = 0;
+let camUnderDuck = 0;
 
-let timeLeft = 135;
+let timeLeft = 210;
 let roundActive = false;
 let quotaReached = false;
 let currentCheckpointIdx = 0;
@@ -611,10 +679,20 @@ function getMaxSpeed(r = currentRadius) {
 
 function updateHudElevation() {
   if (!elevationBadge) return;
+  if (roundActive && isUnderFurniture) {
+    const underText = `▼ UNDER ${underFurnitureName || "FURNITURE"}`;
+    if (underText !== lastElevationBadgeText) {
+      elevationBadge.textContent = underText;
+      elevationBadge.classList.add("show", "under");
+      elevationBadge.classList.remove("bridge", "ramp", "crown");
+      lastElevationBadgeText = underText;
+    }
+    return;
+  }
   const minShowY = currentSurfaceKind === "ramp" ? 0.06 : 0.14;
   if (!roundActive || currentSupportY < minShowY) {
     if (lastElevationBadgeText !== "") {
-      elevationBadge.classList.remove("show", "bridge", "ramp", "crown");
+      elevationBadge.classList.remove("show", "bridge", "ramp", "crown", "under");
       lastElevationBadgeText = "";
     }
     return;
@@ -622,10 +700,11 @@ function updateHudElevation() {
   const cm = Math.round(currentSupportY * 100);
   const label = currentSurfaceLabel || (currentSurfaceKind === "bridge" ? "RULER BRIDGE" : (currentSurfaceKind === "ramp" ? "CLIMB" : "DESKTOP"));
   const text = currentSurfaceKind === "ramp" ? `▲ ${label}` : `▲ ${label} · ${cm}cm`;
-  const isCrown = currentSurfaceKind === "furniture" && currentSupportY >= 1.02;
+  const isCrown = currentSurfaceKind === "furniture" && currentSupportY >= 0.85;
   if (text !== lastElevationBadgeText) {
     elevationBadge.textContent = text;
     elevationBadge.classList.add("show");
+    elevationBadge.classList.remove("under");
     elevationBadge.classList.toggle("bridge", currentSurfaceKind === "bridge");
     elevationBadge.classList.toggle("ramp", currentSurfaceKind === "ramp");
     elevationBadge.classList.toggle("crown", isCrown);
@@ -748,13 +827,13 @@ function updateBeaconAndCompass(nowSec) {
 
   if (roundActive && dist <= cp.radius + currentRadius) {
     currentCheckpointIdx++;
-    timeLeft += 20.0;
+    timeLeft += 25.0;
     updateHudTimer();
     sfx.playZoneFanfare();
     camShake = Math.min(1, camShake + 0.28);
     spawnBurst(ballRoot.position.x, ballRoot.position.y + currentRadius, ballRoot.position.z, 16, "pickup", 1.5);
     const nextHint = currentCheckpointIdx < cps.length ? cps[currentCheckpointIdx].hint : "Crush the rest of the map for S-Rank!";
-    showTicker(`REACHED ${cp.name}! (+20s OVERTIME!)`, nextHint, "#ffeb40");
+    showTicker(`REACHED ${cp.name}! (+25s OVERTIME!)`, nextHint, "#ffeb40");
   }
 }
 
@@ -958,6 +1037,7 @@ function buildFurnitureAndRamps(map) {
   activeRamps = [];
 
   // 1. Architectural Furniture
+  let furnIdx = 0;
   for (const f of (map.furniture || [])) {
     const spec = FURNITURE_CATALOG[f.type];
     if (!spec) continue;
@@ -984,6 +1064,7 @@ function buildFurnitureAndRamps(map) {
     const worldHalfD = (swapXZ ? spec.w : spec.d) / 2;
 
     activeFurniture.push({
+      uid: `${f.type}_${furnIdx++}`,
       type: f.type,
       name: spec.name || f.type.replace(/_/g, " ").toUpperCase(),
       spec,
@@ -1000,6 +1081,7 @@ function buildFurnitureAndRamps(map) {
       worldHalfD,
       topY: spec.h,
       climbable: !!spec.climbable,
+      underClearance: typeof spec.underClearance === "number" ? spec.underClearance : 0,
       steppedTiers: Array.isArray(spec.steppedTiers) ? spec.steppedTiers : null,
       shelfHost: Boolean(spec.shelfHost),
       rollableSize: typeof spec.rollableSize === "number" ? spec.rollableSize : Infinity,
@@ -1184,7 +1266,7 @@ function buildHazards(map) {
   }
 }
 
-function createPropNode(id, x, z, yaw, surfaceY = 0, shelfHost = false) {
+function createPropNode(id, x, z, yaw, surfaceY = 0, shelfHost = false, underHost = false) {
   const spec = PROP_CATALOG[id];
   const node = new THREE.Group();
   const mat = materialCache.get(id);
@@ -1209,6 +1291,7 @@ function createPropNode(id, x, z, yaw, surfaceY = 0, shelfHost = false) {
     id, spec, node, shadowMesh,
     surfaceY,
     shelfHost: Boolean(shelfHost),
+    underHost: Boolean(underHost),
     attached: false,
     popCooldown: 0,
     flying: false,
@@ -1308,15 +1391,17 @@ function populateMapProps(map, seed) {
     }
   }
 
-  // 2. Hand-authored Clutter Vignettes, Tabletop/Shelf Loot, Gate Barricades & Climax Landmarks
+  // 2. Hand-authored Clutter Vignettes, Tabletop/Shelf Loot, Under-Furniture Secret Stashes & Landmarks
   for (const fp of (map.fixedProps || [])) {
     if (!PROP_CATALOG[fp.id]) continue;
-    const sy = fp.surfaceY || 0;
-    const p = createPropNode(fp.id, fp.x, fp.z, fp.yaw || 0, sy, Boolean(fp.shelfHost));
+    const isUnder = Boolean(fp.underHost);
+    const sy = isUnder ? 0 : (fp.surfaceY || 0);
+    const p = createPropNode(fp.id, fp.x, fp.z, fp.yaw || 0, sy, Boolean(fp.shelfHost), isUnder);
     worldProps.push(p);
-    // Floor fixed props block random floor scatter; tabletop/shelf props sit elevated above floor
+    // Floor fixed props block random floor scatter (underHost props sit safely under furniture;
+    // tabletop/shelf props sit elevated above floor)
     if (sy < 0.05) {
-      occupied.push({ x: fp.x, z: fp.z, r: p.spec.colliderRadius + 0.18 });
+      occupied.push({ x: fp.x, z: fp.z, r: p.spec.colliderRadius + (isUnder ? 0.12 : 0.18) });
     }
   }
 
@@ -1350,6 +1435,10 @@ function loadMap(idx) {
 }
 
 function resetRun() {
+  if (reviewMusicTimerId !== null) {
+    clearTimeout(reviewMusicTimerId);
+    reviewMusicTimerId = null;
+  }
   currentRadius = activeMap.startRadius;
   coreMesh.scale.setScalar(activeMap.startRadius);
   horizVel.set(0, 0, 0);
@@ -1358,8 +1447,13 @@ function resetRun() {
   currentSurfaceKind = "floor";
   currentSurfaceLabel = "";
   currentSurfaceRamp = null;
+  currentSurfaceFurniture = null;
+  isUnderFurniture = false;
+  underFurnitureName = "";
+  underFurnitureClearance = 0;
+  lastUnderClearance = 0;
   lastElevationBadgeText = "";
-  if (elevationBadge) elevationBadge.classList.remove("show", "bridge", "ramp", "crown");
+  if (elevationBadge) elevationBadge.classList.remove("show", "bridge", "ramp", "crown", "under");
   isGrounded = true;
 
   bumpCooldown = 0;
@@ -1372,12 +1466,16 @@ function resetRun() {
   skidSfxCooldown = 0;
   pickupCombo = 0;
   pickupComboTimer = 0;
+  discoverySfxCooldown = 0;
+  envAudioTimer = 0;
+  visitedSummits.clear();
 
   camYaw = 0;
   manualCamPauseTimer = 0;
   camOrbitFeedbackTimer = 0;
   camShake = 0;
   elevCamFactor = 0;
+  camUnderDuck = 0;
   currentFov = CAM_MODES[camModeIdx].fov;
   camera.fov = currentFov;
   camera.updateProjectionMatrix();
@@ -1390,6 +1488,10 @@ function resetRun() {
   ballVisual.quaternion.identity();
   camPivot.copy(ballRoot.position);
   camLookAhead.set(0, 0, 0);
+
+  if (typeof sfx.setEnvironmentState === "function") {
+    sfx.setEnvironmentState({ elevated: false, underFurniture: false, progress: 0 });
+  }
 
   populateMapProps(activeMap, runSeed + currentMapIdx * 97);
   updateHudSize();
@@ -1520,6 +1622,7 @@ window.addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.code === "KeyC" && roundActive) camBtn.click();
   if (e.code === "KeyM" && !e.repeat && musicBtn) musicBtn.click();
+  if (e.code === "KeyN" && !e.repeat && sfxBtn) sfxBtn.click();
   if ((e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") && roundActive && !e.repeat) {
     e.preventDefault();
     triggerDash();
@@ -1741,7 +1844,7 @@ function getSteerInput() {
   return len > 1 ? { x: x / len, y: y / len } : { x, y };
 }
 
-const _surfaceInfo = { kind: "floor", label: "", ramp: null };
+const _surfaceInfo = { kind: "floor", label: "", ramp: null, furniture: null };
 
 function getClimbSurfaceLabel(visual, isBridge) {
   if (isBridge) return visual === "ruler" ? "RULER BRIDGE" : "SKY-BRIDGE";
@@ -1761,6 +1864,10 @@ function getFurnitureSurfaceLabel(type, height = 0) {
     if (height >= 0.64) return "PYRAMID TIER 2";
     return "PYRAMID TIER 1";
   }
+  if (type === "loft_bed") return "LOFT BED";
+  if (type === "conference_table") return "BOARDROOM TABLE";
+  if (type === "mall_arch_kiosk") return "MALL KIOSK ROOF";
+  if (type === "drafting_table") return "WORKTABLE";
   if (type === "kitchen_island") return "KITCHEN ISLAND";
   if (type === "study_desk") return "STUDY DESK";
   if (type === "kitchen_counter") return "COUNTERTOP";
@@ -1771,12 +1878,27 @@ function getFurnitureSurfaceLabel(type, height = 0) {
   return "DESKTOP";
 }
 
+function getUnderFurnitureLabel(f) {
+  switch (f.type) {
+    case "loft_bed": return "LOFT BED";
+    case "conference_table": return "BOARDROOM TABLE";
+    case "mall_arch_kiosk": return "MALL KIOSK";
+    case "drafting_table": return "WORKTABLE";
+    case "study_desk": return "STUDY DESK";
+    case "dining_table": return "DINING TABLE";
+    case "coffee_table": return "COFFEE TABLE";
+    default: return (FURN_SHORT_LABELS[f.type] || f.name || "FURNITURE").toUpperCase();
+  }
+}
+
 // Compute elevated surface height under (x, z) given ballBottom = ballY - currentRadius
 function getGroundY(x, z, ballBottom, surfaceOut = null) {
   let gy = 0.0;
   let kind = "floor";
   let label = "";
   let hitRamp = null;
+  let hitFurniture = null;
+  const ballTopEst = ballBottom + currentRadius * 2;
 
   // 1. Natural Sculpted Climbs & Horizontal Wooden Yardstick Sky-Bridges
   for (const r of activeRamps) {
@@ -1788,6 +1910,7 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
           kind = "bridge";
           label = getClimbSurfaceLabel(r.visual, true);
           hitRamp = r;
+          hitFurniture = null;
         }
       }
       continue;
@@ -1806,13 +1929,18 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
         kind = "ramp";
         label = getClimbSurfaceLabel(r.visual, false);
         hitRamp = r;
+        hitFurniture = null;
       }
     }
   }
 
-  // 2. Climbable Furniture Tabletops & Multi-Tier Stepped Landmarks (display_pyramid, kitchen_island, study_desk, file_cabinet)
+  // 2. Climbable Furniture Tabletops & Multi-Tier Stepped Landmarks
   for (const f of activeFurniture) {
     if (f.attached || !f.climbable) continue;
+    // Never snap onto tabletop while rolling cleanly underneath an open-leg furniture piece!
+    const uc = f.spec.underClearance || 0;
+    if (uc > 0 && ballTopEst <= uc + 0.02 && ballBottom < 0.14) continue;
+
     const dx = x - f.x;
     const dz = z - f.z;
     const lx = dx * f.cosY - dz * f.sinY;
@@ -1831,6 +1959,7 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
             kind = "furniture";
             label = getFurnitureSurfaceLabel(f.type, tier.h);
             hitRamp = null;
+            hitFurniture = f;
           }
           break;
         } else if (ti > 0 && edgeDist < 0.18) {
@@ -1843,6 +1972,7 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
               kind = "furniture";
               label = getFurnitureSurfaceLabel(f.type, smoothY);
               hitRamp = null;
+              hitFurniture = f;
             }
             break;
           }
@@ -1857,6 +1987,7 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
         kind = "furniture";
         label = getFurnitureSurfaceLabel(f.type, f.topY);
         hitRamp = null;
+        hitFurniture = f;
       }
     }
   }
@@ -1865,6 +1996,7 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
     surfaceOut.kind = kind;
     surfaceOut.label = label;
     surfaceOut.ramp = hitRamp;
+    surfaceOut.furniture = hitFurniture;
   }
   return gy;
 }
@@ -2073,19 +2205,7 @@ function absorbFurniture(f) {
 }
 
 function getShortFurnLabel(f) {
-  switch (f.type) {
-    case "study_desk": return "Study Desk";
-    case "bookshelf": return "Bookshelf";
-    case "kitchen_counter": return "Kitchen Counter";
-    case "kitchen_island": return "Kitchen Island";
-    case "display_pyramid": return "Display Pyramid";
-    case "dining_table": return "Table";
-    case "tv_stand": return "TV Stand";
-    case "coffee_table": return "Coffee Table";
-    case "file_cabinet": return "File Cabinet";
-    case "vhs_shelf": return "VHS Rack";
-    default: return f.name;
-  }
+  return FURN_SHORT_LABELS[f.type] || f.name;
 }
 
 // Dynamic Furniture Bump-to-Shake: jolt furniture & launch hosted tabletop/shelf items toward the floor!
@@ -2095,7 +2215,7 @@ function shakeFurniture(f, nx, nz, impactInto, isDashing) {
   f.shakeDirX = -nx;
   f.shakeDirZ = -nz;
 
-  // Dust puff at impact contact and along furniture top edge + wooden medium thump
+  // Dust puff at impact contact and along furniture top edge
   const contactX = ballRoot.position.x - nx * currentRadius;
   const contactZ = ballRoot.position.z - nz * currentRadius;
   spawnBurst(contactX, Math.min(f.topY, ballRoot.position.y + 0.08), contactZ, 7, "dust", Math.max(0.85, currentRadius * 2.0));
@@ -2107,7 +2227,6 @@ function shakeFurniture(f, nx, nz, impactInto, isDashing) {
     "dust",
     0.95
   );
-  sfx.playBump("medium");
   camShake = Math.min(1, camShake + (isDashing ? 0.22 : 0.14));
   if (navigator.vibrate) navigator.vibrate(isDashing ? 22 : 14);
 
@@ -2128,12 +2247,19 @@ function shakeFurniture(f, nx, nz, impactInto, isDashing) {
     }
   }
 
-  if (candidates.length === 0) return 0;
+  const maxLaunch = isDashing ? 4 : (impactInto >= 2.5 ? 3 : (impactInto >= 1.85 ? 2 : 1));
+  const launchCount = Math.min(candidates.length, maxLaunch);
+
+  if (typeof sfx.playFurnitureShake === "function") {
+    sfx.playFurnitureShake(launchCount);
+  } else {
+    sfx.playBump("medium");
+  }
+
+  if (launchCount === 0) return 0;
 
   // Closest props to the side the player bumped tumble off first!
   candidates.sort((a, b) => a.distSq - b.distSq);
-  const maxLaunch = isDashing ? 4 : (impactInto >= 2.5 ? 3 : (impactInto >= 1.85 ? 2 : 1));
-  const launchCount = Math.min(candidates.length, maxLaunch);
 
   for (let k = 0; k < launchCount; k++) {
     const { p, plx, plz } = candidates[k];
@@ -2231,6 +2357,8 @@ function resolveFurnitureCollisions(dt) {
   const r = currentRadius;
   const diam = r * 2;
   const ballBottom = ballRoot.position.y - r;
+  const ballTop = ballRoot.position.y + r;
+  let underFurn = null;
 
   for (const f of activeFurniture) {
     if (f.popScaleAnim > 0) {
@@ -2277,6 +2405,17 @@ function resolveFurnitureCollisions(dt) {
         absorbFurniture(f);
         continue;
       }
+    }
+
+    // TRUE OVER-AND-UNDER: Roll FREELY UNDERNEATH tables, desks, loft beds, conference tables & mall kiosks!
+    const uc = f.spec.underClearance || 0;
+    if (uc > 0 && ballTop <= uc + 0.02 && ballBottom < 0.14) {
+      if (Math.abs(lx) <= f.halfW + 0.02 && Math.abs(lz) <= f.halfD + 0.02) {
+        if (!underFurn || uc < (underFurn.spec.underClearance || Infinity)) {
+          underFurn = f;
+        }
+      }
+      continue;
     }
 
     let colHalfW = f.halfW;
@@ -2329,7 +2468,8 @@ function resolveFurnitureCollisions(dt) {
 
       // Solid OBB push-out in local space -> transform normal back to world space
       let lnx = 0, lnz = 0, pen = 0;
-      if (distSq > 1e-6) {
+      const wasStrictlyInside = distSq <= 1e-6;
+      if (!wasStrictlyInside) {
         const dist = Math.sqrt(distSq);
         lnx = ddx / dist;
         lnz = ddz / dist;
@@ -2350,6 +2490,13 @@ function resolveFurnitureCollisions(dt) {
       const nz = -lnx * f.sinY + lnz * f.cosY;
       ballRoot.position.x += nx * (pen + 0.005);
       ballRoot.position.z += nz * (pen + 0.005);
+
+      // If the player just outgrew underClearance while scooping loot underneath, pop out gently with zero scatter!
+      if (wasStrictlyInside && uc > 0 && isUnderFurniture) {
+        const outSpd = Math.max(1.4, horizVel.length() * 0.65);
+        horizVel.set(nx * outSpd, 0, nz * outSpd);
+        continue;
+      }
 
       const into = -(horizVel.x * nx + horizVel.z * nz);
       const isDashing = dashActiveTimer > 0;
@@ -2384,6 +2531,22 @@ function resolveFurnitureCollisions(dt) {
         }
       }
     }
+  }
+
+  const nextUnder = Boolean(underFurn);
+  if (nextUnder !== isUnderFurniture) {
+    isUnderFurniture = nextUnder;
+    if (roundActive && typeof sfx.playUnderDuck === "function") {
+      sfx.playUnderDuck(isUnderFurniture);
+    }
+  }
+  if (underFurn) {
+    underFurnitureName = getUnderFurnitureLabel(underFurn);
+    underFurnitureClearance = underFurn.spec.underClearance || 0;
+    lastUnderClearance = underFurnitureClearance;
+  } else {
+    underFurnitureName = "";
+    underFurnitureClearance = 0;
   }
 }
 
@@ -2502,6 +2665,8 @@ function checkQuotaReached() {
 }
 
 function absorbProp(p) {
+  const wasUnderStash = Boolean(p.underHost);
+  p.underHost = false;
   p.attached = true;
   p.flying = false;
   if (p.shadowMesh) p.shadowMesh.visible = false;
@@ -2525,7 +2690,7 @@ function absorbProp(p) {
   pickupCombo = Math.min(12, pickupCombo + 1);
   pickupComboTimer = 1.25;
 
-  if (navigator.vibrate) navigator.vibrate(12);
+  if (navigator.vibrate) navigator.vibrate(wasUnderStash ? 18 : 12);
   sfx.playPickup(p.spec.tier, inferMaterialTag(p.id, p.spec.tier), pickupCombo);
   if (p.spec.tier >= 4) camShake = Math.min(1, camShake + 0.34);
 
@@ -2534,7 +2699,16 @@ function absorbProp(p) {
 
   const quip = p.spec.quips[Math.floor(Math.random() * p.spec.quips.length)];
   const comboTag = pickupCombo >= 4 ? ` [x${pickupCombo}]` : "";
-  showTicker(`+ ${p.spec.name}${comboTag}`, quip, p.spec.tier >= 4 ? "#ffeb40" : "#00f2e0");
+  if (wasUnderStash) {
+    if (discoverySfxCooldown <= 0) {
+      discoverySfxCooldown = 2.4;
+      if (typeof sfx.playDiscovery === "function") sfx.playDiscovery();
+      spawnBurst(worldPos.x, worldPos.y + 0.08, worldPos.z, 12, "gold", Math.max(0.9, currentRadius * 2.2));
+    }
+    showTicker(`HIDDEN STASH! + ${p.spec.name}${comboTag}`, quip, "#ffeb40");
+  } else {
+    showTicker(`+ ${p.spec.name}${comboTag}`, quip, p.spec.tier >= 4 ? "#ffeb40" : "#00f2e0");
+  }
   updateHudSize();
   checkQuotaReached();
 }
@@ -2547,6 +2721,14 @@ function finishRound() {
   const diam = currentRadius * 2;
   const cm = Math.round(diam * 100);
   const won = diam >= activeMap.targetDiameter;
+
+  if (typeof sfx.setEnvironmentState === "function") {
+    sfx.setEnvironmentState({
+      elevated: false,
+      underFurniture: false,
+      progress: Math.max(0, diam / Math.max(0.1, activeMap.targetDiameter)),
+    });
+  }
 
   let grade = "F - EVICTED";
   let roast = "Landlord kept your deposit AND billed you for breathing.";
@@ -2568,9 +2750,19 @@ function finishRound() {
   nextMapBtn.textContent = currentMapIdx < MAPS.length - 1 ? "NEXT MAP →" : "PLAY MAP 1 ↺";
   endOverlay.classList.remove("hidden");
   sfx.playRoundEnd(won);
+
+  if (reviewMusicTimerId !== null) clearTimeout(reviewMusicTimerId);
+  reviewMusicTimerId = setTimeout(() => {
+    reviewMusicTimerId = null;
+    if (!roundActive) sfx.startMusic("review");
+  }, 1350);
 }
 
 function startRound() {
+  if (reviewMusicTimerId !== null) {
+    clearTimeout(reviewMusicTimerId);
+    reviewMusicTimerId = null;
+  }
   sfx.unlock();
   sfx.startMusic(activeMap.id);
   roundActive = true;
@@ -2630,6 +2822,7 @@ function animate(now) {
     pickupComboTimer -= dt;
     if (pickupComboTimer <= 0) pickupCombo = 0;
   }
+  if (discoverySfxCooldown > 0) discoverySfxCooldown = Math.max(0, discoverySfxCooldown - dt);
 
   // Tactile 45ms Hitstop freeze-frame on heavy head-on slams!
   if (hitstopTimer > 0) {
@@ -2805,6 +2998,7 @@ function animate(now) {
   currentSurfaceKind = _surfaceInfo.kind;
   currentSurfaceLabel = _surfaceInfo.label;
   currentSurfaceRamp = _surfaceInfo.ramp;
+  currentSurfaceFurniture = _surfaceInfo.furniture;
   const targetBallY = currentSupportY + currentRadius;
 
   if (ballRoot.position.y > targetBallY + 0.015) {
@@ -2834,6 +3028,34 @@ function animate(now) {
     ballRoot.position.y = targetBallY;
     verticalVel = 0;
     isGrounded = true;
+  }
+
+  // Summit Celebration: first time reaching a high landmark (>= 0.85m) per landmark per run!
+  if (
+    roundActive &&
+    isGrounded &&
+    currentSurfaceKind === "furniture" &&
+    currentSurfaceFurniture &&
+    currentSupportY >= 0.85 &&
+    !visitedSummits.has(currentSurfaceFurniture.uid)
+  ) {
+    visitedSummits.add(currentSurfaceFurniture.uid);
+    if (typeof sfx.playSummitChime === "function") sfx.playSummitChime();
+    camShake = Math.min(1, camShake + 0.14);
+    spawnBurst(
+      ballRoot.position.x,
+      ballRoot.position.y + currentRadius * 0.65,
+      ballRoot.position.z,
+      18,
+      "gold",
+      Math.max(1.0, currentRadius * 2.1)
+    );
+    const summitCm = Math.round(currentSupportY * 100);
+    showTicker(
+      `★ SUMMIT REACHED: ${currentSurfaceLabel}! (${summitCm}cm)`,
+      "Panoramic high-altitude view unlocked — sweep the rooftop loot!",
+      "#ffeb40"
+    );
   }
 
   // 4. Patrolling Moving Hazards
@@ -2948,7 +3170,7 @@ function animate(now) {
 
   updateParticles(dt);
 
-  // Update speed-reactive audio rumble & HUD speed/dash/elevation indicators
+  // Update speed-reactive audio rumble, adaptive music environment state (~15Hz), & HUD indicators
   const finalSpd = horizVel.length();
   const speedRatio = Math.min(1.5, finalSpd / Math.max(1, maxSpd));
   sfx.updateRollHum(
@@ -2957,6 +3179,17 @@ function animate(now) {
     dashActiveTimer > 0,
     Math.min(1, currentRadius / 1.4)
   );
+  envAudioTimer -= dt;
+  if (envAudioTimer <= 0) {
+    envAudioTimer = 1 / 15;
+    if (typeof sfx.setEnvironmentState === "function") {
+      sfx.setEnvironmentState({
+        elevated: Boolean(roundActive && currentSupportY > 0.35),
+        underFurniture: Boolean(roundActive && isUnderFurniture),
+        progress: Math.max(0, (currentRadius * 2) / Math.max(0.1, activeMap.targetDiameter)),
+      });
+    }
+  }
   updateHudSpeedAndDash(finalSpd, maxSpd);
   updateHudElevation();
 
@@ -2978,7 +3211,7 @@ function animate(now) {
     camera.updateProjectionMatrix();
   }
 
-  // High-altitude panoramic vantage: when up on a 0.76–1.24m desk, island, or pyramid crown,
+  // High-altitude panoramic vantage: when up on a 0.76–1.48m desk, loft bed, island, or kiosk roof,
   // subtly raise & pitch CAM: LOW down so overlooking the room below feels breathtaking!
   const targetElevT = Math.max(0, Math.min(1, (currentSupportY - 0.30) / 0.85));
   elevCamFactor += (targetElevT - elevCamFactor) * Math.min(1, 4.5 * dt);
@@ -2986,8 +3219,23 @@ function animate(now) {
   const elevDistBoost = camModeIdx === 0 ? elevCamFactor * 0.26 : (camModeIdx === 1 ? elevCamFactor * 0.12 : 0);
   const elevLookDrop = camModeIdx === 0 ? elevCamFactor * 0.20 : (camModeIdx === 1 ? elevCamFactor * 0.10 : 0);
 
-  const dist = cm.baseDist + currentRadius * cm.distPerR + elevDistBoost;
-  const height = cm.baseH + currentRadius * cm.hPerR + elevHeightBoost;
+  // Smooth Under-Furniture Camera Duck: gently dip & pull closer underneath low tables/loft beds
+  // so tabletops never obscure the Katamari while scooping hidden stashes!
+  const targetUnderDuck = (roundActive && isUnderFurniture) ? 1 : 0;
+  const duckLerpRate = targetUnderDuck > camUnderDuck ? 6.5 : 5.0;
+  camUnderDuck += (targetUnderDuck - camUnderDuck) * Math.min(1, duckLerpRate * dt);
+
+  const baseDist = cm.baseDist + currentRadius * cm.distPerR + elevDistBoost;
+  const baseHeight = cm.baseH + currentRadius * cm.hPerR + elevHeightBoost;
+  const duckDistScale = camModeIdx === 2 ? 0.42 : (camModeIdx === 1 ? 0.32 : 0.22);
+  const dist = baseDist * (1 - camUnderDuck * duckDistScale);
+  const duckTargetH = Math.min(
+    baseHeight,
+    Math.max(0.13 + currentRadius * 0.72, (lastUnderClearance > 0 ? lastUnderClearance - 0.10 - currentRadius : 0.22))
+  );
+  const height = baseHeight + (duckTargetH - baseHeight) * camUnderDuck;
+  const lookYMult = cm.lookYMult * (1 - camUnderDuck * 0.35);
+
   let sx = 0, sy = 0;
   if (camShake > 0.001) {
     const amt = camShake * camShake * 0.18;
@@ -3004,7 +3252,7 @@ function animate(now) {
   );
   const camLerpSpeed = (camDrag.active || camTurnDir !== 0) ? 14.5 : 8.5;
   camera.position.lerp(_desiredCamPos, Math.min(1, camLerpSpeed * dt));
-  _lookTarget.set(camPivot.x, camPivot.y + currentRadius * cm.lookYMult - elevLookDrop, camPivot.z);
+  _lookTarget.set(camPivot.x, camPivot.y + currentRadius * lookYMult - elevLookDrop, camPivot.z);
   camera.lookAt(_lookTarget);
 
   updateBeaconAndCompass(now * 0.001);
