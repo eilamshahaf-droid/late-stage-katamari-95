@@ -13,23 +13,23 @@ import { StudioAudio, inferMaterialTag } from "./audio.js";
 
 const MAX_RADIUS = 1.65; // 330 cm max diameter
 const PICKUP_RATIO = 1.02; // Visual honesty: anything visually <= your Katamari rolls up cleanly!
-const BASE_MAX_SPEED = 5.10;
-const BASE_ACCEL = 4.20; // Snappy ~1.2–1.5s weighted build-up, scaling smoothly with Katamari mass
-const MASS_ACCEL_DROP = 0.90;
-const DECEL = 2.40; // Clean, controlled rolling coast when releasing the stick
-const BRAKE_DECEL = 7.20; // Crisp counter-steer braking when pulling opposite travel direction
+const BASE_MAX_SPEED = 4.88;
+const BASE_ACCEL = 3.10; // Tactile ~1.6–2.2s weighted Katamari momentum build-up, scaling with mass
+const MASS_ACCEL_DROP = 0.78;
+const DECEL = 1.90; // Balanced rolling coast when releasing the stick
+const BRAKE_DECEL = 5.90; // Crisp counter-steer braking when pulling opposite travel direction
 const GRAVITY = 18.0;
 const BRUSH_IMPACT_MAX = 2.2;
-const SLAM_IMPACT_FLOOR = 5.8; // Dynamic slam threshold = Math.max(5.8, getMaxSpeed() * 1.18)
+const SLAM_IMPACT_FLOOR = 5.1; // Dynamic slam threshold = Math.max(5.1, getMaxSpeed() * 1.08)
 const HITSTOP_DURATION = 0.045;
-const DASH_COOLDOWN = 3.0;
+const DASH_COOLDOWN = 3.4;
 const DASH_ACTIVE_DURATION = 0.38;
 const MANUAL_CAM_TURN_SPEED = 2.15; // rad/s for Q/E, J/L & ⟲/⟳ buttons
 const AUTO_FOLLOW_YAW_RATE = 0.55; // Gentle passive follow, paused 1.2s after manual turn
 const MANUAL_CAM_PAUSE = 1.2;
 
 // Dynamic Furniture Bump-to-Shake & Under-Flush configuration
-const SHAKE_IMPACT_MIN = 1.15;
+const SHAKE_IMPACT_MIN = 1.30;
 const SHAKE_COOLDOWN_SEC = 1.05;
 const SHAKE_ANIM_DURATION = 0.26;
 const SHAKABLE_FURNITURE = new Set([
@@ -685,7 +685,7 @@ let currentFov = CAM_MODES[0].fov;
 let elevCamFactor = 0;
 let camUnderDuck = 0;
 
-let timeLeft = 210;
+let timeLeft = 165;
 let roundActive = false;
 let quotaReached = false;
 let currentCheckpointIdx = 0;
@@ -693,11 +693,11 @@ let runSeed = 1995;
 let tickerTimer = 0;
 
 function getMaxSpeed(r = currentRadius) {
-  return BASE_MAX_SPEED * (0.84 + r * 1.10);
+  return BASE_MAX_SPEED * (0.80 + r * 1.12);
 }
 
 function getSlamImpactMin(r = currentRadius) {
-  return Math.max(SLAM_IMPACT_FLOOR, getMaxSpeed(r) * 1.18);
+  return Math.max(SLAM_IMPACT_FLOOR, getMaxSpeed(r) * 1.08);
 }
 
 function updateHudElevation() {
@@ -3042,8 +3042,8 @@ function animate(now) {
   const curSpd = horizVel.length();
 
   if (rawMag > 0.02) {
-    // Responsive analog thumbstick curve pow(mag, 1.20) for immediate tactile control on mobile & desktop!
-    const curvedMag = Math.pow(rawMag, 1.20);
+    // Balanced analog thumbstick curve pow(mag, 1.38) blending weighty Katamari poise with crisp control
+    const curvedMag = Math.pow(rawMag, 1.38);
     const fwdX = -Math.sin(camYaw);
     const fwdZ = -Math.cos(camYaw);
     const rgtX = Math.cos(camYaw);
@@ -3057,11 +3057,11 @@ function animate(now) {
     const vAlong = horizVel.dot(_wishDir);
     _perpVel.copy(horizVel).addScaledVector(_wishDir, -vAlong);
 
-    // Snappy weighted build-up: 4.20 -> 3.30 m/s² scaling with mass,
-    // crisp launch off the line (0.80 + 0.20 * ratio), ~1.2–1.5s to cruising speed!
+    // Weighted Katamari build-up: 3.10 -> 2.32 m/s² scaling with mass,
+    // tactile launch off the line (0.68 + 0.32 * ratio), ~1.6–2.2s to cruising speed
     const speedRatio = Math.min(1, Math.max(0, vAlong / Math.max(0.1, maxSpd)));
     const massAccel = BASE_ACCEL - sizeT * MASS_ACCEL_DROP;
-    const effAccel = massAccel * (0.80 + 0.20 * speedRatio);
+    const effAccel = massAccel * (0.68 + 0.32 * speedRatio);
 
     let nextAlong = vAlong;
     if (vAlong < targetSpd) {
@@ -3092,10 +3092,10 @@ function animate(now) {
       nextAlong = Math.max(targetSpd, vAlong - DECEL * dt);
     }
 
-    // Crisp, playful carving inertia when arcing turns at speed
+    // Tactile carving inertia when arcing turns at speed
     const perpLen = _perpVel.length();
     if (perpLen > 0.001) {
-      const carveDecel = (4.6 - sizeT * 0.75) * dt;
+      const carveDecel = (4.0 - sizeT * 0.65) * dt;
       if (perpLen <= carveDecel) _perpVel.set(0, 0, 0);
       else _perpVel.multiplyScalar((perpLen - carveDecel) / perpLen);
     }
@@ -3140,7 +3140,7 @@ function animate(now) {
         const off = alongX ? (ballRoot.position.z - rmp.z) : (ballRoot.position.x - rmp.x);
         const halfLat = Math.max(0.18, (alongX ? rmp.halfD : rmp.halfW) * 0.72);
         const normOff = Math.max(-1, Math.min(1, off / halfLat));
-        const guideSpd = rmp.isBridge ? 0.95 : 0.65;
+        const guideSpd = rmp.isBridge ? 0.72 : 0.50;
         const nudge = -normOff * guideSpd * dt;
         const latDamp = Math.max(0, 1 - 2.4 * dt);
         if (alongX) {
@@ -3301,15 +3301,15 @@ function animate(now) {
     if (isUnderFurniture && p.surfaceY >= Math.max(0.25, underFurnitureClearance - 0.05)) continue;
     if (p.surfaceY > 0.1 && !p.shelfHost && ballTopY <= p.surfaceY - 0.04) continue;
 
-    // Generous edible pickup reach (lumpy visual silhouette + bookshelf/VHS side sweep + low tabletop sweep!)
-    let eatReach = currentRadius * 1.12 + Math.max(rad, 0.08);
+    // Honest tactile edible pickup reach (lumpy visual silhouette + bookshelf/VHS side sweep + low tabletop sweep!)
+    let eatReach = currentRadius * 1.06 + Math.max(rad, 0.06);
     if (p.shelfHost && ballTopY >= pos.y - 0.15) {
       eatReach += 0.28;
     } else if (p.surfaceY > 0.1 && ballTopY >= p.surfaceY + 0.05 && currentRadius >= p.surfaceY * 0.55) {
-      eatReach += 0.16;
+      eatReach += 0.14;
     }
     const solidReach = currentRadius + rad * 0.85;
-    const broadReach = canEat ? (eatReach + 0.09) : solidReach;
+    const broadReach = canEat ? (eatReach + 0.06) : solidReach;
 
     // Fast AABB broad-phase rejection
     const dx = ballX - pos.x;
@@ -3345,10 +3345,10 @@ function animate(now) {
         ballTopY = ballY + currentRadius;
       } else if (
         Math.abs(currentSupportY - p.surfaceY) < 0.16 &&
-        distSq <= (eatReach + 0.09) * (eatReach + 0.09)
+        distSq <= (eatReach + 0.06) * (eatReach + 0.06)
       ) {
-        // Snappy magnetic pull-in when rolling right next to an edible prop on the same surface!
-        const pull = Math.min(0.65, dt * 11.0);
+        // Subtle tactile magnetic pull-in when brushing right against an edible prop on the same surface
+        const pull = Math.min(0.55, dt * 8.5);
         pos.x += dx * pull;
         pos.z += dz * pull;
         if (p.shadowMesh) {

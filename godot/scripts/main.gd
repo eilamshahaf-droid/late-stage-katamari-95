@@ -3,8 +3,8 @@ extends Node3D
 ## Connects the 90s Bedroom RoomBuilder, KatamariBall, Portrait CameraRig,
 ## Neo-PS1 post-process CRT overlay, RetroSfx, and GameHud.
 
-@export var round_duration_sec: float = 90.0
-@export var target_diameter_m: float = 1.80 # 180 cm quota
+@export var round_duration_sec: float = 165.0
+@export var target_diameter_m: float = 0.68 # 68 cm Studio '95 quota
 
 var _room: RoomBuilder
 var _ball: KatamariBall
@@ -13,7 +13,7 @@ var _hud: GameHud
 var _sfx: RetroSfx
 var _post_rect: ColorRect
 
-var _time_left: float = 90.0
+var _time_left: float = 165.0
 var _round_active: bool = false
 var _quota_reached: bool = false
 var _run_seed: int = 1995

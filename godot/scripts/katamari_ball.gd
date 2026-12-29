@@ -69,18 +69,18 @@ const FURN_SHORT_LABELS: Dictionary = {
 
 @export var start_radius: float = 0.06       # 12 cm tiny starting diameter
 @export var max_radius: float = 1.65         # 330 cm cap
-@export var base_max_speed: float = 5.10
-@export var base_accel: float = 4.20
-@export var mass_accel_drop: float = 0.90
-@export var deceleration: float = 2.40
-@export var brake_decel: float = 7.20
+@export var base_max_speed: float = 4.88
+@export var base_accel: float = 3.10
+@export var mass_accel_drop: float = 0.78
+@export var deceleration: float = 1.90
+@export var brake_decel: float = 5.90
 @export var gravity: float = 18.0
 @export var brush_impact_max: float = 2.2
-@export var slam_impact_floor: float = 5.8
+@export var slam_impact_floor: float = 5.1
 @export var hitstop_duration: float = 0.045
-@export var dash_cooldown_sec: float = 3.0
+@export var dash_cooldown_sec: float = 3.4
 @export var dash_active_duration: float = 0.38
-@export var shake_impact_min: float = 1.15
+@export var shake_impact_min: float = 1.30
 @export var shake_cooldown_sec: float = 1.05
 @export var shake_anim_duration: float = 0.26
 @export var checkpoint_overtime_bonus_sec: float = CHECKPOINT_OVERTIME_BONUS_SEC
@@ -157,11 +157,11 @@ func get_diameter() -> float:
 
 
 func get_max_speed() -> float:
-	return base_max_speed * (0.84 + current_radius * 1.10)
+	return base_max_speed * (0.80 + current_radius * 1.12)
 
 
 func get_slam_impact_min() -> float:
-	return maxf(slam_impact_floor, get_max_speed() * 1.18)
+	return maxf(slam_impact_floor, get_max_speed() * 1.08)
 
 
 func get_climb_margin(ramp_assist: bool = false) -> float:
@@ -301,7 +301,7 @@ func _physics_process(delta: float) -> void:
 	var wish_dir := Vector3.ZERO
 
 	if raw_mag > 0.02:
-		var curved_mag := pow(raw_mag, 1.20)
+		var curved_mag := pow(raw_mag, 1.38)
 		var cam_yaw := camera_rig.global_rotation.y if camera_rig != null else 0.0
 		var forward := Vector3(-sin(cam_yaw), 0.0, -cos(cam_yaw))
 		var right := Vector3(cos(cam_yaw), 0.0, -sin(cam_yaw))
@@ -311,11 +311,11 @@ func _physics_process(delta: float) -> void:
 		var v_along := _horiz_vel.dot(wish_dir)
 		var perp_vel := _horiz_vel - wish_dir * v_along
 
-		# Snappy weighted build-up: 4.20 -> 3.30 m/s^2 scaling with mass,
-		# crisp launch off the line (0.80 + 0.20 * speed_ratio), ~1.2-1.5s to cruising speed
+		# Weighted Katamari build-up: 3.10 -> 2.32 m/s^2 scaling with mass,
+		# tactile launch off the line (0.68 + 0.32 * speed_ratio), ~1.6-2.2s to cruising speed
 		var speed_ratio := clampf(v_along / maxf(0.1, max_spd), 0.0, 1.0)
 		var mass_accel := base_accel - size_t * mass_accel_drop
-		var eff_accel := mass_accel * (0.80 + 0.20 * speed_ratio)
+		var eff_accel := mass_accel * (0.68 + 0.32 * speed_ratio)
 
 		var next_along := v_along
 		if v_along < target_spd:
@@ -324,10 +324,10 @@ func _physics_process(delta: float) -> void:
 		elif v_along > target_spd and dash_active_timer <= 0.0:
 			next_along = maxf(target_spd, v_along - deceleration * delta)
 
-		# Crisp, playful carving inertia: lateral velocity damping (4.6 - size_t * 0.75)
+		# Tactile carving inertia: lateral velocity damping (4.0 - size_t * 0.65)
 		var perp_len := perp_vel.length()
 		if perp_len > 0.001:
-			var carve_decel := (4.6 - size_t * 0.75) * delta
+			var carve_decel := (4.0 - size_t * 0.65) * delta
 			if perp_len <= carve_decel:
 				perp_vel = Vector3.ZERO
 			else:
@@ -342,8 +342,8 @@ func _physics_process(delta: float) -> void:
 		else:
 			_horiz_vel *= (cur_spd - coast_loss) / cur_spd
 
-	# 1b. Gentle Bridge / Escalator / Ramp Centering Assist (0.95 bridge / 0.65 ramp):
-	# Keeps portrait thumbstick rolling breezy across wide sky-bridges & ramps without fighting turns!
+	# 1b. Gentle Bridge / Escalator / Ramp Centering Assist (0.72 bridge / 0.50 ramp):
+	# Keeps portrait thumbstick rolling smooth while keeping steering skill relevant
 	if controls_enabled and _was_on_floor and _current_climb_body != null and is_instance_valid(_current_climb_body):
 		var along_x := bool(_current_climb_body.get_meta("climb_along_x", false))
 		var is_bridge := bool(_current_climb_body.get_meta("is_bridge", false))
@@ -358,7 +358,7 @@ func _physics_process(delta: float) -> void:
 			if vel_align > 0.62 and steer_align > 0.58:
 				var off := (global_position.z - climb_center.y) if along_x else (global_position.x - climb_center.x)
 				var norm_off := clampf(off / half_lat, -1.0, 1.0)
-				var guide_spd := 0.95 if is_bridge else 0.65
+				var guide_spd := 0.72 if is_bridge else 0.50
 				var nudge := -norm_off * guide_spd * delta
 				var lat_damp := maxf(0.0, 1.0 - 2.4 * delta)
 				if along_x:
@@ -1086,14 +1086,14 @@ func _check_props_interaction(delta: float = 0.016) -> void:
 		if blocked_by_tabletop:
 			continue
 
-		# Generous edible pickup reach (lumpy visual silhouette + bookshelf/VHS side sweep + low tabletop sweep!)
-		var eat_reach := current_radius * 1.12 + maxf(rad, 0.08)
+		# Honest tactile edible pickup reach (lumpy visual silhouette + bookshelf/VHS side sweep + low tabletop sweep!)
+		var eat_reach := current_radius * 1.06 + maxf(rad, 0.06)
 		if is_shelf and ball_top >= pos.y - 0.15:
 			eat_reach += 0.28
 		elif sy > 0.1 and ball_top >= sy + 0.05 and current_radius >= sy * 0.55:
-			eat_reach += 0.16
+			eat_reach += 0.14
 		var solid_reach := current_radius + rad * 0.85
-		var broad_reach := (eat_reach + 0.09) if can_eat else solid_reach
+		var broad_reach := (eat_reach + 0.06) if can_eat else solid_reach
 
 		# Fast AABB broad-phase rejection
 		var dx := ball_x - pos.x
@@ -1132,9 +1132,9 @@ func _check_props_interaction(delta: float = 0.016) -> void:
 				ball_bottom = ball_y - current_radius
 				ball_top = ball_y + current_radius
 				support_y = maxf(0.0, ball_bottom)
-			elif absf(support_y - sy) < 0.16 and dist_sq <= (eat_reach + 0.09) * (eat_reach + 0.09):
-				# Snappy magnetic pull-in when rolling right next to an edible prop on the same surface!
-				var pull := minf(0.65, delta * 11.0)
+			elif absf(support_y - sy) < 0.16 and dist_sq <= (eat_reach + 0.06) * (eat_reach + 0.06):
+				# Subtle tactile magnetic pull-in when brushing right against an edible prop on the same surface
+				var pull := minf(0.55, delta * 8.5)
 				prop.global_position.x += dx * pull
 				prop.global_position.z += dz * pull
 		elif prop.pop_cooldown <= 0.0 and dist_sq <= solid_reach * solid_reach:
