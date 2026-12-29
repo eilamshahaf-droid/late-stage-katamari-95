@@ -6,6 +6,8 @@ extends Node3D
 ## - When too big: acts as a solid obstacle that bounces the Katamari back and
 ##   can knock loose previously stuck items.
 
+const PICKUP_RATIO := 1.02
+
 var prop_id: String = ""
 var display_name: String = ""
 var tier: int = 1
@@ -14,6 +16,11 @@ var collider_radius: float = 0.15
 var y_offset: float = 0.1
 var growth_volume: float = 0.002
 var quips: Array = []
+
+var surface_y: float = 0.0
+var shelf_host: bool = false
+var under_host: bool = false
+var wall_limit: float = 9.85
 
 var is_attached: bool = false
 var pop_cooldown: float = 0.0
@@ -73,16 +80,17 @@ func _process(delta: float) -> void:
 		pop_cooldown = maxf(0.0, pop_cooldown - delta)
 
 	if _is_flying:
-		_fly_velocity.y -= 16.0 * delta
+		_fly_velocity.y -= 16.5 * delta
 		global_position += _fly_velocity * delta
 		rotation += _fly_spin * delta
 
-		# Keep inside bedroom walls (-8.3 .. 8.3)
-		global_position.x = clampf(global_position.x, -8.2, 8.2)
-		global_position.z = clampf(global_position.z, -8.2, 8.2)
+		# Keep inside Studio '95 loft perimeter walls (-9.85 .. 9.85)
+		global_position.x = clampf(global_position.x, -wall_limit, wall_limit)
+		global_position.z = clampf(global_position.z, -wall_limit, wall_limit)
 
 		if global_position.y <= y_offset:
 			global_position.y = y_offset
+			surface_y = 0.0
 			if absf(_fly_velocity.y) > 1.8:
 				_fly_velocity.y = -_fly_velocity.y * 0.35
 				_fly_velocity.x *= 0.65
@@ -90,13 +98,17 @@ func _process(delta: float) -> void:
 			else:
 				_is_flying = false
 				_fly_velocity = Vector3.ZERO
+				shelf_host = false
+				under_host = false
+				set_meta("shelf_host", false)
+				set_meta("under_host", false)
 				set_blocker_enabled(true)
 
 
 func can_be_picked_up(katamari_diameter: float) -> bool:
 	if is_attached or _is_flying or pop_cooldown > 0.0:
 		return false
-	return item_size <= katamari_diameter * 0.88
+	return item_size <= katamari_diameter * PICKUP_RATIO
 
 
 func set_blocker_enabled(enabled: bool) -> void:
@@ -113,6 +125,10 @@ func pick_random_quip() -> String:
 func stick_to_katamari(ball_visual: Node3D, ball_radius: float) -> void:
 	is_attached = true
 	_is_flying = false
+	shelf_host = false
+	under_host = false
+	set_meta("shelf_host", false)
+	set_meta("under_host", false)
 	set_blocker_enabled(false)
 
 	var saved_xform := global_transform
@@ -138,6 +154,11 @@ func stick_to_katamari(ball_visual: Node3D, ball_radius: float) -> void:
 func pop_off_katamari(world_parent: Node3D, eject_origin: Vector3, eject_dir: Vector3) -> void:
 	is_attached = false
 	pop_cooldown = 1.45
+	surface_y = 0.0
+	shelf_host = false
+	under_host = false
+	set_meta("shelf_host", false)
+	set_meta("under_host", false)
 	set_blocker_enabled(false)
 
 	var saved_rot := global_rotation
@@ -151,5 +172,5 @@ func pop_off_katamari(world_parent: Node3D, eject_origin: Vector3, eject_dir: Ve
 	var horiz := Vector3(eject_dir.x, 0.0, eject_dir.z).normalized()
 	if horiz.length_squared() < 0.01:
 		horiz = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized()
-	_fly_velocity = horiz * randf_range(3.2, 5.2) + Vector3.UP * randf_range(3.6, 5.4)
-	_fly_spin = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
+	_fly_velocity = horiz * randf_range(2.8, 4.6) + Vector3.UP * randf_range(3.4, 5.0)
+	_fly_spin = Vector3(randf_range(-5.0, 5.0), randf_range(-5.0, 5.0), randf_range(-5.0, 5.0))

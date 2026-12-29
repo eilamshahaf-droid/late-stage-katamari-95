@@ -2,9 +2,12 @@ class_name CameraRig
 extends Node3D
 ## Dramatic Katamari-style Portrait 9:16 chase camera with LOW / MID / HIGH POV
 ## presets tuned for the 12 cm micro-scale starting Katamari, smooth dynamic FOV
-## surge, high-altitude panoramic vantage (elevated desk/island/loft bed/kiosk
-## vista boost), smooth Sprint 5 Under-Furniture Camera Duck, and full manual
-## 360-degree camera orbit (Q/E, J/L, Right-Mouse drag, and add_manual_yaw()).
+## surge, high-altitude panoramic vantage (elevated desk/island/loft bed/balcony/kiosk
+## vista boost), smooth Sprint 6 Under-Furniture Camera Duck (ignoring tall open
+## storefront portals with clearance >= 1.8m), and full manual 360-degree camera
+## orbit (Q/E, J/L, Right-Mouse drag, and add_manual_yaw()).
+
+const OPEN_PORTAL_CLEARANCE_MIN := 1.8
 
 const POV_MODES := [
 	{"label": "LOW", "fov": 54.0, "base_dist": 0.56, "dist_per_r": 4.15, "base_h": 0.25, "h_per_r": 2.05, "look_y": 1.05},
@@ -103,8 +106,8 @@ func _process(delta: float) -> void:
 	var r := target.current_radius
 	var m: Dictionary = POV_MODES[mode_index]
 
-	# High-altitude panoramic vantage: when up on a 0.76-1.48m desk, loft bed, island, or kiosk roof,
-	# subtly raise & pitch CAM: LOW (and MID) down so overlooking the room below feels breathtaking!
+	# High-altitude panoramic vantage: when up on a 0.76-1.48m desk, loft bed, island, 2F balcony,
+	# or kiosk roof, subtly raise & pitch CAM: LOW (and MID) down so overlooking the room feels breathtaking!
 	var support_y := maxf(0.0, target.global_position.y - r)
 	var target_elev_t := clampf((support_y - 0.30) / 0.85, 0.0, 1.0)
 	_elev_cam_factor = lerpf(_elev_cam_factor, target_elev_t, minf(1.0, 4.5 * delta))
@@ -113,10 +116,15 @@ func _process(delta: float) -> void:
 	var elev_look_drop := _elev_cam_factor * 0.20 if mode_index == 0 else (_elev_cam_factor * 0.10 if mode_index == 1 else 0.0)
 
 	# Smooth Under-Furniture Camera Duck: gently dip & pull closer underneath low tables/desks/loft beds
-	# so tabletops never obscure the Katamari while scooping hidden stashes!
-	var under_now := bool(target.is_under_furniture)
-	if under_now and target.under_furniture_clearance > 0.0:
-		_last_under_clearance = target.under_furniture_clearance
+	# while IGNORING tall open portals (storefront_arch, clearance >= 1.8m)!
+	var clearance := float(target.under_furniture_clearance)
+	var under_now := (
+		target.controls_enabled
+		and bool(target.is_under_furniture)
+		and (clearance <= 0.0 or clearance < OPEN_PORTAL_CLEARANCE_MIN)
+	)
+	if under_now and clearance > 0.0:
+		_last_under_clearance = clearance
 	var target_under_duck := 1.0 if under_now else 0.0
 	var duck_lerp_rate := 6.5 if target_under_duck > _under_duck else 5.0
 	_under_duck = lerpf(_under_duck, target_under_duck, minf(1.0, duck_lerp_rate * delta))
@@ -125,14 +133,14 @@ func _process(delta: float) -> void:
 	var base_height := float(m["base_h"]) + r * float(m["h_per_r"]) + elev_height_boost
 	var duck_dist_scale := 0.42 if mode_index == 2 else (0.32 if mode_index == 1 else 0.22)
 	var desired_dist := base_dist * (1.0 - _under_duck * duck_dist_scale)
-	var duck_clearance_h := (_last_under_clearance - 0.10 - r) if _last_under_clearance > 0.0 else 0.22
+	var duck_clearance_h := (_last_under_clearance - 0.10 - r) if (_last_under_clearance > 0.0 and _last_under_clearance < OPEN_PORTAL_CLEARANCE_MIN) else 0.22
 	var duck_target_h := minf(base_height, maxf(0.13 + r * 0.72, duck_clearance_h))
 	var desired_height := lerpf(base_height, duck_target_h, _under_duck)
 	var look_y_mult := float(m["look_y"]) * (1.0 - _under_duck * 0.35)
 
 	# Manual keyboard orbit (Q/E and J/L)
+	var manual_dir := 0.0
 	if target.controls_enabled:
-		var manual_dir := 0.0
 		if Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_J):
 			manual_dir += 1.0
 		if Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_L):
@@ -145,7 +153,7 @@ func _process(delta: float) -> void:
 			var steer := target.steer_input
 			if steer.length_squared() < 0.01:
 				steer = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-			if absf(steer.x) > 0.24 and steer.y < 0.65:
+			if absf(steer.x) > 0.28 and steer.y < 0.65:
 				_current_yaw -= steer.x * yaw_follow_speed * delta
 
 	rotation.y = lerp_angle(rotation.y, _current_yaw, minf(1.0, 10.0 * delta))
@@ -165,12 +173,22 @@ func _process(delta: float) -> void:
 	_current_fov = lerpf(_current_fov, target_fov, minf(1.0, 8.0 * delta))
 	_camera.fov = _current_fov
 
-	var cam_local := Vector3(0.0, desired_height, desired_dist)
+	var sx := 0.0
+	var sy := 0.0
 	if _shake_trauma > 0.001:
 		var shake := _shake_trauma * _shake_trauma * 0.18
-		cam_local.x += randf_range(-shake, shake)
-		cam_local.y += randf_range(-shake, shake)
+		sx = randf_range(-shake, shake)
+		sy = randf_range(-shake, shake)
 		_shake_trauma = maxf(0.0, _shake_trauma - delta * 2.6)
 
-	_camera.position = _camera.position.lerp(cam_local, minf(1.0, 8.5 * delta))
+	# Keep camera cleanly inside room perimeter walls while preserving crisp orbit responsiveness
+	var cam_bound := maxf(4.0, target.room_half_size - 0.50)
+	var desired_world := Vector3(
+		clampf(global_position.x + sin(rotation.y) * desired_dist + sx, -cam_bound, cam_bound),
+		global_position.y + desired_height + sy,
+		clampf(global_position.z + cos(rotation.y) * desired_dist, -cam_bound, cam_bound)
+	)
+	var cam_local := to_local(desired_world)
+	var cam_lerp_speed := 14.5 if (_rmb_dragging or absf(manual_dir) > 0.01) else 8.5
+	_camera.position = _camera.position.lerp(cam_local, minf(1.0, cam_lerp_speed * delta))
 	_camera.look_at(global_position + Vector3.UP * (r * look_y_mult - elev_look_drop), Vector3.UP)

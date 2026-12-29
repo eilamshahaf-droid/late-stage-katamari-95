@@ -2,13 +2,14 @@
 """
 Pure-Python glTF 2.0 (.glb) Low-Poly Neo-PS1 Prop & Furniture Generator.
 
-Generates 75 UV-mapped, flat-shaded, origin-centered sculpted low-poly .glb
+Generates 79 UV-mapped, flat-shaded, origin-centered sculpted low-poly .glb
 meshes for Late-Stage Katamari '95 (32 stylized Katamari props + 7
 architectural furniture, ramp, and patrol hazard meshes + 8 lived-in 90s
 furniture, decor, and clutter meshes + 6 researched landmark & prop meshes +
 6 natural climb/bridge objects + 2 central vertical zone landmarks + 10
-sculpted 90s nostalgia props + 4 big over-and-under architectural landmarks),
-exported to BOTH `godot/assets/models/` and `docs/assets/models/`.
+sculpted 90s nostalgia props + 4 big over-and-under architectural landmarks +
+4 1990s shopping mall architectural landmarks), exported to BOTH
+`godot/assets/models/` and `docs/assets/models/`.
 
 Every exported .glb can also be imported straight into Blender for hand-editing,
 or regenerated natively inside Blender using `generate_90s_props_blender.py`.
@@ -734,6 +735,8 @@ class LowPolyMeshBuilder:
         stations: List[Tuple[float, float, float, float]],
         thickness: float = 0.014,
         uv_bounds: Tuple[float, float, float, float] = (0.03, 0.03, 0.65, 0.47),
+        cx: float = 0.0,
+        cz: float = 0.0,
     ) -> None:
         """Multi-segment arched, creased 3D diamond leaf frond.
 
@@ -747,7 +750,7 @@ class LowPolyMeshBuilder:
 
         def to_world(r: float, y: float, lat: float) -> Vec3:
             # Local forward F=(ca, 0, sa), local right R=(-sa, 0, ca)
-            return (ca * r - sa * lat, y, sa * r + ca * lat)
+            return (cx + ca * r - sa * lat, y, cz + sa * r + ca * lat)
 
         def uv_at(idx: int, side: int) -> Vec2:
             # v1 = base, v0 = tip; side: -1 left, 0 center, +1 right
@@ -5645,6 +5648,1006 @@ def build_drafting_table() -> LowPolyMeshBuilder:
     return m
 
 
+# =============================================================================
+# 4 ICONIC 1990s SHOPPING MALL ARCHITECTURAL LANDMARKS (SPRINT 6 — 79 TOTAL)
+# =============================================================================
+
+
+def build_escalator_ramp() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # Exact 1.250 x 0.860 x 2.500m (X: -0.625..+0.625, Y: -0.430..+0.430, Z: -1.250..+1.250)
+    # texture: prop_escalator.png
+    # Low end at +Z (Y=-0.430 at Z=+1.250), rising smoothly to high end at -Z (Y=+0.430 at Z=-1.250)
+    uv_tl = uv_rect(0.03, 0.03, 0.47, 0.47)  # Ribbed brushed-steel stair treads w/ safety-yellow edges
+    uv_tr = uv_rect(0.53, 0.03, 0.97, 0.47)  # Smoked teal-tinted glass balustrade panels
+    uv_bl = uv_rect(0.03, 0.53, 0.47, 0.97)  # Brushed steel skirting, truss chassis & step risers
+    uv_br = uv_rect(0.53, 0.53, 0.97, 0.97)  # Chunky black rubber moving handrail
+
+    # 1. Bottom comb-plate landing at +Z (Z: +1.05..+1.25, Y: -0.430..-0.390, X: -0.46..+0.46)
+    m.add_box(
+        0.0,
+        -0.410,
+        1.150,
+        0.920,
+        0.040,
+        0.200,
+        uv_top=uv_tl,
+        uv_front=uv_bl,
+        uv_side=uv_bl,
+        uv_back=uv_bl,
+        uv_bottom=uv_bl,
+    )
+
+    # 2. Solid sloped brushed-steel underside truss spine beneath steps (Z: -0.95..+1.05, X: -0.46..+0.46)
+    m.add_hex(
+        (-0.460, -0.430, -0.950),
+        (0.460, -0.430, -0.950),
+        (0.460, -0.430, 1.050),
+        (-0.460, -0.430, 1.050),
+        (-0.460, 0.350, -0.950),
+        (0.460, 0.350, -0.950),
+        (0.460, -0.390, 1.050),
+        (-0.460, -0.390, 1.050),
+        uv_top=uv_bl,
+        uv_front=uv_bl,
+        uv_side=uv_bl,
+        uv_back=uv_bl,
+        uv_bottom=uv_bl,
+    )
+
+    # 3. 10 crisp stepped ribbed brushed-steel stair treads (X: -0.46..+0.46, Z: +1.05..-0.95, Y: -0.39..+0.39)
+    n_steps = 10
+    step_dz = 2.000 / n_steps  # 0.200m each
+    step_dy = 0.780 / n_steps  # 0.078m each -> step 0 top = -0.312, step 9 top = +0.390
+    for i in range(n_steps):
+        z_front = 1.050 - i * step_dz
+        z_back = z_front - step_dz
+        y_top = -0.390 + (i + 1) * step_dy
+        y_bot = max(-0.430, y_top - 0.110)
+        m.add_box(
+            0.0,
+            (y_bot + y_top) * 0.5,
+            (z_front + z_back) * 0.5,
+            0.920,
+            y_top - y_bot,
+            step_dz,
+            uv_top=uv_tl,
+            uv_front=uv_bl,
+            uv_side=uv_bl,
+            uv_back=uv_bl,
+            uv_bottom=uv_bl,
+        )
+
+    # 4. Top comb-plate landing & upper brushed-steel housing at -Z (Z: -1.25..-0.95, flat top flush at Y=+0.430)
+    m.add_box(
+        0.0,
+        -0.020,
+        -1.100,
+        0.920,
+        0.820,
+        0.300,
+        uv_top=uv_bl,
+        uv_front=uv_bl,
+        uv_side=uv_bl,
+        uv_back=uv_bl,
+        uv_bottom=uv_bl,
+    )
+    m.add_box(
+        0.0,
+        0.410,
+        -1.100,
+        0.920,
+        0.040,
+        0.300,
+        uv_top=uv_tl,
+        uv_front=uv_bl,
+        uv_side=uv_bl,
+        uv_back=uv_bl,
+        uv_bottom=uv_bl,
+    )
+
+    # Helper to sweep a closed 2D (outer, inner) YZ profile across x0..x1 with outward normals
+    def add_rail_loop(
+        x0: float,
+        x1: float,
+        outer_yz: List[Tuple[float, float]],
+        inner_yz: List[Tuple[float, float]],
+        uv: UVQuad,
+    ) -> None:
+        n_st = len(outer_yz)
+        for k in range(n_st - 1):
+            ya_o, za_o = outer_yz[k]
+            yb_o, zb_o = outer_yz[k + 1]
+            ya_i, za_i = inner_yz[k]
+            yb_i, zb_i = inner_yz[k + 1]
+
+            a0o, a1o = (x0, ya_o, za_o), (x1, ya_o, za_o)
+            b0o, b1o = (x0, yb_o, zb_o), (x1, yb_o, zb_o)
+            a0i, a1i = (x0, ya_i, za_i), (x1, ya_i, za_i)
+            b0i, b1i = (x0, yb_i, zb_i), (x1, yb_i, zb_i)
+
+            # Outer top/nose face
+            m.add_quad(a0o, a1o, b1o, b0o, *uv)
+            # Inner underside face
+            m.add_quad(b0i, b1i, a1i, a0i, *uv)
+            # Left (-X) face
+            m.add_quad(b0i, a0i, a0o, b0o, *uv)
+            # Right (+X) face
+            m.add_quad(a1i, b1i, b1o, a1o, *uv)
+
+        # End caps
+        y0_o, z0_o = outer_yz[0]
+        y0_i, z0_i = inner_yz[0]
+        m.add_quad((x0, y0_i, z0_i), (x1, y0_i, z0_i), (x1, y0_o, z0_o), (x0, y0_o, z0_o), *uv)
+        yn_o, zn_o = outer_yz[-1]
+        yn_i, zn_i = inner_yz[-1]
+        m.add_quad((x1, yn_i, zn_i), (x0, yn_i, zn_i), (x0, yn_o, zn_o), (x1, yn_o, zn_o), *uv)
+
+    # Handrail YZ profile: rounded bottom newel at Z=+1.25 (up to Y=-0.08),
+    # rises parallel above glass balustrade to exact Y=+0.430 at Z=-0.55,
+    # levels along top landing at Y=+0.430, curves down into upper housing at Z=-1.25.
+    rail_outer_yz = [
+        (-0.295, 1.150),
+        (-0.240, 1.232),
+        (-0.160, 1.250),
+        (-0.098, 1.220),
+        (-0.080, 1.160),
+        (-0.080, 1.000),
+        (0.175, 0.225),
+        (0.430, -0.550),
+        (0.430, -1.140),
+        (0.405, -1.215),
+        (0.340, -1.250),
+        (0.265, -1.220),
+    ]
+    rail_inner_yz = [
+        (-0.245, 1.135),
+        (-0.205, 1.175),
+        (-0.160, 1.192),
+        (-0.135, 1.172),
+        (-0.135, 1.145),
+        (-0.135, 0.985),
+        (0.120, 0.210),
+        (0.375, -0.565),
+        (0.375, -1.125),
+        (0.355, -1.170),
+        (0.320, -1.192),
+        (0.275, -1.165),
+    ]
+
+    # 5. Left & right brushed-steel skirting trusses, smoked-teal glass balustrades & black rubber handrails
+    for sgn in (-1.0, 1.0):
+        sx0 = 0.460 if sgn > 0 else -0.605
+        sx1 = 0.605 if sgn > 0 else -0.460
+
+        # Bottom landing side skirt housing (Z: +1.00..+1.22, Y: -0.430..-0.310)
+        m.add_box(
+            sgn * 0.5325,
+            -0.370,
+            1.110,
+            0.145,
+            0.120,
+            0.220,
+            uv_top=uv_bl,
+            uv_front=uv_bl,
+            uv_side=uv_bl,
+            uv_back=uv_bl,
+            uv_bottom=uv_bl,
+        )
+        # Main sloped side skirt truss (Z: -0.55..+1.00, Y top rises from -0.310 to +0.245)
+        m.add_hex(
+            (sx0, -0.430, -0.550),
+            (sx1, -0.430, -0.550),
+            (sx1, -0.430, 1.000),
+            (sx0, -0.430, 1.000),
+            (sx0, 0.245, -0.550),
+            (sx1, 0.245, -0.550),
+            (sx1, -0.310, 1.000),
+            (sx0, -0.310, 1.000),
+            uv_top=uv_bl,
+            uv_front=uv_bl,
+            uv_side=uv_bl,
+            uv_back=uv_bl,
+            uv_bottom=uv_bl,
+        )
+        # Upper sloped transition skirt (Z: -0.95..-0.55, Y top rises from +0.245 to +0.340)
+        m.add_hex(
+            (sx0, -0.430, -0.950),
+            (sx1, -0.430, -0.950),
+            (sx1, -0.430, -0.550),
+            (sx0, -0.430, -0.550),
+            (sx0, 0.340, -0.950),
+            (sx1, 0.340, -0.950),
+            (sx1, 0.245, -0.550),
+            (sx0, 0.245, -0.550),
+            uv_top=uv_bl,
+            uv_front=uv_bl,
+            uv_side=uv_bl,
+            uv_back=uv_bl,
+            uv_bottom=uv_bl,
+        )
+        # Upper brushed-steel landing housing (Z: -1.25..-0.95, Y: -0.430..+0.375)
+        m.add_box(
+            sgn * 0.5325,
+            -0.0275,
+            -1.100,
+            0.145,
+            0.805,
+            0.300,
+            uv_top=uv_bl,
+            uv_front=uv_bl,
+            uv_side=uv_bl,
+            uv_back=uv_bl,
+            uv_bottom=uv_bl,
+        )
+
+        # Outer brushed-chrome deck trim & rub-rail hitting exact X = +-0.625!
+        ox0 = 0.605 if sgn > 0 else -0.625
+        ox1 = 0.625 if sgn > 0 else -0.605
+        m.add_hex(
+            (ox0, 0.190, -0.550),
+            (ox1, 0.190, -0.550),
+            (ox1, -0.365, 1.000),
+            (ox0, -0.365, 1.000),
+            (ox0, 0.245, -0.550),
+            (ox1, 0.245, -0.550),
+            (ox1, -0.310, 1.000),
+            (ox0, -0.310, 1.000),
+            uv_top=uv_bl,
+            uv_front=uv_bl,
+            uv_side=uv_bl,
+            uv_back=uv_bl,
+            uv_bottom=uv_bl,
+        )
+        m.add_box(
+            sgn * 0.615,
+            -0.338,
+            1.100,
+            0.020,
+            0.056,
+            0.200,
+            uv_top=uv_bl,
+            uv_front=uv_bl,
+            uv_side=uv_bl,
+            uv_back=uv_bl,
+            uv_bottom=uv_bl,
+        )
+        m.add_box(
+            sgn * 0.615,
+            0.345,
+            -1.100,
+            0.020,
+            0.060,
+            0.300,
+            uv_top=uv_bl,
+            uv_front=uv_bl,
+            uv_side=uv_bl,
+            uv_back=uv_bl,
+            uv_bottom=uv_bl,
+        )
+
+        # Smoked-teal glass balustrades (X: +-0.54, thick 0.040m, TR UV)
+        gx0 = sgn * 0.540 - 0.020
+        gx1 = sgn * 0.540 + 0.020
+        # Bottom landing glass panel (Z: +1.00..+1.16, Y: -0.310..-0.135)
+        m.add_box(
+            sgn * 0.540,
+            -0.2225,
+            1.080,
+            0.040,
+            0.175,
+            0.160,
+            uv_top=uv_tr,
+            uv_front=uv_tr,
+            uv_side=uv_tr,
+            uv_back=uv_tr,
+            uv_bottom=uv_tr,
+        )
+        # Main sloped smoked-teal glass panel (Z: -0.55..+1.00, rises boldly above steps!)
+        m.add_hex(
+            (gx0, 0.245, -0.550),
+            (gx1, 0.245, -0.550),
+            (gx1, -0.310, 1.000),
+            (gx0, -0.310, 1.000),
+            (gx0, 0.375, -0.550),
+            (gx1, 0.375, -0.550),
+            (gx1, -0.135, 1.000),
+            (gx0, -0.135, 1.000),
+            uv_top=uv_tr,
+            uv_front=uv_tr,
+            uv_side=uv_tr,
+            uv_back=uv_tr,
+            uv_bottom=uv_tr,
+        )
+        # Upper tapered glass transition into top landing housing (Z: -0.95..-0.55)
+        m.add_hex(
+            (gx0, 0.340, -0.950),
+            (gx1, 0.340, -0.950),
+            (gx1, 0.245, -0.550),
+            (gx0, 0.245, -0.550),
+            (gx0, 0.375, -0.950),
+            (gx1, 0.375, -0.950),
+            (gx1, 0.375, -0.550),
+            (gx0, 0.375, -0.550),
+            uv_top=uv_tr,
+            uv_front=uv_tr,
+            uv_side=uv_tr,
+            uv_back=uv_tr,
+            uv_bottom=uv_tr,
+        )
+
+        # Chunky black rubber moving handrail (width 0.090m centered at X=+-0.540, BR UV)
+        rx0 = sgn * 0.540 - 0.045
+        rx1 = sgn * 0.540 + 0.045
+        add_rail_loop(rx0, rx1, rail_outer_yz, rail_inner_yz, uv_br)
+
+    return m
+
+
+def build_mall_balcony() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # Exact 3.200 x 1.360 x 2.000m (X: -1.600..+1.600, Y: -0.680..+0.680, Z: -1.000..+1.000)
+    # texture: prop_mall_balcony.png
+    # 0.940m completely open crawl-under archway (Y=-0.680..+0.260, ZERO tris in X in (-1.28,+1.28) or Z in (-0.68,+0.68))!
+    uv_tl = uv_rect(0.03, 0.03, 0.47, 0.47)  # Cream & mint terrazzo mezzanine deck top
+    uv_tr = uv_rect(0.53, 0.03, 0.97, 0.47)  # Pastel-teal & coral neon fascia & guardrail strip
+    uv_bl = uv_rect(0.03, 0.53, 0.47, 0.97)  # Fluted terrazzo corner columns, soffit & guardrail sill
+    uv_br = uv_rect(0.53, 0.53, 0.97, 0.97)  # Gleaming brass capitals, bullnose trim, stanchions & handrail
+
+    # 1. 4 sculpted terrazzo corner columns at X=+-1.44, Z=+-0.84 (strictly |X|>=1.280 and |Z|>=0.680 below Y=+0.260)
+    for px in (-1.440, 1.440):
+        for pz in (-0.840, 0.840):
+            # Beveled plinth base (0.32 x 0.08 x 0.32, Y: -0.680..-0.600, outer reaches exact +-1.60 / +-1.00)
+            m.add_beveled_box(
+                px,
+                -0.640,
+                pz,
+                0.320,
+                0.080,
+                0.320,
+                bevel=0.014,
+                bevel_bottom=False,
+                uv_top=uv_bl,
+                uv_front=uv_bl,
+                uv_side=uv_bl,
+                uv_back=uv_bl,
+                uv_bottom=uv_bl,
+            )
+            # Brass plinth accent ring (Y: -0.600..-0.576)
+            m.add_beveled_box(
+                px,
+                -0.588,
+                pz,
+                0.284,
+                0.024,
+                0.284,
+                bevel=0.008,
+                uv_top=uv_br,
+                uv_front=uv_br,
+                uv_side=uv_br,
+                uv_back=uv_br,
+                uv_bottom=uv_br,
+            )
+            # Fluted beveled terrazzo column shaft (0.26 x 0.756 x 0.26, Y: -0.576..+0.180)
+            m.add_beveled_box(
+                px,
+                -0.198,
+                pz,
+                0.260,
+                0.756,
+                0.260,
+                bevel=0.032,
+                bevel_bottom=False,
+                uv_top=uv_bl,
+                uv_front=uv_bl,
+                uv_side=uv_bl,
+                uv_back=uv_bl,
+                uv_bottom=uv_bl,
+            )
+            # Stepped gleaming brass capital collar & abacus (Y: +0.180..+0.260)
+            m.add_beveled_box(
+                px,
+                0.198,
+                pz,
+                0.292,
+                0.036,
+                0.292,
+                bevel=0.010,
+                uv_top=uv_br,
+                uv_front=uv_br,
+                uv_side=uv_br,
+                uv_back=uv_br,
+                uv_bottom=uv_br,
+            )
+            m.add_beveled_box(
+                px,
+                0.238,
+                pz,
+                0.320,
+                0.044,
+                0.320,
+                bevel=0.012,
+                uv_top=uv_br,
+                uv_front=uv_br,
+                uv_side=uv_br,
+                uv_back=uv_br,
+                uv_bottom=uv_br,
+            )
+
+    # 2. Mezzanine perimeter neon-teal & coral fascia apron & coffered underside soffit (strictly Y: +0.260..+0.560)
+    # Recessed coffered soffit ceiling core (Y: +0.305..+0.560, X: -1.56..+1.56, Z: -0.84..+0.96)
+    m.add_box(
+        0.0,
+        0.4325,
+        0.060,
+        3.120,
+        0.255,
+        1.800,
+        uv_top=uv_bl,
+        uv_front=uv_tr,
+        uv_side=uv_tr,
+        uv_back=uv_tr,
+        uv_bottom=uv_bl,
+    )
+    # Coffered perimeter drop beams framing underside soffit (Y: +0.260..+0.305, strictly >= +0.260)
+    m.add_box(0.0, 0.2825, 0.870, 3.120, 0.045, 0.180, uv_top=uv_bl, uv_front=uv_tr, uv_side=uv_tr, uv_back=uv_bl, uv_bottom=uv_bl)
+    m.add_box(0.0, 0.2825, -0.750, 3.120, 0.045, 0.180, uv_top=uv_bl, uv_front=uv_bl, uv_side=uv_tr, uv_back=uv_tr, uv_bottom=uv_bl)
+    m.add_box(-1.470, 0.2825, 0.060, 0.180, 0.045, 1.440, uv_top=uv_bl, uv_front=uv_bl, uv_side=uv_tr, uv_back=uv_bl, uv_bottom=uv_bl)
+    m.add_box(1.470, 0.2825, 0.060, 0.180, 0.045, 1.440, uv_top=uv_bl, uv_front=uv_bl, uv_side=uv_tr, uv_back=uv_bl, uv_bottom=uv_bl)
+    # Center coffer cross-rib on underside (Y: +0.275..+0.305, strictly >= +0.260)
+    m.add_box(0.0, 0.290, 0.060, 0.160, 0.030, 1.440, uv_top=uv_bl, uv_front=uv_bl, uv_side=uv_bl, uv_back=uv_bl, uv_bottom=uv_bl)
+    # Gleaming brass fascia bottom trim molding on the 3 open perimeter sides (Y: +0.260..+0.286)
+    m.add_box(0.0, 0.273, 0.968, 3.156, 0.026, 0.020, uv_top=uv_br, uv_front=uv_br, uv_side=uv_br, uv_back=uv_br, uv_bottom=uv_br)
+    m.add_box(-1.568, 0.273, 0.060, 0.020, 0.026, 1.816, uv_top=uv_br, uv_front=uv_br, uv_side=uv_br, uv_back=uv_br, uv_bottom=uv_br)
+    m.add_box(1.568, 0.273, 0.060, 0.020, 0.026, 1.816, uv_top=uv_br, uv_front=uv_br, uv_side=uv_br, uv_back=uv_br, uv_bottom=uv_br)
+
+    # 3. Thick cream/mint terrazzo & brass mezzanine floor slab (Y: +0.560..+0.680, X: -1.600..+1.600, Z: -0.840..+1.000)
+    # Flat walkable terrazzo top deck flush at exact Y=+0.680 (X: -1.550..+1.550, Z: -0.840..+0.950)
+    m.add_box(
+        0.0,
+        0.620,
+        0.055,
+        3.100,
+        0.120,
+        1.790,
+        uv_top=uv_tl,
+        uv_front=uv_br,
+        uv_side=uv_br,
+        uv_back=uv_bl,
+        uv_bottom=uv_bl,
+    )
+    # Gleaming brass bullnose edge trim along +Z, -X, +X keeping all 3 sides completely open & flush at Y=+0.680!
+    m.add_beveled_box(
+        0.0,
+        0.620,
+        0.975,
+        3.200,
+        0.120,
+        0.050,
+        bevel=0.010,
+        uv_top=uv_br,
+        uv_front=uv_br,
+        uv_side=uv_br,
+        uv_back=uv_br,
+        uv_bottom=uv_br,
+    )
+    m.add_beveled_box(
+        -1.575,
+        0.620,
+        0.055,
+        0.050,
+        0.120,
+        1.790,
+        bevel=0.010,
+        uv_top=uv_br,
+        uv_front=uv_br,
+        uv_side=uv_br,
+        uv_back=uv_br,
+        uv_bottom=uv_br,
+    )
+    m.add_beveled_box(
+        1.575,
+        0.620,
+        0.055,
+        0.050,
+        0.120,
+        1.790,
+        bevel=0.010,
+        uv_top=uv_br,
+        uv_front=uv_br,
+        uv_side=uv_br,
+        uv_back=uv_br,
+        uv_bottom=uv_br,
+    )
+
+    # 4. Decorative low neon-teal/brass guardrail gallery along ONLY the -Z back rim (Z: -1.000..-0.860)
+    # Crisp 0.020m visible reveal between slab back edge (Z=-0.840) and guardrail front edge (Z=-0.860)!
+    # Lower dark sill resting on rear capitals (Y: +0.260..+0.340, Z: -0.990..-0.840, BL UV)
+    m.add_beveled_box(
+        0.0,
+        0.300,
+        -0.915,
+        3.200,
+        0.080,
+        0.150,
+        bevel=0.008,
+        bevel_bottom=False,
+        uv_top=uv_bl,
+        uv_front=uv_bl,
+        uv_side=uv_bl,
+        uv_back=uv_bl,
+        uv_bottom=uv_bl,
+    )
+    # Glowing teal/coral neon balustrade strip (Y: +0.380..+0.610, Z: -0.960..-0.900, TR UV)
+    m.add_box(
+        0.0,
+        0.495,
+        -0.930,
+        3.080,
+        0.230,
+        0.060,
+        uv_top=uv_tr,
+        uv_front=uv_tr,
+        uv_side=uv_tr,
+        uv_back=uv_tr,
+        uv_bottom=uv_tr,
+    )
+    # 7 gleaming vertical brass stanchion posts (Y: +0.340..+0.670, Z: -0.930, BR UV)
+    for i in range(7):
+        sx = -1.520 + (i / 6.0) * 3.040
+        m.add_beveled_box(
+            sx,
+            0.505,
+            -0.930,
+            0.064,
+            0.330,
+            0.088,
+            bevel=0.008,
+            bevel_bottom=False,
+            uv_top=uv_br,
+            uv_front=uv_br,
+            uv_side=uv_br,
+            uv_back=uv_br,
+            uv_bottom=uv_br,
+        )
+    # Gleaming beveled brass top handrail bar (Y: +0.640..+0.680, Z: -1.000..-0.860, X: -1.600..+1.600, BR UV)
+    m.add_beveled_box(
+        0.0,
+        0.660,
+        -0.930,
+        3.200,
+        0.040,
+        0.140,
+        bevel=0.010,
+        uv_top=uv_br,
+        uv_front=uv_br,
+        uv_side=uv_br,
+        uv_back=uv_br,
+        uv_bottom=uv_br,
+    )
+    return m
+
+
+def build_mall_planter() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # Exact 2.100 x 0.560 x 1.200m (X: -1.050..+1.050, Y: -0.280..+0.280, Z: -0.600..+0.600)
+    # texture: prop_mall_planter.png
+    uv_tl = uv_rect(0.03, 0.03, 0.47, 0.47)  # Smooth sunlit cream-rose terrazzo seating rim top
+    uv_tr = uv_rect(0.53, 0.03, 0.97, 0.47)  # Cream-rose terrazzo outer side walls w/ pastel-teal trim stripe
+    uv_bl = uv_rect(0.03, 0.53, 0.47, 0.97)  # Rich dark organic mulch soil
+    uv_br = uv_rect(0.53, 0.53, 0.97, 0.97)  # Bright retro 1990s mall palm green leaves
+
+    def oct_ring(hx: float, hz: float, ch: float) -> List[Tuple[float, float]]:
+        """8-vertex chamfered octagon ordered CCW in (X, -Z) for outward side & +Y top normals."""
+        return [
+            (-hx + ch, hz),
+            (hx - ch, hz),
+            (hx, hz - ch),
+            (hx, -hz + ch),
+            (hx - ch, -hz),
+            (-hx + ch, -hz),
+            (-hx, -hz + ch),
+            (-hx, hz - ch),
+        ]
+
+    def add_oct_band(
+        ring_lo: List[Tuple[float, float]],
+        y_lo: float,
+        ring_hi: List[Tuple[float, float]],
+        y_hi: float,
+        uv: UVQuad,
+        inward: bool = False,
+    ) -> None:
+        n = len(ring_lo)
+        for i in range(n):
+            inext = (i + 1) % n
+            x0, z0 = ring_lo[i]
+            x1, z1 = ring_lo[inext]
+            tx0, tz0 = ring_hi[i]
+            tx1, tz1 = ring_hi[inext]
+            if not inward:
+                m.add_quad((x0, y_lo, z0), (x1, y_lo, z1), (tx1, y_hi, tz1), (tx0, y_hi, tz0), *uv)
+            else:
+                m.add_quad((x1, y_lo, z1), (x0, y_lo, z0), (tx0, y_hi, tz0), (tx1, y_hi, tz1), *uv)
+
+    def add_oct_cap(ring: List[Tuple[float, float]], y: float, up: bool, uv_box: Tuple[float, float, float, float], hx: float, hz: float) -> None:
+        u0, v0, u1, v1 = uv_box
+        cu, cv = (u0 + u1) * 0.5, (v0 + v1) * 0.5
+
+        def pt_uv(x: float, z: float) -> Vec2:
+            return (
+                u0 + ((x + hx) / (2.0 * hx)) * (u1 - u0),
+                v0 + ((z + hz) / (2.0 * hz)) * (v1 - v0),
+            )
+
+        center = (0.0, y, 0.0)
+        n = len(ring)
+        for i in range(n):
+            inext = (i + 1) % n
+            x0, z0 = ring[i]
+            x1, z1 = ring[inext]
+            if up:
+                m.add_tri(center, (x0, y, z0), (x1, y, z1), (cu, cv), pt_uv(x0, z0), pt_uv(x1, z1))
+            else:
+                m.add_tri(center, (x1, y, z1), (x0, y, z0), (cu, cv), pt_uv(x1, z1), pt_uv(x0, z0))
+
+    # 1. Recessed octagonal chamfered toe-kick plinth (Y: -0.280..-0.220, TR UV)
+    r_plinth = oct_ring(0.930, 0.480, 0.200)
+    add_oct_band(r_plinth, -0.280, r_plinth, -0.220, uv_tr)
+    add_oct_cap(r_plinth, -0.280, up=False, uv_box=(0.53, 0.03, 0.97, 0.47), hx=0.930, hz=0.480)
+
+    # 2. Wide chamfered cream-rose terrazzo planter box body (Y: -0.220..+0.200, TR UV)
+    r_body = oct_ring(0.990, 0.540, 0.220)
+    # Underside step connecting plinth to body
+    add_oct_band(r_plinth, -0.220, r_body, -0.220, uv_tr, inward=True)
+    # Outer vertical planter walls
+    add_oct_band(r_body, -0.220, r_body, 0.200, uv_tr)
+
+    # 3. Wide overhanging flat climbable beveled octagonal terrazzo seating rim (Y: +0.200..+0.280, TL UV)
+    # Outer footprint exact 2.100 x 1.200m (hx=1.050, hz=0.600); inner well open X:-0.76..+0.76, Z:-0.34..+0.34
+    r_rim_out = oct_ring(1.050, 0.600, 0.240)
+    r_rim_top_out = oct_ring(1.034, 0.584, 0.232)
+    r_rim_top_in = oct_ring(0.772, 0.352, 0.144)
+    r_rim_in = oct_ring(0.760, 0.340, 0.140)
+
+    # Underside overhang connecting body to outer rim
+    add_oct_band(r_body, 0.200, r_rim_out, 0.200, uv_tr, inward=True)
+    # Outer rim vertical face (Y: +0.200..+0.264) & top outer bevel (Y: +0.264..+0.280)
+    add_oct_band(r_rim_out, 0.200, r_rim_out, 0.264, uv_tl)
+    add_oct_band(r_rim_out, 0.264, r_rim_top_out, 0.280, uv_tl)
+    # Wide flat climbable octagonal seating ledge ring at exact Y=+0.280 (TL UV)
+    n = len(r_rim_top_out)
+    for i in range(n):
+        inext = (i + 1) % n
+        ox0, oz0 = r_rim_top_out[i]
+        ox1, oz1 = r_rim_top_out[inext]
+        ix0, iz0 = r_rim_top_in[i]
+        ix1, iz1 = r_rim_top_in[inext]
+        m.add_quad((ox0, 0.280, oz0), (ox1, 0.280, oz1), (ix1, 0.280, iz1), (ix0, 0.280, iz0), *uv_tl)
+    # Inner rim top bevel (Y: +0.280..+0.268) & inner lip wall (Y: +0.268..+0.200)
+    add_oct_band(r_rim_in, 0.268, r_rim_top_in, 0.280, uv_tl, inward=True)
+    add_oct_band(r_rim_in, 0.200, r_rim_in, 0.268, uv_tl, inward=True)
+
+    # 4. Inner stone liner walls (Y: +0.120..+0.200) & recessed dark mulch soil bed (Y: +0.120, BL UV)
+    add_oct_band(r_rim_in, 0.120, r_rim_in, 0.200, uv_tr, inward=True)
+    add_oct_cap(r_rim_in, 0.120, up=True, uv_box=(0.03, 0.53, 0.47, 0.97), hx=0.760, hz=0.340)
+
+    # 5. Pair of lush sculptural low-poly 1990s mall palm accent tufts at X=-0.56 and X=+0.56, Z=0.0
+    # Leaves center deck & seating rim clean and unobstructed; strictly Y <= +0.280!
+    for px in (-0.560, 0.560):
+        # Gentle organic mulch mound at palm base (Y: +0.120..+0.138, BL UV)
+        m.add_lathe(
+            px,
+            0.0,
+            [(0.120, 0.145, 0.94), (0.132, 0.085, 0.78), (0.138, 0.035, 0.62)],
+            segments=8,
+            wrap_uv_x=(0.05, 0.45),
+            cap_bottom=False,
+            cap_top=False,
+        )
+        # Flared palm stem core (Y: +0.120..+0.195, BR dark-green stem base)
+        m.add_lathe(
+            px,
+            0.0,
+            [(0.120, 0.048, 0.95), (0.155, 0.036, 0.78), (0.195, 0.024, 0.60)],
+            segments=6,
+            wrap_uv_x=(0.55, 0.95),
+            cap_bottom=False,
+            cap_top=True,
+            cap_top_uv_center=(0.75, 0.75),
+            cap_top_uv_scale=0.08,
+        )
+        # Lower outer ring: 6 sculpted faceted arching palm fronds (BR UV)
+        for k in range(6):
+            ang = k * (math.tau / 6.0)
+            m.add_arched_frond(
+                ang,
+                [
+                    (0.015, 0.155, 0.0, 0.0),
+                    (0.105, 0.238, 0.014, 0.046),
+                    (0.195, 0.226, 0.010, 0.036),
+                    (0.250, 0.175, 0.0, 0.0),
+                ],
+                thickness=0.010,
+                uv_bounds=(0.54, 0.54, 0.96, 0.96),
+                cx=px,
+                cz=0.0,
+            )
+        # Upper inner crown ring: 6 staggered arching palm fronds peaking flush at exact Y=+0.280!
+        for k in range(6):
+            ang = (k + 0.5) * (math.tau / 6.0)
+            m.add_arched_frond(
+                ang,
+                [
+                    (0.012, 0.180, 0.0, 0.0),
+                    (0.075, 0.262, 0.013, 0.040),
+                    (0.145, 0.264, 0.011, 0.030),
+                    (0.192, 0.230, 0.0, 0.0),
+                ],
+                thickness=0.010,
+                uv_bounds=(0.54, 0.54, 0.96, 0.96),
+                cx=px,
+                cz=0.0,
+            )
+
+    return m
+
+
+def build_storefront_arch() -> LowPolyMeshBuilder:
+    m = LowPolyMeshBuilder()
+    # Exact 3.400 x 3.200 x 0.450m (X: -1.700..+1.700, Y: -1.600..+1.600, Z: -0.225..+0.225)
+    # texture: prop_storefront_neon.png
+    # MASSIVE 2.60m wide x 2.45m tall open walk-through portal (ZERO tris in X in (-1.30,+1.30) & Y in [-1.60,+0.85))!
+    uv_tl = uv_rect(0.03, 0.03, 0.47, 0.47)       # Backlit 90s electric cyan/pink/gold neon marquee signboard art
+    uv_tr_cyan = uv_rect(0.54, 0.02, 0.96, 0.15)  # Top Electric Cyan neon tube band
+    uv_tr_pink = uv_rect(0.54, 0.19, 0.96, 0.31)  # Center Hot-Pink neon tube band
+    uv_tr_gold = uv_rect(0.54, 0.36, 0.96, 0.48)  # Bottom Warm Gold neon tube band
+    uv_bl = uv_rect(0.03, 0.53, 0.47, 0.97)       # Retro 1990s mall 4x4 glossy ceramic square tiles
+    uv_br = uv_rect(0.53, 0.53, 0.97, 0.97)       # Dark slate-plum & brushed-chrome housing / cornice / plinths
+
+    # 1. Twin retro tiled side columns centered at X=+-1.50 (strictly |X| in [1.300, 1.700], Y: -1.600..+0.850)
+    for sgn in (-1.0, 1.0):
+        px = sgn * 1.500
+        # Stepped dark-chrome plinth base (Y: -1.600..-1.460, 0.400 x 0.450m)
+        m.add_box(
+            px,
+            -1.555,
+            0.0,
+            0.400,
+            0.090,
+            0.450,
+            uv_top=uv_br,
+            uv_front=uv_br,
+            uv_side=uv_br,
+            uv_back=uv_br,
+            uv_bottom=uv_br,
+        )
+        m.add_beveled_box(
+            px,
+            -1.485,
+            0.0,
+            0.370,
+            0.050,
+            0.416,
+            bevel=0.010,
+            bevel_bottom=False,
+            uv_top=uv_br,
+            uv_front=uv_br,
+            uv_side=uv_br,
+            uv_back=uv_br,
+            uv_bottom=uv_br,
+        )
+        # Retro mall ceramic tile shaft split into 4 crisp square-tile segments (Y: -1.460..+0.740, 0.340 x 0.380m)
+        seg_h = 2.200 / 4.0  # 0.550m each
+        for k in range(4):
+            cy = -1.460 + (k + 0.5) * seg_h
+            m.add_box(
+                px,
+                cy,
+                0.0,
+                0.340,
+                seg_h,
+                0.380,
+                uv_top=uv_bl,
+                uv_front=uv_bl,
+                uv_side=uv_bl,
+                uv_back=uv_bl,
+                uv_bottom=uv_bl,
+            )
+        # Vertical glowing cyan (outer) & hot-pink (inner portal edge) neon accent strips on front & back (+Z / -Z)
+        for zsgn in (-1.0, 1.0):
+            nz = zsgn * 0.200
+            m.add_beveled_box(
+                px + sgn * 0.145,
+                -0.360,
+                nz,
+                0.032,
+                2.120,
+                0.024,
+                bevel=0.005,
+                uv_top=uv_tr_cyan,
+                uv_front=uv_tr_cyan,
+                uv_side=uv_tr_cyan,
+                uv_back=uv_tr_cyan,
+                uv_bottom=uv_tr_cyan,
+            )
+            m.add_beveled_box(
+                px - sgn * 0.145,
+                -0.360,
+                nz,
+                0.032,
+                2.120,
+                0.024,
+                bevel=0.005,
+                uv_top=uv_tr_pink,
+                uv_front=uv_tr_pink,
+                uv_side=uv_tr_pink,
+                uv_back=uv_tr_pink,
+                uv_bottom=uv_tr_pink,
+            )
+        # Sculpted capital collar (Y: +0.740..+0.850, 0.400 x 0.450m)
+        m.add_beveled_box(
+            px,
+            0.7625,
+            0.0,
+            0.370,
+            0.045,
+            0.416,
+            bevel=0.008,
+            uv_top=uv_br,
+            uv_front=uv_br,
+            uv_side=uv_br,
+            uv_back=uv_br,
+            uv_bottom=uv_br,
+        )
+        m.add_beveled_box(
+            px,
+            0.8175,
+            0.0,
+            0.400,
+            0.065,
+            0.450,
+            bevel=0.010,
+            uv_top=uv_br,
+            uv_front=uv_br,
+            uv_side=uv_br,
+            uv_back=uv_br,
+            uv_bottom=uv_br,
+        )
+
+    # 2. Wide glowing overhead neon marquee fascia header (Y: +0.850..+1.600, full X: -1.700..+1.700 = 3.400m)
+    # Lower soffit beam resting cleanly on twin capitals (Y: +0.850..+0.940, 3.400 x 0.450m, BR UV)
+    m.add_beveled_box(
+        0.0,
+        0.895,
+        0.0,
+        3.400,
+        0.090,
+        0.450,
+        bevel=0.012,
+        uv_top=uv_br,
+        uv_front=uv_br,
+        uv_side=uv_br,
+        uv_back=uv_br,
+        uv_bottom=uv_br,
+    )
+    # Main backlit marquee signboard (Y: +0.940..+1.480, 3.320 x 0.390m; front & back TL neon art, sides BR)
+    m.add_box(
+        0.0,
+        1.210,
+        0.0,
+        3.320,
+        0.540,
+        0.390,
+        uv_top=uv_br,
+        uv_front=uv_tl,
+        uv_side=uv_br,
+        uv_back=uv_tl,
+        uv_bottom=uv_br,
+    )
+    # Art-deco dark-chrome end-cap framing mullions at X=+-1.660 (reaching exact X=+-1.700)
+    for sx in (-1.660, 1.660):
+        m.add_beveled_box(
+            sx,
+            1.210,
+            0.0,
+            0.080,
+            0.540,
+            0.430,
+            bevel=0.010,
+            uv_top=uv_br,
+            uv_front=uv_br,
+            uv_side=uv_br,
+            uv_back=uv_br,
+            uv_bottom=uv_br,
+        )
+
+    # 3. Sculpted 3D protruding neon tube rails on BOTH +Z front and -Z back faces (reaching exact Z=+-0.225)
+    neon_rails = [
+        (1.400, uv_tr_cyan),  # Top Electric Cyan tube
+        (1.210, uv_tr_pink),  # Center Hot-Pink tube
+        (1.020, uv_tr_gold),  # Bottom Warm Gold tube
+    ]
+    for zsgn in (-1.0, 1.0):
+        tz = zsgn * 0.210
+        for ny, nuv in neon_rails:
+            m.add_beveled_box(
+                0.0,
+                ny,
+                tz,
+                3.240,
+                0.038,
+                0.030,
+                bevel=0.008,
+                uv_top=nuv,
+                uv_front=nuv,
+                uv_side=nuv,
+                uv_back=nuv,
+                uv_bottom=nuv,
+            )
+        # Chrome neon tube mounting standoffs
+        for bx in (-1.180, 0.0, 1.180):
+            m.add_box(
+                bx,
+                1.210,
+                zsgn * 0.201,
+                0.036,
+                0.440,
+                0.016,
+                uv_top=uv_br,
+                uv_front=uv_br,
+                uv_side=uv_br,
+                uv_back=uv_br,
+                uv_bottom=uv_br,
+            )
+
+    # 4. Stepped beveled dark-plum/chrome art-deco crown cornice cap (Y: +1.480..+1.600, exact top Y=+1.600, BR UV)
+    m.add_beveled_box(
+        0.0,
+        1.5125,
+        0.0,
+        3.400,
+        0.065,
+        0.450,
+        bevel=0.012,
+        uv_top=uv_br,
+        uv_front=uv_br,
+        uv_side=uv_br,
+        uv_back=uv_br,
+        uv_bottom=uv_br,
+    )
+    m.add_beveled_box(
+        0.0,
+        1.5725,
+        0.0,
+        3.260,
+        0.055,
+        0.410,
+        bevel=0.012,
+        uv_top=uv_br,
+        uv_front=uv_br,
+        uv_side=uv_br,
+        uv_back=uv_br,
+        uv_bottom=uv_br,
+    )
+    # Central art-deco stepped pediment crest flush at exact Y=+1.600
+    m.add_beveled_box(
+        0.0,
+        1.5725,
+        0.0,
+        1.400,
+        0.055,
+        0.450,
+        bevel=0.012,
+        uv_top=uv_br,
+        uv_front=uv_br,
+        uv_side=uv_br,
+        uv_back=uv_br,
+        uv_bottom=uv_br,
+    )
+    return m
+
+
 def main() -> None:
     docs_out = Path(__file__).resolve().parents[2] / "docs" / "assets" / "models"
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -5732,11 +6735,16 @@ def main() -> None:
         "pc_tower": build_pc_tower,
         "printer_inkjet": build_printer_inkjet,
         "shopping_basket": build_shopping_basket,
-        # 4 big over-and-under architectural furniture landmarks (75 total)
+        # 4 big over-and-under architectural furniture landmarks
         "loft_bed": build_loft_bed,
         "conference_table": build_conference_table,
         "mall_arch_kiosk": build_mall_arch_kiosk,
         "drafting_table": build_drafting_table,
+        # 4 iconic 1990s shopping mall architectural landmarks (79 total)
+        "escalator_ramp": build_escalator_ramp,
+        "mall_balcony": build_mall_balcony,
+        "mall_planter": build_mall_planter,
+        "storefront_arch": build_storefront_arch,
     }
     for name, fn in builders.items():
         mesh = fn()

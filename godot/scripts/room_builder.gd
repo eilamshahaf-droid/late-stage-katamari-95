@@ -1,25 +1,26 @@
 class_name RoomBuilder
 extends Node3D
-## Builds the 24m x 24m Over-and-Under Studio Apartment '95 (Gaming Study Island
-## + Architect Drafting Crown, Rolling Butcher-Block Kitchen Island & 138cm Loft
-## Bed Cave/Summit + Lounge Sky-Loop) synced 1:1 with Sprint 5 Map 1
-## (12->65 cm Quota, 95 cm S-Rank, 210s / 03:30) in docs/maps.js:
-## - 5 architectural partition walls (Galley Kitchen at x=1.5, Archway at z=0, Bedroom stub-wall)
-## - 4 retro bordered area rugs (rug_90s_accent.png at y = 0.009)
-## - 7 glowing backlit framed architectural windows on outer walls
-## - 35 architectural furniture set-pieces with true over-and-under tabletop
-##   colliders (`under_clearance`), shakable metadata for bump-to-shake
-##   (including loft_bed, drafting_table, kitchen_island & display_pyramid),
-##   and stepped_tiers multi-tier colliders
-## - 22 sculpted natural climbs & horizontal wooden yardstick sky-bridges
-##   (PropCatalog.CLIMBS: skateboard, book_steps, binder, ruler, ironing_board, pallet)
-## - Starter micro-ring around (-6.0, 9.4), 219 fixed props (107 elevated tabletop/shelf
-##   props + 36 secret `under_host` under-furniture stashes + 76 floor vignettes &
-##   Gate 1/2 barricades), and Sprint 5 zoneSpawns.
+## Builds the 21m x 21m Warm Golden-Hour L-Loft Studio Apartment '95
+## (South Hardwood Living Lounge, NE Galley Kitchenette & Butcher-Block Island,
+## NW Carpeted Bedroom Loft & 138cm College Loft Bed) synced 1:1 with Sprint 6
+## Map 1 (12->58 cm Quota, 88 cm S-Rank, 210s / 03:30) in docs/maps.js:
+## - Base honey-oak hardwood floor (floor_hardwood_studio.png), NE Galley Kitchen
+##   linoleum patch (floor_kitchen_90s.png), NW Bedroom Loft carpet patch
+##   (room_carpet_90s.png), and 2 retro bordered area rugs (rug_90s_accent.png).
+## - 4 interior partition walls forming the L-loft flow (Gate 1 NE Kitchen, Gate 2 NW Bedroom).
+## - 6 glowing golden-hour backlit framed windows (0xffc88a) + 4 retro posters + warm
+##   sunset lighting (hemiSky 0xffe9cc, dirColor 0xffd29e, skyColor 0x2b1d28).
+## - 30 apartment furniture set-pieces with true over-and-under tabletop colliders,
+##   rollable_furniture & shakable metadata, shelf_host flags, and storefront_arch
+##   open-portal support.
+## - 17 apartment climbs & wide wooden yardstick sky-bridges (skateboard, book_steps,
+##   ruler, ironing_board).
+## - Starter micro-ring around (-8.0, 8.6), 187 fixed props (incl. shelf_host &
+##   under_host stashes), and 3 Sprint 6 zoneSpawns (strictly apartment items only).
 
-const ROOM_HALF := 12.0
-const WALL_HEIGHT := 4.8
-const SPAWN_XZ := Vector2(-6.0, 9.4)
+const ROOM_HALF := 10.5
+const WALL_HEIGHT := 4.6
+const SPAWN_XZ := Vector2(-8.0, 8.6)
 const RUG_ACCENT_TEX := "res://assets/textures/rug_90s_accent.png"
 const SHAKABLE_FURNITURE := [
 	"study_desk",
@@ -36,21 +37,25 @@ const SHAKABLE_FURNITURE := [
 	"conference_table",
 	"mall_arch_kiosk",
 	"drafting_table",
+	"mall_balcony",
+	"mall_planter",
 ]
 
 var props_root: Node3D = null
 
 var _wall_footprints: Array[Dictionary] = []
 var _furniture_footprints: Array[Dictionary] = []
+var _shelf_hosts: Array[Dictionary] = []
 var _ramp_footprints: Array[Dictionary] = []
 
 
 func build_room_shell() -> void:
 	_wall_footprints.clear()
 	_furniture_footprints.clear()
+	_shelf_hosts.clear()
 	_ramp_footprints.clear()
 
-	# 1. Base calm slate-teal carpet floor
+	# 1. Base South Lounge honey-oak hardwood floor + NE Kitchen & NW Bedroom patches
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "ApartmentFloor"
 	floor_body.collision_layer = 1
@@ -60,30 +65,40 @@ func build_room_shell() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(ROOM_HALF * 2.0, ROOM_HALF * 2.0)
 	floor_mesh.mesh = plane
-	floor_mesh.material_override = PropCatalog.make_env_material(
-		"res://assets/textures/room_carpet_90s.png",
-		Vector2(7.0, 7.0)
+	floor_mesh.material_override = PropCatalog.make_named_env_material(
+		"hardwood_floor",
+		Vector2(6.0, 6.0)
 	)
 	floor_body.add_child(floor_mesh)
 
-	# Zone 2 Galley Kitchenette linoleum tile floor patch aligned to x = 1.5 partition wall
+	# NE Galley Kitchenette linoleum tile floor patch
 	var kitchen_mesh := MeshInstance3D.new()
 	var kplane := PlaneMesh.new()
-	kplane.size = Vector2(10.4, 11.9)
+	kplane.size = Vector2(7.9, 12.4)
 	kitchen_mesh.mesh = kplane
-	kitchen_mesh.position = Vector3(6.75, 0.008, 6.0)
-	kitchen_mesh.material_override = PropCatalog.make_env_material(
-		"res://assets/textures/floor_kitchen_90s.png",
-		Vector2(4.0, 4.0)
+	kitchen_mesh.position = Vector3(6.5, 0.008, -4.25)
+	kitchen_mesh.material_override = PropCatalog.make_named_env_material(
+		"kitchen_floor",
+		Vector2(4.0, 5.0)
 	)
 	floor_body.add_child(kitchen_mesh)
 
-	# 4 Cozy retro bordered area rugs (Entryway Foyer mat, Gaming Study Island, Sleeping Alcove, Lounge Sky-Loop)
+	# NW Bedroom Loft carpet floor patch
+	var bedroom_mesh := MeshInstance3D.new()
+	var bplane := PlaneMesh.new()
+	bplane.size = Vector2(12.9, 12.4)
+	bedroom_mesh.mesh = bplane
+	bedroom_mesh.position = Vector3(-4.0, 0.008, -4.25)
+	bedroom_mesh.material_override = PropCatalog.make_named_env_material(
+		"carpet",
+		Vector2(4.0, 4.0)
+	)
+	floor_body.add_child(bedroom_mesh)
+
+	# 2 Cozy retro bordered area rugs (South Living Lounge & NW Bedroom Loft)
 	var rug_defs := [
-		{"x": -6.0, "z": 10.2, "w": 3.8, "d": 2.6, "tex": RUG_ACCENT_TEX},
-		{"x": -6.0, "z": 5.4, "w": 6.4, "d": 4.8, "tex": RUG_ACCENT_TEX},
-		{"x": -8.0, "z": -8.2, "w": 5.4, "d": 5.0, "tex": RUG_ACCENT_TEX},
-		{"x": 4.4, "z": -8.8, "w": 6.4, "d": 5.4, "tex": RUG_ACCENT_TEX},
+		{"x": -2.0, "z": 6.2, "w": 6.4, "d": 4.4, "tex": RUG_ACCENT_TEX},
+		{"x": -4.6, "z": -6.2, "w": 5.8, "d": 4.8, "tex": RUG_ACCENT_TEX},
 	]
 	for rug in rug_defs:
 		_add_area_rug(
@@ -103,9 +118,9 @@ func build_room_shell() -> void:
 	floor_body.add_child(floor_col)
 	add_child(floor_body)
 
-	# 2. Outer Perimeter Walls
-	var wall_mat := PropCatalog.make_env_material(
-		"res://assets/textures/room_wallpaper_90s.png",
+	# 2. Outer Perimeter Walls (21m x 21m, 4.6m tall)
+	var wall_mat := PropCatalog.make_named_env_material(
+		"wallpaper",
 		Vector2(5.0, 1.0)
 	)
 	var wall_defs := [
@@ -137,13 +152,12 @@ func build_room_shell() -> void:
 		wb.add_child(wc)
 		add_child(wb)
 
-	# 3. Natural Architectural Interior Partitions (Galley Kitchen x=1.5, Archway z=0, Bedroom stub-wall)
+	# 3. L-Loft Interior Partitions (4 walls: z = 2.0 Lounge/North divider + x = 2.5 Kitchen/Bedroom divider)
 	var partitions := [
-		[Vector3(1.5, 1.7, 2.2625), Vector3(0.45, 3.4, 4.075)],
-		[Vector3(1.5, 1.7, 9.85), Vector3(0.45, 3.4, 4.3)],
-		[Vector3(-7.7, 1.8, 0.0), Vector3(8.6, 3.6, 0.45)],
-		[Vector3(6.5, 1.8, 0.0), Vector3(11.0, 3.6, 0.45)],
-		[Vector3(-2.2, 1.6, -10.5), Vector3(0.40, 3.2, 3.0)],
+		[Vector3(-3.15, 1.7, 2.0), Vector3(14.7, 3.4, 0.42)],
+		[Vector3(9.15, 1.7, 2.0), Vector3(2.7, 3.4, 0.42)],
+		[Vector3(2.5, 1.7, -8.65), Vector3(0.42, 3.4, 3.7)],
+		[Vector3(2.5, 1.7, -0.505), Vector3(0.42, 3.4, 4.59)],
 	]
 	for part in partitions:
 		var pos: Vector3 = part[0]
@@ -171,52 +185,47 @@ func build_room_shell() -> void:
 			"max_z": pos.z + sz.z * 0.5,
 		})
 
-	# 4. Architectural Furniture Set-Pieces & Natural Climbs/Sky-Bridges (35 furniture + 22 climbs synced with Sprint 5 Map 1 in docs/maps.js)
+	# 4. Studio '95 Architectural Furniture Set-Pieces (30 apartment pieces) & Climbs/Sky-Bridges (17)
 	var furniture_root := Node3D.new()
 	furniture_root.name = "FurnitureContainer"
 	add_child(furniture_root)
 
 	var furniture_defs := [
-		# Zone 1 Centerpiece: Gaming Study Island (Coffee Table + 4 Bridged Study Desks + Architect Drafting Table Crown + TV Console) + perimeter (13)
-		{"type": "coffee_table", "x": -6.00, "z": 5.40, "yaw": 0.0},
-		{"type": "study_desk", "x": -8.38, "z": 5.40, "yaw": PI * 0.5},
-		{"type": "study_desk", "x": -3.62, "z": 5.40, "yaw": -PI * 0.5},
-		{"type": "study_desk", "x": -8.38, "z": 2.20, "yaw": 0.0},
-		{"type": "study_desk", "x": -3.62, "z": 2.20, "yaw": 0.0},
-		{"type": "drafting_table", "x": -6.00, "z": 2.10, "yaw": 0.0},
-		{"type": "tv_stand", "x": -6.00, "z": 3.39, "yaw": 0.0},
-		{"type": "couch_sofa", "x": -2.80, "z": 11.20, "yaw": PI},
-		{"type": "bookshelf", "x": -11.58, "z": 5.40, "yaw": PI * 0.5},
-		{"type": "file_cabinet", "x": -11.45, "z": 8.20, "yaw": PI * 0.5},
-		{"type": "floor_lamp", "x": -11.35, "z": 11.35, "yaw": 0.0},
-		{"type": "potted_plant", "x": 0.75, "z": 3.85, "yaw": 0.0},
-		{"type": "potted_plant", "x": 0.75, "z": 8.15, "yaw": 0.0},
+		# Zone 1: South Hardwood Living Lounge (15)
+		{"type": "coffee_table", "x": -2.0, "z": 6.2, "yaw": 0.0},
+		{"type": "tv_stand", "x": -2.0, "z": 3.6, "yaw": 0.0},
+		{"type": "study_desk", "x": -5.2, "z": 6.2, "yaw": PI * 0.5},
+		{"type": "study_desk", "x": -8.0, "z": 6.2, "yaw": PI * 0.5},
+		{"type": "study_desk", "x": 1.2, "z": 6.2, "yaw": -PI * 0.5},
+		{"type": "study_desk", "x": 4.0, "z": 6.2, "yaw": -PI * 0.5},
+		{"type": "coffee_table", "x": 7.8, "z": 6.8, "yaw": 0.0},
+		{"type": "couch_sofa", "x": -2.0, "z": 9.65, "yaw": PI},
+		{"type": "couch_sofa", "x": 7.8, "z": 9.65, "yaw": PI},
+		{"type": "bookshelf", "x": -10.1, "z": 5.2, "yaw": PI * 0.5},
+		{"type": "bookshelf", "x": 10.1, "z": 6.4, "yaw": -PI * 0.5},
+		{"type": "floor_lamp", "x": -9.8, "z": 9.8, "yaw": 0.0},
+		{"type": "floor_lamp", "x": 9.8, "z": 9.8, "yaw": 0.0},
+		{"type": "potted_plant", "x": 3.55, "z": 2.85, "yaw": 0.0},
+		{"type": "potted_plant", "x": 8.45, "z": 2.85, "yaw": 0.0},
 
-		# Zone 2 Centerpiece: Rolling Butcher-Block Kitchen Island (0.86m) + Linked Counters, Dining & Breakfast Table (7)
-		{"type": "kitchen_island", "x": 7.40, "z": 5.80, "yaw": 0.0},
-		{"type": "kitchen_counter", "x": 11.40, "z": 5.80, "yaw": -PI * 0.5},
-		{"type": "kitchen_counter", "x": 9.20, "z": 11.40, "yaw": PI},
-		{"type": "dining_table", "x": 7.40, "z": 8.30, "yaw": 0.0},
-		{"type": "coffee_table", "x": 7.40, "z": 3.30, "yaw": 0.0},
-		{"type": "bookshelf", "x": 3.60, "z": 0.65, "yaw": 0.0},
-		{"type": "floor_lamp", "x": 11.35, "z": 0.90, "yaw": 0.0},
+		# Zone 2: NE Galley Kitchenette (6)
+		{"type": "kitchen_island", "x": 6.6, "z": -3.6, "yaw": 0.0},
+		{"type": "kitchen_counter", "x": 9.9, "z": -3.6, "yaw": -PI * 0.5},
+		{"type": "kitchen_counter", "x": 6.6, "z": -9.9, "yaw": 0.0},
+		{"type": "dining_table", "x": 6.6, "z": -6.9, "yaw": 0.0},
+		{"type": "bookshelf", "x": 3.15, "z": -0.4, "yaw": PI * 0.5},
+		{"type": "potted_plant", "x": 9.8, "z": 0.9, "yaw": 0.0},
 
-		# Zone 3 Centerpiece: 90s College Loft Bed (1.38m Summit / 0.96m Cave!) + Lounge Sky-Loop + East Drafting Table (15 — total 35)
-		{"type": "coffee_table", "x": 4.20, "z": -9.20, "yaw": 0.0},
-		{"type": "tv_stand", "x": 4.20, "z": -11.35, "yaw": 0.0},
-		{"type": "study_desk", "x": 6.62, "z": -9.20, "yaw": -PI * 0.5},
-		{"type": "study_desk", "x": 6.62, "z": -6.20, "yaw": 0.0},
-		{"type": "drafting_table", "x": 6.62, "z": -4.10, "yaw": 0.0},
-		{"type": "couch_sofa", "x": 4.20, "z": -7.20, "yaw": PI},
-		{"type": "study_desk", "x": -9.00, "z": -1.60, "yaw": 0.0},
-		{"type": "study_desk", "x": -5.60, "z": -1.60, "yaw": 0.0},
-		{"type": "loft_bed", "x": -9.00, "z": -4.60, "yaw": 0.0},
-		{"type": "bookshelf", "x": -11.58, "z": -5.20, "yaw": PI * 0.5},
-		{"type": "bookshelf", "x": 11.58, "z": -5.60, "yaw": -PI * 0.5},
-		{"type": "floor_lamp", "x": -11.35, "z": -11.35, "yaw": 0.0},
-		{"type": "floor_lamp", "x": 8.40, "z": -6.20, "yaw": 0.0},
-		{"type": "potted_plant", "x": -3.80, "z": -0.75, "yaw": 0.0},
-		{"type": "potted_plant", "x": 1.60, "z": -0.75, "yaw": 0.0},
+		# Zone 3: NW Carpeted Bedroom Loft & 138cm Loft Bed (9 — total 30)
+		{"type": "loft_bed", "x": -7.4, "z": -6.0, "yaw": 0.0},
+		{"type": "study_desk", "x": -7.4, "z": -2.8, "yaw": 0.0},
+		{"type": "study_desk", "x": -7.4, "z": 0.4, "yaw": 0.0},
+		{"type": "coffee_table", "x": -1.6, "z": -6.2, "yaw": 0.0},
+		{"type": "tv_stand", "x": -1.6, "z": -8.8, "yaw": 0.0},
+		{"type": "bookshelf", "x": -10.1, "z": -5.6, "yaw": PI * 0.5},
+		{"type": "bookshelf", "x": -4.4, "z": -10.1, "yaw": 0.0},
+		{"type": "floor_lamp", "x": -9.8, "z": -9.8, "yaw": 0.0},
+		{"type": "potted_plant", "x": 1.65, "z": -1.55, "yaw": 0.0},
 	]
 	for f in furniture_defs:
 		_add_furniture_piece(
@@ -228,55 +237,28 @@ func build_room_shell() -> void:
 		)
 
 	var ramp_defs := [
-		# --- Zone 1: Gaming Study Island + Drafting Table Crown Vertical Circuit ---
-		# 1. Skateboard climb: Entryway floor -> Central Study Coffee Table (0 -> 0.42)
-		{"x": -6.00, "z": 6.51, "w": 0.90, "d": 1.40, "low_y": 0.0, "high_y": 0.42, "dir": "-z", "is_bridge": false, "visual": "skateboard"},
-		# 2. Book Steps step-up: Coffee Table (0.42) -> West Study Desk #1 (0.76)
-		{"x": -7.33, "z": 5.40, "w": 1.26, "d": 0.82, "low_y": 0.42, "high_y": 0.76, "dir": "-x", "is_bridge": false, "visual": "book_steps"},
-		# 3. Binder step-up: Coffee Table (0.42) -> East Study Desk #2 (0.76)
-		{"x": -4.67, "z": 5.40, "w": 1.26, "d": 0.82, "low_y": 0.42, "high_y": 0.76, "dir": "+x", "is_bridge": false, "visual": "binder"},
-		# 4. Binder step-up: Coffee Table (0.42) -> Central TV Console (0.56)
-		{"x": -6.00, "z": 4.34, "w": 0.90, "d": 1.30, "low_y": 0.42, "high_y": 0.56, "dir": "-z", "is_bridge": false, "visual": "binder"},
-		# 5. Ruler Sky-Bridge: West Study Desk #1 <-> NW Study Desk #3 (0.76 -> 0.76)
-		{"x": -8.38, "z": 3.61, "w": 0.84, "d": 1.98, "low_y": 0.76, "high_y": 0.76, "dir": "-z", "is_bridge": true, "visual": "ruler"},
-		# 6. Ruler Sky-Bridge: East Study Desk #2 <-> NE Study Desk #4 (0.76 -> 0.76)
-		{"x": -3.62, "z": 3.61, "w": 0.84, "d": 1.98, "low_y": 0.76, "high_y": 0.76, "dir": "-z", "is_bridge": true, "visual": "ruler"},
-		# 7. Binder step-up: NW Study Desk #3 (0.76) -> Architect Drafting Table (0.88)
-		{"x": -7.2525, "z": 2.20, "w": 0.655, "d": 0.80, "low_y": 0.76, "high_y": 0.88, "dir": "+x", "is_bridge": false, "visual": "binder"},
-		# 8. Binder step-up: NE Study Desk #4 (0.76) -> Architect Drafting Table (0.88)
-		{"x": -4.7475, "z": 2.20, "w": 0.655, "d": 0.80, "low_y": 0.76, "high_y": 0.88, "dir": "-x", "is_bridge": false, "visual": "binder"},
+		# Zone 1: South Living Lounge climbs & wide yardstick bridges (7)
+		{"x": -2.0, "z": 7.335, "w": 1.0, "d": 1.45, "low_y": 0.0, "high_y": 0.42, "dir": "-z", "is_bridge": false, "visual": "skateboard"},
+		{"x": -2.0, "z": 4.845, "w": 1.15, "d": 1.89, "low_y": 0.42, "high_y": 0.56, "dir": "-z", "is_bridge": false, "visual": "book_steps"},
+		{"x": -3.74, "z": 6.2, "w": 2.08, "d": 0.8, "low_y": 0.42, "high_y": 0.76, "dir": "-x", "is_bridge": false, "visual": "book_steps"},
+		{"x": -6.6, "z": 6.2, "w": 1.96, "d": 1.3, "low_y": 0.76, "high_y": 0.76, "dir": "-x", "is_bridge": true, "visual": "ruler"},
+		{"x": -0.26, "z": 6.2, "w": 2.08, "d": 0.8, "low_y": 0.42, "high_y": 0.76, "dir": "+x", "is_bridge": false, "visual": "book_steps"},
+		{"x": 2.6, "z": 6.2, "w": 1.96, "d": 1.3, "low_y": 0.76, "high_y": 0.76, "dir": "+x", "is_bridge": true, "visual": "ruler"},
+		{"x": 7.8, "z": 5.665, "w": 1.0, "d": 1.45, "low_y": 0.0, "high_y": 0.42, "dir": "+z", "is_bridge": false, "visual": "skateboard"},
 
-		# --- Zone 2: Rolling Butcher-Block Kitchen Island Skyline ---
-		# 9. Ironing Board climb: Kitchen floor -> Central Butcher-Block Island (0 -> 0.86)
-		{"x": 5.575, "z": 5.80, "w": 1.95, "d": 0.96, "low_y": 0.0, "high_y": 0.86, "dir": "+x", "is_bridge": false, "visual": "ironing_board"},
-		# 10. Ruler Sky-Bridge: Butcher-Block Island <-> East Kitchen Counter (0.86 -> 0.86)
-		{"x": 9.61, "z": 5.80, "w": 2.72, "d": 0.96, "low_y": 0.86, "high_y": 0.86, "dir": "+x", "is_bridge": true, "visual": "ruler"},
-		# 11. Book Steps climb: Kitchen floor -> Breakfast Dining Table (0 -> 0.72)
-		{"x": 5.97, "z": 8.30, "w": 1.60, "d": 0.96, "low_y": 0.0, "high_y": 0.72, "dir": "+x", "is_bridge": false, "visual": "book_steps"},
-		# 12. Binder step-up: Breakfast Dining Table (0.72) -> Butcher-Block Island (0.86)
-		{"x": 7.40, "z": 7.0725, "w": 0.96, "d": 1.195, "low_y": 0.72, "high_y": 0.86, "dir": "-z", "is_bridge": false, "visual": "binder"},
-		# 13. Skateboard climb: Kitchen floor -> North Breakfast Coffee Table (0 -> 0.42)
-		{"x": 6.00, "z": 3.30, "w": 1.40, "d": 0.82, "low_y": 0.0, "high_y": 0.42, "dir": "+x", "is_bridge": false, "visual": "skateboard"},
-		# 14. Book Steps step-up: North Coffee Table (0.42) -> Butcher-Block Island (0.86)
-		{"x": 7.40, "z": 4.4175, "w": 0.96, "d": 1.415, "low_y": 0.42, "high_y": 0.86, "dir": "+z", "is_bridge": false, "visual": "book_steps"},
+		# Zone 2: NE Galley Kitchenette skyline (5)
+		{"x": 6.6, "z": -1.55, "w": 1.1, "d": 2.75, "low_y": 0.0, "high_y": 0.86, "dir": "-z", "is_bridge": false, "visual": "ironing_board"},
+		{"x": 8.46, "z": -3.6, "w": 2.02, "d": 1.25, "low_y": 0.86, "high_y": 0.86, "dir": "+x", "is_bridge": true, "visual": "ruler"},
+		{"x": 8.405, "z": -6.9, "w": 2.35, "d": 1.05, "low_y": 0.0, "high_y": 0.72, "dir": "-x", "is_bridge": false, "visual": "book_steps"},
+		{"x": 6.6, "z": -5.2725, "w": 1.15, "d": 1.995, "low_y": 0.72, "high_y": 0.86, "dir": "+z", "is_bridge": false, "visual": "book_steps"},
+		{"x": 6.6, "z": -8.5, "w": 1.15, "d": 1.94, "low_y": 0.72, "high_y": 0.86, "dir": "-z", "is_bridge": false, "visual": "book_steps"},
 
-		# --- Zone 3: Lounge Sky-Loop, East Drafting Extension & 138cm Loft Bed Summit ---
-		# 15. Skateboard climb: Lounge floor -> Lounge Coffee Table (0 -> 0.42)
-		{"x": 2.80, "z": -9.20, "w": 1.40, "d": 0.82, "low_y": 0.0, "high_y": 0.42, "dir": "+x", "is_bridge": false, "visual": "skateboard"},
-		# 16. Binder step-up: Lounge Coffee Table (0.42) -> Entertainment TV Console (0.56)
-		{"x": 4.20, "z": -10.33, "w": 0.90, "d": 1.44, "low_y": 0.42, "high_y": 0.56, "dir": "-z", "is_bridge": false, "visual": "binder"},
-		# 17. Book Steps step-up: Lounge Coffee Table (0.42) -> East Lounge Desk #5 (0.76)
-		{"x": 5.55, "z": -9.20, "w": 1.30, "d": 0.82, "low_y": 0.42, "high_y": 0.76, "dir": "+x", "is_bridge": false, "visual": "book_steps"},
-		# 18. Ruler Sky-Bridge: East Lounge Desk #5 <-> Overlook Desk #6 (0.76 -> 0.76)
-		{"x": 6.62, "z": -7.51, "w": 0.84, "d": 1.78, "low_y": 0.76, "high_y": 0.76, "dir": "+z", "is_bridge": true, "visual": "ruler"},
-		# 19. Binder step-up: Overlook Desk #6 (0.76) -> East Architect Drafting Table (0.88)
-		{"x": 6.62, "z": -5.2025, "w": 0.90, "d": 1.155, "low_y": 0.76, "high_y": 0.88, "dir": "+z", "is_bridge": false, "visual": "binder"},
-		# 20. Ironing Board climb: Alcove floor -> Alcove Desk #8 (0 -> 0.76)
-		{"x": -5.60, "z": -2.97, "w": 0.90, "d": 1.90, "low_y": 0.0, "high_y": 0.76, "dir": "+z", "is_bridge": false, "visual": "ironing_board"},
-		# 21. Ruler Sky-Bridge: Alcove Desk #8 <-> NW Writing Desk #7 (0.76 -> 0.76)
-		{"x": -7.30, "z": -1.60, "w": 1.80, "d": 0.84, "low_y": 0.76, "high_y": 0.76, "dir": "-x", "is_bridge": true, "visual": "ruler"},
-		# 22. Ironing Board summit climb: NW Writing Desk #7 (0.76) -> 90s College Loft Bed (1.38!)
-		{"x": -9.00, "z": -2.985, "w": 0.90, "d": 1.93, "low_y": 0.76, "high_y": 1.38, "dir": "-z", "is_bridge": false, "visual": "ironing_board"},
+		# Zone 3: NW Bedroom Loft & 138cm Loft Bed Summit (5 — total 17)
+		{"x": -5.375, "z": 0.4, "w": 2.45, "d": 0.82, "low_y": 0.0, "high_y": 0.76, "dir": "-x", "is_bridge": false, "visual": "ironing_board"},
+		{"x": -7.4, "z": -1.2, "w": 1.3, "d": 2.36, "low_y": 0.76, "high_y": 0.76, "dir": "-z", "is_bridge": true, "visual": "ruler"},
+		{"x": -7.4, "z": -4.285, "w": 1.15, "d": 2.13, "low_y": 0.76, "high_y": 1.38, "dir": "-z", "is_bridge": false, "visual": "ironing_board"},
+		{"x": -1.6, "z": -5.065, "w": 1.0, "d": 1.45, "low_y": 0.0, "high_y": 0.42, "dir": "-z", "is_bridge": false, "visual": "skateboard"},
+		{"x": -1.6, "z": -7.555, "w": 1.15, "d": 1.89, "low_y": 0.42, "high_y": 0.56, "dir": "-z", "is_bridge": false, "visual": "book_steps"},
 	]
 	for r in ramp_defs:
 		_add_ramp_wedge(
@@ -292,44 +274,49 @@ func build_room_shell() -> void:
 			str(r.get("visual", ""))
 		)
 
-	# 5. Glowing Backlit Framed Windows on Outer Perimeter Walls (synced with Map 1)
-	var window_tint := Color(1.0, 0.851, 0.627) # 0xffd9a0 warm late-afternoon sunlight
+	# 5. Glowing Backlit Framed Golden-Hour Windows (6 synced with Studio '95 in docs/maps.js)
+	var window_tint := Color.html("#ffc88a") # 0xffc88a warm golden-hour sunset glow
 	var window_defs := [
-		{"pos": Vector3(0.0, 2.55, -ROOM_HALF + 0.08), "ry": 0.0, "size": Vector2(3.4, 2.1), "tint": window_tint},
-		{"pos": Vector3(-ROOM_HALF + 0.08, 2.45, 1.8), "ry": PI * 0.5, "size": Vector2(2.4, 1.9), "tint": window_tint},
-		{"pos": Vector3(-ROOM_HALF + 0.08, 2.45, -6.0), "ry": PI * 0.5, "size": Vector2(2.8, 2.0), "tint": window_tint},
-		{"pos": Vector3(ROOM_HALF - 0.08, 2.45, 2.4), "ry": -PI * 0.5, "size": Vector2(2.4, 1.9), "tint": window_tint},
-		{"pos": Vector3(ROOM_HALF - 0.08, 2.45, -6.0), "ry": -PI * 0.5, "size": Vector2(2.8, 2.0), "tint": window_tint},
-		{"pos": Vector3(-6.0, 2.45, ROOM_HALF - 0.08), "ry": PI, "size": Vector2(3.0, 1.9), "tint": window_tint},
-		{"pos": Vector3(6.0, 2.45, ROOM_HALF - 0.08), "ry": PI, "size": Vector2(2.6, 1.9), "tint": window_tint},
+		{"pos": Vector3(-3.5, 2.45, -10.42), "ry": 0.0, "size": Vector2(3.0, 1.9), "tint": window_tint},
+		{"pos": Vector3(6.5, 2.45, -10.42), "ry": 0.0, "size": Vector2(2.6, 1.9), "tint": window_tint},
+		{"pos": Vector3(-10.42, 2.45, -2.2), "ry": PI * 0.5, "size": Vector2(2.6, 1.9), "tint": window_tint},
+		{"pos": Vector3(10.42, 2.45, -5.0), "ry": -PI * 0.5, "size": Vector2(2.6, 1.9), "tint": window_tint},
+		{"pos": Vector3(-4.5, 2.45, 10.42), "ry": PI, "size": Vector2(3.0, 1.9), "tint": window_tint},
+		{"pos": Vector3(4.5, 2.45, 10.42), "ry": PI, "size": Vector2(2.8, 1.9), "tint": window_tint},
 	]
 	for win in window_defs:
 		_add_backlit_window(win["pos"], float(win["ry"]), win["size"], win["tint"])
 
-	# 6. Wall Posters & Balanced Warm/Cool Environment Lighting
-	_add_wall_poster(Vector3(-6.0, 2.4, -ROOM_HALF + 0.08), 0.0, "res://assets/textures/prop_vhs_sleeve_90s.png", Vector2(2.3, 2.6))
-	_add_wall_poster(Vector3(6.0, 2.4, -ROOM_HALF + 0.08), 0.0, "res://assets/textures/prop_final_notice_90s.png", Vector2(2.3, 2.5))
-	_add_wall_poster(Vector3(-ROOM_HALF + 0.08, 2.3, 6.0), PI * 0.5, "res://assets/textures/prop_soda_can_90s.png", Vector2(2.4, 2.2))
-	_add_wall_poster(Vector3(ROOM_HALF - 0.08, 2.3, 6.0), -PI * 0.5, "res://assets/textures/prop_pizza_box_90s.png", Vector2(2.3, 2.3))
+	# 6. Wall Posters & Warm Golden-Hour Sunset Lighting (hemiSky 0xffe9cc, dirColor 0xffd29e, skyColor 0x2b1d28)
+	_add_wall_poster(Vector3(-8.2, 2.4, -10.42), 0.0, "res://assets/textures/prop_vhs_sleeve_90s.png", Vector2(2.1, 2.3))
+	_add_wall_poster(Vector3(1.2, 2.4, -10.42), 0.0, "res://assets/textures/prop_final_notice_90s.png", Vector2(2.1, 2.3))
+	_add_wall_poster(Vector3(-10.42, 2.3, 6.2), PI * 0.5, "res://assets/textures/prop_soda_can_90s.png", Vector2(2.2, 2.1))
+	_add_wall_poster(Vector3(10.42, 2.3, 6.2), -PI * 0.5, "res://assets/textures/prop_pizza_box_90s.png", Vector2(2.2, 2.1))
 
 	var env_node := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.13, 0.11, 0.18)
+	env.background_color = Color.html("#2b1d28") # skyColor 0x2b1d28
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.88, 0.88, 0.94)
-	env.ambient_light_energy = 0.78
+	env.ambient_light_color = Color.html("#ffe9cc") # hemiSky 0xffe9cc
+	env.ambient_light_energy = 0.88
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color.html("#33222d") # fogColor 0x33222d
+	env.fog_depth_begin = 14.0
+	env.fog_depth_end = 38.0
+	env.fog_density = 0.32
 	env_node.environment = env
 	add_child(env_node)
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "ApartmentLight"
-	sun.light_color = Color(1.0, 0.94, 0.85)
-	sun.light_energy = 1.25
+	sun.light_color = Color.html("#ffd29e") # dirColor 0xffd29e
+	sun.light_energy = 1.45
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 32.0
-	sun.rotation_degrees = Vector3(-54.0, 34.0, 0.0)
+	sun.rotation_degrees = Vector3(-52.0, 34.0, 0.0)
 	add_child(sun)
 
 	props_root = Node3D.new()
@@ -357,7 +344,7 @@ func _add_backlit_window(pos: Vector3, rot_y: float, size: Vector2, tint: Color)
 
 	var frame_mat := StandardMaterial3D.new()
 	frame_mat.albedo_color = Color(0.15, 0.12, 0.17)
-	frame_mat.roughness = 0.88
+	frame_mat.roughness = 0.85
 
 	var glass_mat := StandardMaterial3D.new()
 	glass_mat.albedo_color = tint
@@ -427,11 +414,34 @@ func _add_furniture_piece(parent: Node3D, furn_id: String, x: float, z: float, y
 			body.add_child(mesh_root)
 			_apply_material_recursive(mesh_root, PropCatalog.get_furniture_material(furn_id))
 
-	# Support multi-tier stepped colliders (display_pyramid), true Over-and-Under raised
+	# Support open storefront_arch portals (twin outer pillars + overhead lintel),
+	# multi-tier stepped colliders (display_pyramid), true Over-and-Under raised
 	# tabletop colliders (under_clearance > 0), or full-height solid box colliders
 	var uc := float(spec.get("under_clearance", 0.0))
+	var is_shelf_host := bool(spec.get("shelf_host", false))
+	var climbable := bool(spec.get("climbable", false))
+	var rollable_size := float(spec.get("rollable_size", 0.0))
+	var growth_vol := float(spec.get("growth_volume", 0.12))
 	var stepped_tiers: Array = spec.get("stepped_tiers", [])
-	if not stepped_tiers.is_empty():
+
+	if furn_id == "storefront_arch" and uc > 0.0:
+		# Wide open shop portal: twin 0.40m outer side pillars + overhead marquee lintel
+		var pillar_w := 0.40
+		var pillar_offset_x := w * 0.5 - pillar_w * 0.5
+		for side in [-1.0, 1.0]:
+			var p_col := CollisionShape3D.new()
+			var p_box := BoxShape3D.new()
+			p_box.size = Vector3(pillar_w, h, d)
+			p_col.shape = p_box
+			p_col.position = Vector3(side * pillar_offset_x, 0.0, 0.0)
+			body.add_child(p_col)
+		var lintel_col := CollisionShape3D.new()
+		var lintel_box := BoxShape3D.new()
+		lintel_box.size = Vector3(w, maxf(0.12, h - uc), d)
+		lintel_col.shape = lintel_box
+		lintel_col.position = Vector3(0.0, (uc + h) * 0.5 - h * 0.5, 0.0)
+		body.add_child(lintel_col)
+	elif not stepped_tiers.is_empty():
 		var prev_h := 0.0
 		for tier in stepped_tiers:
 			var tier_h := float(tier["h"])
@@ -463,8 +473,13 @@ func _add_furniture_piece(parent: Node3D, furn_id: String, x: float, z: float, y
 	var world_half_w := (d if swap_xz else w) * 0.5
 	var world_half_d := (w if swap_xz else d) * 0.5
 
-	# Store Over-and-Under & spatial metadata on every furniture body
+	# Store Sprint 6 Over-and-Under, rollable, climbable, shelf_host & spatial metadata
 	body.set_meta("under_clearance", uc)
+	body.set_meta("shelf_host", is_shelf_host)
+	body.set_meta("climbable", climbable)
+	body.set_meta("rollable_size", rollable_size)
+	body.set_meta("growth_volume", growth_vol)
+	body.set_meta("attached", false)
 	body.set_meta("half_w", w * 0.5)
 	body.set_meta("half_d", d * 0.5)
 	body.set_meta("world_half_w", world_half_w)
@@ -478,11 +493,13 @@ func _add_furniture_piece(parent: Node3D, furn_id: String, x: float, z: float, y
 	body.set_meta("base_pos", body.position)
 	if mesh_root != null:
 		body.set_meta("mesh_root", mesh_root)
-	if uc > 0.0:
+	if uc > 0.0 and uc < 1.8 and furn_id != "storefront_arch":
 		body.add_to_group("under_clearance_furniture")
+	if rollable_size > 0.0 or climbable:
+		body.add_to_group("rollable_furniture")
 
-	# Tag shakable furniture StaticBody3Ds so KatamariBall can detect, rattle & shake loot off them!
-	if furn_id in SHAKABLE_FURNITURE:
+	# Tag shakable furniture StaticBody3Ds so KatamariBall can rattle, drop tabletop/shelf loot & flush under_host!
+	if furn_id in SHAKABLE_FURNITURE or uc > 0.0 or is_shelf_host:
 		body.set_meta("shakable", true)
 		body.set_meta("shake_cooldown_until", 0.0)
 
@@ -494,6 +511,15 @@ func _add_furniture_piece(parent: Node3D, furn_id: String, x: float, z: float, y
 		"half_w": world_half_w,
 		"half_d": world_half_d,
 	})
+	if is_shelf_host:
+		_shelf_hosts.append({
+			"x": x,
+			"z": z,
+			"half_w": w * 0.5,
+			"half_d": d * 0.5,
+			"cos_y": cos(yaw),
+			"sin_y": sin(yaw),
+		})
 
 
 func _add_sky_bridge(
@@ -696,297 +722,242 @@ func populate_props(seed_val: int = 1995) -> Array[PickupProp]:
 	var spawned: Array[PickupProp] = []
 	var occupied: Array[Vector3] = [Vector3(SPAWN_XZ.x, SPAWN_XZ.y, 0.56)]
 
-	# 1. Starter Micro-Ring right around Entryway Foyer spawn (-6.0, 9.4) — all 100% pickable at 12 cm start!
-	var starter_ids := ["penny_coin", "battery_pack", "sticky_note", "arcade_token"]
+	# 1. Starter Micro-Ring right around Studio '95 spawn (-8.0, 8.6) — strictly apartment micro-props!
+	var starter_ids := ["penny_coin", "battery_pack", "cassette_tape", "tamagotchi"]
 	for i in range(14):
 		var angle := (float(i) / 14.0) * TAU + rng.randf_range(-0.11, 0.11)
 		var dist := rng.randf_range(0.62, 1.77)
 		var pos := Vector2(SPAWN_XZ.x + cos(angle) * dist, SPAWN_XZ.y + sin(angle) * dist)
 		if not _overlaps_wall(pos, 0.22) and not _overlaps_furniture_or_ramp(pos, 0.16):
-			var prop := _spawn_one(starter_ids[i % starter_ids.size()], pos, rng.randf_range(0.0, TAU), 0.0)
+			var prop := _spawn_one(starter_ids[i % starter_ids.size()], pos, rng.randf_range(0.0, TAU), 0.0, false, false)
 			spawned.append(prop)
 			occupied.append(Vector3(pos.x, pos.y, prop.collider_radius + 0.06))
 
-	# 2. Hand-authored Entryway Drop, Breadcrumb Trails, Tabletop & Shelf-Hosted Loot,
-	#    Secret Under-Furniture Stashes (`under_host = true`), Clutter Rings & Barricades
-	# Format: [id, Vector2(x, z), yaw, surface_y] or [id, Vector2(x, z), yaw, 0.0, true] (219 synced 1:1 with Sprint 5 Map 1 in docs/maps.js)
+	# 2. Hand-authored Studio '95 Clutter Vignettes, Tabletop/Shelf-Hosted Loot,
+	#    Secret Under-Furniture Stashes & Gate Barricades (187 synced 1:1 with Sprint 6 docs/maps.js)
+	# Format: [id, Vector2(x, z), yaw, surface_y, under_host, shelf_host]
 	var fixed := [
-		# --- Gate 1: Trash Bin Barricade across Galley Kitchenette doorway (x = 1.5, z = 4.3..7.7; unlocks ~32.4cm!) ---
-		["trash_bin", Vector2(1.5, 4.75), 0.08, 0.0],
-		["trash_bin", Vector2(1.5, 5.58), -0.06, 0.0],
-		["trash_bin", Vector2(1.5, 6.42), 0.11, 0.0],
-		["trash_bin", Vector2(1.5, 7.25), -0.09, 0.0],
+		# --- Gate 1: NE Galley Kitchenette doorway (z = 2.0, x = 4.8..7.2) ---
+		["pizza_box", Vector2(4.8, 2.0), 0.06, 0.0, false, false],
+		["trash_bin", Vector2(5.65, 2.0), -0.08, 0.0, false, false],
+		["trash_bin", Vector2(6.35, 2.0), 0.11, 0.0, false, false],
+		["pizza_box", Vector2(7.2, 2.0), -0.05, 0.0, false, false],
 
-		# --- Gate 2: Living Suite Archway Barricade (z = 0, x = -3.4..1.0; unlocks ~51-55cm!) ---
-		["pizza_box", Vector2(-2.85, 0.0), 0.05, 0.0],
-		["cardboard_box", Vector2(-1.75, 0.0), -0.08, 0.0],
-		["cardboard_box", Vector2(-0.65, 0.0), 0.12, 0.0],
-		["pizza_box", Vector2(0.45, 0.0), -0.06, 0.0],
+		# --- Gate 2: NW Bedroom Loft doorway (x = 2.5, z = -6.15..-3.35) ---
+		["crt_monitor", Vector2(2.5, -6.15), 0.08, 0.0, false, false],
+		["cardboard_box", Vector2(2.5, -5.2), -0.06, 0.0, false, false],
+		["cardboard_box", Vector2(2.5, -4.25), 0.1, 0.0, false, false],
+		["crt_monitor", Vector2(2.5, -3.35), -0.09, 0.0, false, false],
 
-		# --- Zone 1 Elevated: Gaming Study Island + Drafting Table Crown (0.42, 0.56, 0.76, 0.88, 0.65/1.05, 1.24) ---
-		# Central Coffee Table (-6.00, 5.40, h=0.42)
-		["penny_coin", Vector2(-6.42, 5.64), 0.2, 0.42],
-		["paperclip_pile", Vector2(-6.12, 5.62), -0.15, 0.42],
-		["tamagotchi", Vector2(-5.82, 5.62), 0.3, 0.42],
-		["cassette_tape", Vector2(-5.52, 5.60), -0.2, 0.42],
-		["soda_can", Vector2(-6.42, 5.20), 0.1, 0.42],
-		["coffee_mug", Vector2(-5.56, 5.20), -0.4, 0.42],
-		["donut_box", Vector2(-6.00, 5.22), 0.04, 0.42],
-		# Central TV Console (-6.00, 3.39, h=0.56)
-		["game_cartridge", Vector2(-6.44, 3.39), 0.2, 0.56],
-		["ramen_cup", Vector2(-6.00, 3.39), 0.0, 0.56],
-		["vhs_tape", Vector2(-5.56, 3.39), 0.1, 0.56],
-		# West Study Desk #1 (-8.38, 5.40, yaw: PI/2, x:-8.80..-7.96, z:4.60..6.20, h=0.76)
-		["paperclip_pile", Vector2(-8.56, 4.84), 0.2, 0.76],
-		["sticky_note", Vector2(-8.18, 4.86), -0.2, 0.76],
-		["floppy_disk", Vector2(-8.56, 5.24), 0.1, 0.76],
-		["mouse_ball", Vector2(-8.18, 5.22), PI * 0.5, 0.76],
-		["coffee_mug", Vector2(-8.56, 5.62), 0.4, 0.76],
-		["stapler", Vector2(-8.18, 5.60), 0.1, 0.76],
-		["desk_lamp", Vector2(-8.48, 6.00), PI * 0.5, 0.76],
-		["trial_cd", Vector2(-8.14, 5.98), 0.3, 0.76],
-		# East Study Desk #2 (-3.62, 5.40, yaw: -PI/2, x:-4.04..-3.20, z:4.60..6.20, h=0.76)
-		["battery_pack", Vector2(-3.82, 4.84), 0.1, 0.76],
-		["tamagotchi", Vector2(-3.42, 4.84), -0.2, 0.76],
-		["soda_can", Vector2(-3.82, 5.24), 0.0, 0.76],
-		["ramen_cup", Vector2(-3.42, 5.24), 0.3, 0.76],
-		["cassette_tape", Vector2(-3.82, 5.64), -0.1, 0.76],
-		["coffee_mug", Vector2(-3.42, 5.64), 0.4, 0.76],
-		["desk_lamp", Vector2(-3.62, 6.00), 0.2, 0.76],
-		# NW Study Desk #3 (-8.38, 2.20, yaw: 0, x:-9.18..-7.58, z:1.78..2.62, h=0.76)
-		["sticky_note", Vector2(-8.90, 2.38), 0.1, 0.76],
-		["game_cartridge", Vector2(-8.38, 2.38), -0.2, 0.76],
-		["trial_cd", Vector2(-7.86, 2.38), 0.25, 0.76],
-		["keyboard_90s", Vector2(-8.38, 2.00), 0.0, 0.76],
-		["lava_lamp", Vector2(-7.82, 2.00), -0.3, 0.76],
-		# NE Study Desk #4 (-3.62, 2.20, yaw: 0, x:-4.42..-2.82, z:1.78..2.62, h=0.76)
-		["paperclip_pile", Vector2(-4.14, 2.38), 0.0, 0.76],
-		["mouse_ball", Vector2(-3.62, 2.38), 0.1, 0.76],
-		["soda_can", Vector2(-3.10, 2.38), 0.0, 0.76],
-		["donut_box", Vector2(-3.96, 2.00), 0.15, 0.76],
-		["desk_phone", Vector2(-3.26, 2.00), -0.1, 0.76],
-		# Zone 1 Architect Drafting Table Crown (-6.00, 2.10, x:-6.925..-5.075, z:1.575..2.625, h=0.88)
-		["desk_lamp", Vector2(-6.62, 1.84), 0.2, 0.88],
-		["donut_box", Vector2(-6.00, 1.86), -0.05, 0.88],
-		["lava_lamp", Vector2(-5.36, 1.84), 0.1, 0.88],
-		["paperclip_pile", Vector2(-6.54, 2.38), 0.25, 0.88],
-		["tamagotchi", Vector2(-6.00, 2.38), -0.15, 0.88],
-		["game_cartridge", Vector2(-5.46, 2.38), 0.1, 0.88],
-		# West Bookshelf (-11.58, 5.40) + File Cabinet Top (-11.45, 8.20, h=1.24)
-		["penny_coin", Vector2(-11.58, 4.96), 0.1, 0.65],
-		["cassette_tape", Vector2(-11.58, 5.40), -0.2, 0.65],
-		["vhs_tape", Vector2(-11.58, 5.84), 0.15, 1.05],
-		["tamagotchi", Vector2(-11.58, 5.18), 0.2, 1.05],
-		["lava_lamp", Vector2(-11.45, 8.20), 0.2, 1.24],
+		# --- Zone 1 Elevated: South Living Lounge tabletops & shelf_host bookshelves ---
+		# Central Coffee Table (-2.0, 6.2, h=0.42)
+		["penny_coin", Vector2(-2.45, 6.4), 0.2, 0.42, false, false],
+		["tamagotchi", Vector2(-2.15, 6.4), -0.15, 0.42, false, false],
+		["cassette_tape", Vector2(-1.85, 6.4), 0.3, 0.42, false, false],
+		["battery_pack", Vector2(-1.55, 6.4), -0.2, 0.42, false, false],
+		["soda_can", Vector2(-2.42, 6.02), 0.1, 0.42, false, false],
+		["donut_box", Vector2(-2.0, 6.04), 0.05, 0.42, false, false],
+		["coffee_mug", Vector2(-1.58, 6.02), -0.3, 0.42, false, false],
+		# Lounge TV Console (-2.0, 3.6, h=0.56)
+		["game_cartridge", Vector2(-2.42, 3.6), 0.2, 0.56, false, false],
+		["ramen_cup", Vector2(-2.0, 3.6), 0.0, 0.56, false, false],
+		["vhs_tape", Vector2(-1.58, 3.6), 0.1, 0.56, false, false],
+		# West Inner Study Desk (-5.2, 6.2, h=0.76)
+		["floppy_disk", Vector2(-5.38, 5.64), 0.1, 0.76, false, false],
+		["mouse_ball", Vector2(-5.02, 5.64), -0.2, 0.76, false, false],
+		["coffee_mug", Vector2(-5.38, 6.02), 0.3, 0.76, false, false],
+		["trial_cd", Vector2(-5.02, 6.02), 0.0, 0.76, false, false],
+		["keyboard_90s", Vector2(-5.2, 6.42), 1.5708, 0.76, false, false],
+		["desk_lamp", Vector2(-5.2, 6.78), 0.2, 0.76, false, false],
+		# West Outer Study Desk (-8.0, 6.2, h=0.76)
+		["tamagotchi", Vector2(-8.18, 5.64), 0.1, 0.76, false, false],
+		["game_cartridge", Vector2(-7.82, 5.64), -0.15, 0.76, false, false],
+		["soda_can", Vector2(-8.18, 6.02), 0.0, 0.76, false, false],
+		["ramen_cup", Vector2(-7.82, 6.02), 0.2, 0.76, false, false],
+		["lava_lamp", Vector2(-8.14, 6.42), 0.1, 0.76, false, false],
+		["vhs_tape", Vector2(-7.84, 6.76), -0.2, 0.76, false, false],
+		# East Inner Study Desk (1.2, 6.2, h=0.76)
+		["battery_pack", Vector2(1.02, 5.64), 0.1, 0.76, false, false],
+		["cassette_tape", Vector2(1.38, 5.64), -0.2, 0.76, false, false],
+		["coffee_mug", Vector2(1.02, 6.02), 0.4, 0.76, false, false],
+		["soda_can", Vector2(1.38, 6.02), 0.0, 0.76, false, false],
+		["donut_box", Vector2(1.2, 6.4), 0.1, 0.76, false, false],
+		["desk_lamp", Vector2(1.2, 6.78), -0.15, 0.76, false, false],
+		# East Outer Study Desk (4.0, 6.2, h=0.76)
+		["floppy_disk", Vector2(3.82, 5.64), -0.1, 0.76, false, false],
+		["trial_cd", Vector2(4.18, 5.64), 0.2, 0.76, false, false],
+		["ramen_cup", Vector2(3.82, 6.02), 0.1, 0.76, false, false],
+		["rent_bill", Vector2(4.16, 6.02), -0.2, 0.76, false, false],
+		["playdebt_console", Vector2(4.0, 6.44), 0.0, 0.76, false, false],
+		["game_cartridge", Vector2(4.0, 6.78), 0.25, 0.76, false, false],
+		# SE Coffee Table (7.8, 6.8, h=0.42)
+		["penny_coin", Vector2(7.36, 6.96), 0.0, 0.42, false, false],
+		["cassette_tape", Vector2(7.68, 6.98), 0.2, 0.42, false, false],
+		["tamagotchi", Vector2(8.02, 6.98), -0.15, 0.42, false, false],
+		["magazine_pile", Vector2(7.46, 6.62), 0.1, 0.42, false, false],
+		["soda_can", Vector2(7.9, 6.62), 0.0, 0.42, false, false],
+		["coffee_mug", Vector2(8.24, 6.64), 0.3, 0.42, false, false],
+		# West & East Lounge Bookshelves (shelf_host = true!)
+		["penny_coin", Vector2(-10.1, 4.76), 0.1, 0.65, false, true],
+		["cassette_tape", Vector2(-10.1, 5.2), -0.2, 0.65, false, true],
+		["vhs_tape", Vector2(-10.1, 5.64), 0.15, 0.65, false, true],
+		["tamagotchi", Vector2(-10.1, 4.96), 0.2, 1.05, false, true],
+		["trial_cd", Vector2(-10.1, 5.44), -0.1, 1.05, false, true],
+		["game_cartridge", Vector2(10.1, 5.96), 0.1, 0.65, false, true],
+		["floppy_disk", Vector2(10.1, 6.4), -0.1, 0.65, false, true],
+		["vhs_tape", Vector2(10.1, 6.84), 0.2, 0.65, false, true],
+		["ramen_cup", Vector2(10.1, 6.16), 0.0, 1.05, false, true],
+		["soda_can", Vector2(10.1, 6.64), 0.15, 1.05, false, true],
 
-		# --- Zone 1 Secret UNDER-FURNITURE Stashes (`under_host = true`, `surface_y = 0.0`) ---
-		# Under Central Coffee Table (-6.00, 5.40, under_clearance: 0.34)
-		["penny_coin", Vector2(-6.38, 5.56), 0.1, 0.0, true],
-		["paperclip_pile", Vector2(-5.62, 5.56), -0.2, 0.0, true],
-		["tamagotchi", Vector2(-6.36, 5.22), 0.3, 0.0, true],
-		["cassette_tape", Vector2(-5.62, 5.22), -0.1, 0.0, true],
-		# Under West Study Desk #1 (-8.38, 5.40, under_clearance: 0.66)
-		["pc_tower", Vector2(-8.38, 5.76), PI * 0.5, 0.0, true],
-		["paperclip_pile", Vector2(-8.38, 5.24), 0.2, 0.0, true],
-		["tamagotchi", Vector2(-8.38, 4.90), -0.15, 0.0, true],
-		# Under East Study Desk #2 (-3.62, 5.40, under_clearance: 0.66)
-		["donut_box", Vector2(-3.62, 5.76), 0.1, 0.0, true],
-		["cassette_tape", Vector2(-3.62, 5.26), -0.2, 0.0, true],
-		["game_cartridge", Vector2(-3.62, 4.92), 0.25, 0.0, true],
-		# Under NW Study Desk #3 (-8.38, 2.20, under_clearance: 0.66)
-		["game_cartridge", Vector2(-8.72, 2.20), 0.15, 0.0, true],
-		["tamagotchi", Vector2(-8.04, 2.20), -0.2, 0.0, true],
-		# Under NE Study Desk #4 (-3.62, 2.20, under_clearance: 0.66)
-		["cassette_tape", Vector2(-3.96, 2.20), -0.1, 0.0, true],
-		["paperclip_pile", Vector2(-3.28, 2.20), 0.2, 0.0, true],
-		# Under Zone 1 Architect Drafting Table (-6.00, 2.10, under_clearance: 0.74)
-		["pc_tower", Vector2(-6.46, 2.10), 0.0, 0.0, true],
-		["donut_box", Vector2(-5.54, 2.10), 0.12, 0.0, true],
-		["tamagotchi", Vector2(-6.00, 1.82), -0.2, 0.0, true],
-		["game_cartridge", Vector2(-6.00, 2.38), 0.18, 0.0, true],
-		["paperclip_pile", Vector2(-6.00, 2.10), 0.05, 0.0, true],
+		# --- Zone 1 Secret UNDER-FURNITURE Stashes (under_host = true) ---
+		["penny_coin", Vector2(-2.38, 6.36), 0.1, 0.0, true, false],
+		["tamagotchi", Vector2(-1.62, 6.36), -0.2, 0.0, true, false],
+		["cassette_tape", Vector2(-2.38, 6.04), 0.25, 0.0, true, false],
+		["battery_pack", Vector2(-1.62, 6.04), -0.1, 0.0, true, false],
+		["pc_tower", Vector2(-5.2, 6.6), 1.5708, 0.0, true, false],
+		["tamagotchi", Vector2(-5.2, 6.12), 0.1, 0.0, true, false],
+		["cassette_tape", Vector2(-5.2, 5.76), -0.2, 0.0, true, false],
+		["donut_box", Vector2(-8.0, 6.58), 0.1, 0.0, true, false],
+		["game_cartridge", Vector2(-8.0, 6.14), -0.15, 0.0, true, false],
+		["battery_pack", Vector2(-8.0, 5.78), 0.2, 0.0, true, false],
+		["playdebt_console", Vector2(1.2, 6.56), 0.1, 0.0, true, false],
+		["trial_cd", Vector2(1.2, 6.12), -0.2, 0.0, true, false],
+		["floppy_disk", Vector2(1.2, 5.76), 0.15, 0.0, true, false],
+		["donut_box", Vector2(4.0, 6.56), -0.1, 0.0, true, false],
+		["game_cartridge", Vector2(4.0, 6.12), 0.2, 0.0, true, false],
+		["tamagotchi", Vector2(4.0, 5.76), -0.15, 0.0, true, false],
+		["penny_coin", Vector2(7.46, 6.8), 0.0, 0.0, true, false],
+		["cassette_tape", Vector2(8.14, 6.8), 0.15, 0.0, true, false],
 
 		# --- Zone 1 Floor Trails & Clutter ---
-		["sneaker", Vector2(-7.35, 10.75), 0.28, 0.0],
-		["sneaker", Vector2(-6.70, 10.85), -0.18, 0.0],
-		["rent_bill", Vector2(-5.85, 10.65), 0.15, 0.0],
-		["rent_bill", Vector2(-5.30, 10.82), -0.22, 0.0],
-		["magazine_pile", Vector2(-6.00, 10.25), 0.12, 0.0],
-		["textbook", Vector2(-8.60, 10.85), 0.08, 0.0],
-		# Trail straight from spawn (-6.0, 9.4) up the Skateboard ramp (z=7.21)
-		["penny_coin", Vector2(-6.00, 8.75), 0.0, 0.0],
-		["paperclip_pile", Vector2(-6.20, 8.38), -0.25, 0.0],
-		["tamagotchi", Vector2(-5.80, 8.38), 0.2, 0.0],
-		["battery_pack", Vector2(-6.00, 8.00), 0.4, 0.0],
-		["cassette_tape", Vector2(-6.22, 7.64), 0.15, 0.0],
-		["game_cartridge", Vector2(-5.78, 7.64), -0.3, 0.0],
-		# Trail east from Gaming Island toward Galley Kitchen Gate 1 (x = 1.5)
-		["penny_coin", Vector2(-2.50, 5.80), 0.1, 0.0],
-		["sticky_note", Vector2(-1.90, 5.80), -0.2, 0.0],
-		["floppy_disk", Vector2(-1.30, 5.80), 0.3, 0.0],
-		["trial_cd", Vector2(-0.70, 5.80), -0.1, 0.0],
-		["magazine_pile", Vector2(-0.05, 5.80), 0.15, 0.0],
-		["soda_can", Vector2(0.65, 5.80), 0.0, 0.0],
-		# Room floor scatter
-		["magazine_pile", Vector2(-3.30, 10.05), 0.2, 0.0],
-		["vhs_tape", Vector2(-2.55, 10.05), -0.15, 0.0],
-		["soda_can", Vector2(-1.90, 10.12), 0.0, 0.0],
-		["textbook", Vector2(-0.85, 10.55), 0.18, 0.0],
-		["trash_bin", Vector2(-10.35, 4.55), 0.2, 0.0],
-		["trash_bin", Vector2(-0.40, 2.10), -0.15, 0.0],
-		["sneaker", Vector2(-10.20, 6.95), 0.3, 0.0],
-		["textbook", Vector2(-10.20, 3.15), 0.1, 0.0],
-		["vhs_tape", Vector2(-1.60, 3.55), 0.1, 0.0],
-		["ramen_cup", Vector2(-2.20, 7.45), 0.0, 0.0],
-		["soda_can", Vector2(-1.75, 7.70), 0.5, 0.0],
-		["vhs_tape", Vector2(-8.60, 8.65), -0.1, 0.0],
-		["textbook", Vector2(-3.40, 8.60), 0.4, 0.0],
-		["magazine_pile", Vector2(-1.60, 1.45), 0.15, 0.0],
-		["vhs_tape", Vector2(-6.00, 0.95), -0.15, 0.0],
+		["penny_coin", Vector2(-7.1, 8.4), 0.0, 0.0, false, false],
+		["battery_pack", Vector2(-6.4, 8.3), 0.2, 0.0, false, false],
+		["tamagotchi", Vector2(-5.65, 8.2), -0.15, 0.0, false, false],
+		["cassette_tape", Vector2(-4.9, 8.15), 0.1, 0.0, false, false],
+		["floppy_disk", Vector2(-4.1, 8.1), -0.2, 0.0, false, false],
+		["game_cartridge", Vector2(-3.2, 8.1), 0.15, 0.0, false, false],
+		["sneaker", Vector2(-8.6, 9.8), 0.25, 0.0, false, false],
+		["sneaker", Vector2(-7.9, 9.9), -0.18, 0.0, false, false],
+		["rent_bill", Vector2(-6.8, 9.6), 0.15, 0.0, false, false],
+		["magazine_pile", Vector2(-5.6, 9.5), -0.1, 0.0, false, false],
+		["textbook", Vector2(-4.4, 9.6), 0.2, 0.0, false, false],
+		["soda_can", Vector2(1.6, 9.2), 0.0, 0.0, false, false],
+		["ramen_cup", Vector2(2.3, 9.2), 0.2, 0.0, false, false],
+		["vhs_tape", Vector2(3.1, 9.2), -0.15, 0.0, false, false],
+		["magazine_pile", Vector2(4.1, 9.2), 0.1, 0.0, false, false],
+		["trash_bin", Vector2(-9.5, 3.2), 0.15, 0.0, false, false],
+		["trash_bin", Vector2(0.4, 3.2), -0.1, 0.0, false, false],
+		["textbook", Vector2(-5.2, 3.4), 0.2, 0.0, false, false],
+		["sneaker", Vector2(-8.0, 3.4), -0.25, 0.0, false, false],
+		["penny_coin", Vector2(5.8, 5.4), 0.0, 0.0, false, false],
+		["cassette_tape", Vector2(5.85, 4.7), 0.2, 0.0, false, false],
+		["soda_can", Vector2(5.95, 4.0), -0.1, 0.0, false, false],
+		["ramen_cup", Vector2(6.0, 3.3), 0.15, 0.0, false, false],
 
-		# --- Zone 2 Elevated: Rolling Butcher-Block Kitchen Island (0.86) + Linked Counters (0.86), Dining (0.72), Breakfast Table (0.42), Bookshelf ---
-		# Butcher-Block Island (7.40, 5.80, x:6.55..8.25, z:5.125..6.475, h=0.86)
-		["donut_box", Vector2(7.12, 5.56), 0.1, 0.86],
-		["ramen_cup", Vector2(7.86, 5.50), 0.2, 0.86],
-		["coffee_mug", Vector2(7.90, 6.08), -0.3, 0.86],
-		["soda_can", Vector2(6.92, 6.14), 0.0, 0.86],
-		["playdebt_console", Vector2(7.40, 6.12), 0.15, 0.86],
-		# East Kitchen Counter (11.40, 5.80, yaw:-PI/2, x:10.97..11.83, z:4.60..7.00, h=0.86)
-		["microwave", Vector2(11.40, 5.05), -PI * 0.5, 0.86],
-		["donut_box", Vector2(11.35, 5.75), 0.2, 0.86],
-		["coffee_mug", Vector2(11.35, 6.20), -0.3, 0.86],
-		["soda_can", Vector2(11.35, 6.65), 0.0, 0.86],
-		# South-East Kitchen Counter (9.20, 11.40, x:8.00..10.40, z:10.97..11.83, h=0.86)
-		["printer_inkjet", Vector2(9.75, 11.40), PI, 0.86],
-		["desk_lamp", Vector2(8.55, 11.40), PI, 0.86],
-		["ramen_cup", Vector2(9.15, 11.25), 0.2, 0.86],
-		# Breakfast Dining Table (7.40, 8.30, x:6.77..8.03, z:7.67..8.93, h=0.72)
-		["pizza_box", Vector2(7.36, 8.30), 0.15, 0.72],
-		["soda_can", Vector2(6.96, 7.94), 0.0, 0.72],
-		["coffee_mug", Vector2(7.80, 8.64), -0.4, 0.72],
-		["ramen_cup", Vector2(7.80, 7.94), 0.2, 0.72],
-		# North Kitchen Coffee Table (7.40, 3.30, x:6.70..8.10, z:2.89..3.71, h=0.42)
-		["donut_box", Vector2(7.12, 3.30), 0.12, 0.42],
-		["ramen_cup", Vector2(7.72, 3.48), 0.0, 0.42],
-		["soda_can", Vector2(7.88, 3.12), 0.2, 0.42],
-		["rent_bill", Vector2(7.56, 3.12), -0.25, 0.42],
-		# Kitchen Bookshelf (3.60, 0.65)
-		["ramen_cup", Vector2(3.20, 0.65), 0.1, 0.65],
-		["coffee_mug", Vector2(3.60, 0.65), -0.2, 0.65],
-		["soda_can", Vector2(4.00, 0.65), 0.2, 1.05],
-		["cassette_tape", Vector2(3.40, 0.65), 0.0, 1.05],
+		# --- Zone 2 Elevated: NE Galley Kitchenette Island (0.86), Counters (0.86), Dining (0.72), Bookshelf ---
+		["donut_box", Vector2(6.2, -3.88), 0.1, 0.86, false, false],
+		["ramen_cup", Vector2(6.96, -3.88), 0.2, 0.86, false, false],
+		["coffee_mug", Vector2(7.02, -3.32), -0.3, 0.86, false, false],
+		["soda_can", Vector2(6.16, -3.3), 0.0, 0.86, false, false],
+		["playdebt_console", Vector2(6.6, -3.32), 0.15, 0.86, false, false],
+		["microwave", Vector2(9.9, -4.35), -1.5708, 0.86, false, false],
+		["donut_box", Vector2(9.9, -3.65), 0.2, 0.86, false, false],
+		["coffee_mug", Vector2(9.9, -3.15), -0.3, 0.86, false, false],
+		["soda_can", Vector2(9.9, -2.75), 0.0, 0.86, false, false],
+		["microwave", Vector2(5.92, -9.9), 0.0, 0.86, false, false],
+		["ramen_cup", Vector2(6.65, -9.9), 0.2, 0.86, false, false],
+		["desk_lamp", Vector2(7.32, -9.9), -0.1, 0.86, false, false],
+		["pizza_box", Vector2(6.6, -6.9), 0.12, 0.72, false, false],
+		["soda_can", Vector2(6.22, -7.24), 0.0, 0.72, false, false],
+		["coffee_mug", Vector2(6.98, -6.56), -0.4, 0.72, false, false],
+		["ramen_cup", Vector2(6.98, -7.24), 0.2, 0.72, false, false],
+		# Kitchen Bookshelf (shelf_host = true!)
+		["ramen_cup", Vector2(3.15, -0.8), 0.1, 0.65, false, true],
+		["coffee_mug", Vector2(3.15, -0.4), -0.2, 0.65, false, true],
+		["soda_can", Vector2(3.15, 0.0), 0.2, 0.65, false, true],
+		["cassette_tape", Vector2(3.15, -0.6), 0.0, 1.05, false, true],
+		["trial_cd", Vector2(3.15, -0.2), -0.15, 1.05, false, true],
+		# Under Dining Table (under_host = true!)
+		["donut_box", Vector2(6.34, -6.9), 0.15, 0.0, true, false],
+		["cassette_tape", Vector2(6.86, -6.72), -0.2, 0.0, true, false],
+		["tamagotchi", Vector2(6.86, -7.12), 0.1, 0.0, true, false],
+		# Zone 2 Floor Clutter
+		["soda_can", Vector2(5.8, 0.8), 0.0, 0.0, false, false],
+		["ramen_cup", Vector2(6.4, 0.6), 0.2, 0.0, false, false],
+		["magazine_pile", Vector2(7.4, 0.7), -0.15, 0.0, false, false],
+		["trash_bin", Vector2(9.5, -0.8), 0.1, 0.0, false, false],
+		["cardboard_box", Vector2(9.5, -8.6), -0.1, 0.0, false, false],
+		["crt_monitor", Vector2(4.1, -9.3), 0.2, 0.0, false, false],
+		["pizza_box", Vector2(4.1, -6.4), -0.15, 0.0, false, false],
+		["pc_tower", Vector2(9.5, -1.6), -PI * 0.5, 0.0, false, false],
+		["boombox", Vector2(4.1, -2.6), 0.3, 0.0, false, false],
 
-		# --- Zone 2 Secret UNDER-FURNITURE Stashes (`under_host = true`, `surface_y = 0.0`) ---
-		# Under Breakfast Dining Table (7.40, 8.30, under_clearance: 0.64)
-		["shopping_basket", Vector2(7.08, 8.30), 0.2, 0.0, true],
-		["donut_box", Vector2(7.72, 8.30), -0.15, 0.0, true],
-		["cassette_tape", Vector2(7.40, 8.66), 0.1, 0.0, true],
-		# Under North Kitchen Coffee Table (7.40, 3.30, under_clearance: 0.34)
-		["paperclip_pile", Vector2(7.10, 3.30), 0.2, 0.0, true],
-		["tamagotchi", Vector2(7.70, 3.30), -0.15, 0.0, true],
+		# --- Zone 3 Elevated: NW Bedroom Loft 138cm Loft Bed Summit, Desks, Coffee Table, TV Console & Bookshelves ---
+		# 90s College Loft Bed Rooftop (-7.4, -6.0, h=1.38!)
+		["lava_lamp", Vector2(-8.14, -6.3), 0.1, 1.38, false, false],
+		["playdebt_console", Vector2(-7.4, -6.3), 0.0, 1.38, false, false],
+		["donut_box", Vector2(-6.66, -6.3), -0.15, 1.38, false, false],
+		["tamagotchi", Vector2(-8.06, -5.7), 0.25, 1.38, false, false],
+		["game_cartridge", Vector2(-7.4, -5.7), 0.0, 1.38, false, false],
+		["cassette_tape", Vector2(-6.74, -5.7), -0.2, 1.38, false, false],
+		# NW Study Desk #1 (-7.4, -2.8, h=0.76)
+		["crt_monitor", Vector2(-7.76, -2.86), 0.0, 0.76, false, false],
+		["keyboard_90s", Vector2(-7.18, -2.68), 0.0, 0.76, false, false],
+		["desk_lamp", Vector2(-6.84, -2.98), 0.2, 0.76, false, false],
+		["coffee_mug", Vector2(-7.96, -2.6), -0.2, 0.76, false, false],
+		# NW Study Desk #2 (-7.4, 0.4, h=0.76)
+		["boombox", Vector2(-7.74, 0.4), 0.1, 0.76, false, false],
+		["vhs_tape", Vector2(-7.06, 0.58), -0.15, 0.76, false, false],
+		["ramen_cup", Vector2(-7.02, 0.22), 0.0, 0.76, false, false],
+		# Bedroom Coffee Table (-1.6, -6.2, h=0.42)
+		["playdebt_console", Vector2(-1.6, -6.2), 0.0, 0.42, false, false],
+		["game_cartridge", Vector2(-2.04, -6.08), 0.2, 0.42, false, false],
+		["soda_can", Vector2(-1.16, -6.08), 0.0, 0.42, false, false],
+		["trial_cd", Vector2(-1.2, -6.4), -0.3, 0.42, false, false],
+		# Bedroom TV Console (-1.6, -8.8, h=0.56)
+		["boombox", Vector2(-1.6, -8.8), 0.0, 0.56, false, false],
+		["vhs_tape", Vector2(-2.04, -8.8), 0.2, 0.56, false, false],
+		["lava_lamp", Vector2(-1.16, -8.8), -0.15, 0.56, false, false],
+		# Bedroom Bookshelves (shelf_host = true!)
+		["vhs_tape", Vector2(-10.1, -6.0), 0.1, 0.65, false, true],
+		["magazine_pile", Vector2(-10.1, -5.6), -0.1, 0.65, false, true],
+		["trial_cd", Vector2(-10.1, -5.2), 0.2, 0.65, false, true],
+		["cassette_tape", Vector2(-10.1, -5.8), 0.0, 1.05, false, true],
+		["tamagotchi", Vector2(-10.1, -5.4), -0.2, 1.05, false, true],
+		["vhs_tape", Vector2(-4.8, -10.1), -0.1, 0.65, false, true],
+		["soda_can", Vector2(-4.4, -10.1), 0.0, 0.65, false, true],
+		["coffee_mug", Vector2(-4.0, -10.1), 0.3, 0.65, false, true],
+		["game_cartridge", Vector2(-4.4, -10.1), 0.1, 1.05, false, true],
 
-		# --- Zone 2 Floor Trail & Clutter ---
-		["penny_coin", Vector2(2.55, 5.80), 0.0, 0.0],
-		["soda_can", Vector2(3.20, 5.80), 0.2, 0.0],
-		["magazine_pile", Vector2(3.90, 5.80), -0.15, 0.0],
-		["trash_bin", Vector2(10.45, 3.80), 0.15, 0.0],
-		["trash_bin", Vector2(7.20, 11.20), -0.2, 0.0],
-		["shopping_basket", Vector2(3.40, 7.80), 0.25, 0.0],
-		["ramen_cup", Vector2(4.10, 7.80), -0.2, 0.0],
-		["pizza_box", Vector2(9.60, 8.60), 0.15, 0.0],
-		["soda_can", Vector2(10.60, 9.20), 0.0, 0.0],
-		["cardboard_box", Vector2(10.60, 2.60), -PI * 0.5, 0.0],
-		["crt_monitor", Vector2(8.80, 1.60), -0.2, 0.0],
-		["cardboard_box", Vector2(2.85, 10.65), 0.0, 0.0],
-		["keyboard_90s", Vector2(4.40, 10.40), PI * 0.5, 0.0],
-		["pc_tower", Vector2(9.80, 7.50), -PI * 0.5, 0.0],
+		# --- Zone 3 Secret UNDER-FURNITURE Stashes (under_host = true!) ---
+		["pc_tower", Vector2(-8.02, -6.24), 0.1, 0.0, true, false],
+		["lava_lamp", Vector2(-6.76, -6.24), -0.1, 0.0, true, false],
+		["donut_box", Vector2(-7.4, -6.28), 0.08, 0.0, true, false],
+		["game_cartridge", Vector2(-7.96, -5.7), 0.2, 0.0, true, false],
+		["tamagotchi", Vector2(-7.4, -5.7), -0.15, 0.0, true, false],
+		["cassette_tape", Vector2(-6.84, -5.7), 0.12, 0.0, true, false],
+		["pc_tower", Vector2(-7.76, -2.8), 0.0, 0.0, true, false],
+		["donut_box", Vector2(-7.04, -2.8), 0.1, 0.0, true, false],
+		["playdebt_console", Vector2(-7.74, 0.4), 0.1, 0.0, true, false],
+		["game_cartridge", Vector2(-7.06, 0.4), -0.15, 0.0, true, false],
+		["penny_coin", Vector2(-1.94, -6.2), 0.0, 0.0, true, false],
+		["tamagotchi", Vector2(-1.26, -6.2), 0.2, 0.0, true, false],
 
-		# --- Zone 3 Elevated: 138cm Loft Bed Summit + Lounge Sky-Loop + East Drafting Table + Desks + Bookshelves ---
-		# 90s College Loft Bed Rooftop (-9.00, -4.60, x:-10.10..-7.90, z:-5.25..-3.95, h=1.38!)
-		["lava_lamp", Vector2(-9.76, -4.90), 0.1, 1.38],
-		["playdebt_console", Vector2(-9.00, -4.90), 0.0, 1.38],
-		["donut_box", Vector2(-8.26, -4.90), -0.15, 1.38],
-		["tamagotchi", Vector2(-9.68, -4.28), 0.25, 1.38],
-		["game_cartridge", Vector2(-9.00, -4.28), 0.0, 1.38],
-		["cassette_tape", Vector2(-8.32, -4.28), -0.2, 1.38],
-		# East Architect Drafting Table (6.62, -4.10, x:5.695..7.545, z:-4.625..-3.575, h=0.88)
-		["printer_inkjet", Vector2(6.12, -4.28), 0.0, 0.88],
-		["desk_lamp", Vector2(7.14, -4.28), -0.2, 0.88],
-		["donut_box", Vector2(6.62, -3.86), 0.1, 0.88],
-		["cassette_tape", Vector2(6.02, -3.82), 0.15, 0.88],
-		["paperclip_pile", Vector2(7.22, -3.82), -0.1, 0.88],
-		# Lounge Coffee Table (4.20, -9.20, h=0.42)
-		["playdebt_console", Vector2(4.20, -9.20), 0.0, 0.42],
-		["game_cartridge", Vector2(3.74, -9.10), 0.2, 0.42],
-		["soda_can", Vector2(4.68, -9.06), 0.0, 0.42],
-		["trial_cd", Vector2(4.62, -9.42), -0.3, 0.42],
-		# Entertainment TV Console (4.20, -11.35, h=0.56)
-		["boombox", Vector2(4.20, -11.35), 0.0, 0.56],
-		["vhs_tape", Vector2(3.74, -11.35), 0.2, 0.56],
-		["lava_lamp", Vector2(4.66, -11.35), -0.15, 0.56],
-		# East Lounge Desk #5 (6.62, -9.20, yaw:-PI/2, x:6.20..7.04, z:-10.00..-8.40, h=0.76)
-		["crt_monitor", Vector2(6.62, -9.58), -PI * 0.5, 0.76],
-		["keyboard_90s", Vector2(6.62, -9.02), -PI * 0.5, 0.76],
-		["desk_lamp", Vector2(6.62, -8.62), 0.3, 0.76],
-		# Overlook Desk #6 (6.62, -6.20, yaw:0, x:5.82..7.42, z:-6.62..-5.78, h=0.76)
-		["boombox", Vector2(6.26, -6.20), 0.1, 0.76],
-		["playdebt_console", Vector2(6.94, -6.20), -0.1, 0.76],
-		["soda_can", Vector2(7.26, -6.02), 0.0, 0.76],
-		# NW Writing Desk #7 (-9.00, -1.60, x:-9.80..-8.20, z:-2.02..-1.18, h=0.76)
-		["crt_monitor", Vector2(-9.14, -1.72), 0.0, 0.76],
-		["keyboard_90s", Vector2(-8.90, -1.36), 0.0, 0.76],
-		["desk_lamp", Vector2(-9.60, -1.55), 0.15, 0.76],
-		["coffee_mug", Vector2(-8.40, -1.50), 0.2, 0.76],
-		# NW Alcove Desk #8 (-5.60, -1.60, x:-6.40..-4.80, z:-2.02..-1.18, h=0.76)
-		["printer_inkjet", Vector2(-5.92, -1.60), 0.0, 0.76],
-		["vhs_tape", Vector2(-5.24, -1.42), 0.2, 0.76],
-		["ramen_cup", Vector2(-5.18, -1.80), -0.1, 0.76],
-		# Zone 3 Bookshelves
-		["vhs_tape", Vector2(-11.58, -5.60), 0.1, 0.65],
-		["magazine_pile", Vector2(-11.58, -5.20), -0.1, 0.65],
-		["trial_cd", Vector2(-11.58, -4.80), 0.2, 1.05],
-		["vhs_tape", Vector2(11.58, -6.00), -0.1, 0.65],
-		["soda_can", Vector2(11.58, -5.60), 0.0, 0.65],
-		["coffee_mug", Vector2(11.58, -5.20), 0.3, 1.05],
-
-		# --- Zone 3 Secret UNDER-FURNITURE Stashes (`under_host = true`, `surface_y = 0.0`) ---
-		# Under 90s College Loft Bed Dorm Cave (-9.00, -4.60, under_clearance: 0.96!)
-		["pc_tower", Vector2(-9.62, -4.85), 0.1, 0.0, true],
-		["lava_lamp", Vector2(-8.36, -4.85), -0.1, 0.0, true],
-		["donut_box", Vector2(-9.00, -4.88), 0.08, 0.0, true],
-		["game_cartridge", Vector2(-9.56, -4.28), 0.2, 0.0, true],
-		["tamagotchi", Vector2(-9.00, -4.28), -0.15, 0.0, true],
-		["cassette_tape", Vector2(-8.44, -4.28), 0.12, 0.0, true],
-		["penny_coin", Vector2(-9.00, -4.56), 0.0, 0.0, true],
-		# Under East Architect Drafting Table (6.62, -4.10, under_clearance: 0.74)
-		["pc_tower", Vector2(6.10, -4.10), 0.0, 0.0, true],
-		["printer_inkjet", Vector2(7.14, -4.10), 0.1, 0.0, true],
-		["lava_lamp", Vector2(6.62, -4.34), -0.1, 0.0, true],
-		["game_cartridge", Vector2(6.62, -3.86), 0.2, 0.0, true],
-		["cassette_tape", Vector2(6.62, -4.10), -0.2, 0.0, true],
-
-		# --- Zone 3 Floor Vignettes & Climax Futons ---
-		["magazine_pile", Vector2(2.20, -7.50), 0.18, 0.0],
-		["ramen_cup", Vector2(5.65, -10.45), -0.15, 0.0],
-		["vhs_tape", Vector2(2.80, -10.45), 0.12, 0.0],
-		["trash_bin", Vector2(7.90, -7.60), -0.2, 0.0],
-		["trash_bin", Vector2(-10.60, -2.80), 0.1, 0.0],
-		["office_chair", Vector2(-6.80, -6.20), PI, 0.0],
-		["futon_bed", Vector2(-8.4, -8.8), 0.0, 0.0],
-		["nightstand", Vector2(-10.4, -8.8), 0.0, 0.0],
-		["nightstand", Vector2(-6.4, -8.8), 0.0, 0.0],
-		["sneaker", Vector2(-8.8, -7.2), 0.25, 0.0],
-		["sneaker", Vector2(-8.1, -7.2), -0.2, 0.0],
-		["crt_tv", Vector2(-5.4, -7.4), PI * 0.5, 0.0],
-		["crt_tv", Vector2(1.4, -11.0), 0.0, 0.0],
-		["crt_tv", Vector2(7.4, -11.0), 0.0, 0.0],
-		["nightstand", Vector2(0.0, -10.8), 0.0, 0.0],
-		["nightstand", Vector2(9.8, -11.2), 0.0, 0.0],
-		["futon_bed", Vector2(9.8, -8.8), -PI * 0.5, 0.0],
-		["crt_tv", Vector2(10.2, -2.4), -PI * 0.5, 0.0],
-		["nightstand", Vector2(8.2, -1.8), 0.0, 0.0],
-		["magazine_pile", Vector2(-4.6, -8.6), 0.2, 0.0],
-		["pizza_box", Vector2(9.4, -5.6), -0.2, 0.0],
+		# --- Zone 3 Floor Vignettes & Climax $2,400/mo Futons ---
+		["futon_bed", Vector2(-7.6, -9.1), 0.0, 0.0, false, false],
+		["futon_bed", Vector2(-1.4, -0.4), 0.0, 0.0, false, false],
+		["nightstand", Vector2(-5.4, -8.6), 0.0, 0.0, false, false],
+		["nightstand", Vector2(0.6, -9.4), 0.0, 0.0, false, false],
+		["nightstand", Vector2(-3.25, 0.8), 0.0, 0.0, false, false],
+		["nightstand", Vector2(1.1, 0.8), 0.0, 0.0, false, false],
+		["crt_tv", Vector2(-9.4, -1.6), PI * 0.5, 0.0, false, false],
+		["crt_tv", Vector2(0.6, -7.8), -PI * 0.5, 0.0, false, false],
+		["crt_tv", Vector2(-4.2, -6.4), 0.0, 0.0, false, false],
+		["trash_bin", Vector2(-9.5, 0.8), 0.1, 0.0, false, false],
+		["sneaker", Vector2(-5.4, -7.0), 0.25, 0.0, false, false],
+		["sneaker", Vector2(-4.8, -7.0), -0.2, 0.0, false, false],
+		["pizza_box", Vector2(0.4, -5.8), 0.15, 0.0, false, false],
+		["boombox", Vector2(0.8, -4.4), -0.2, 0.0, false, false],
 	]
 	for fp in fixed:
 		var id: String = fp[0]
@@ -994,36 +965,47 @@ func populate_props(seed_val: int = 1995) -> Array[PickupProp]:
 		var yaw: float = fp[2]
 		var is_under: bool = fp.size() > 4 and bool(fp[4])
 		var sy: float = 0.0 if is_under else float(fp[3])
-		var prop := _spawn_one(id, xz, yaw, sy, is_under)
+		var is_shelf: bool = fp.size() > 5 and bool(fp[5])
+		# Auto-detect shelf_host if a fixed prop is placed inside a bookshelf or vhs_shelf footprint
+		if not is_shelf and not is_under and sy > 0.05:
+			for sh in _shelf_hosts:
+				var pdx := xz.x - float(sh["x"])
+				var pdz := xz.y - float(sh["z"])
+				var plx := pdx * float(sh["cos_y"]) - pdz * float(sh["sin_y"])
+				var plz := pdx * float(sh["sin_y"]) + pdz * float(sh["cos_y"])
+				if absf(plx) <= float(sh["half_w"]) + 0.15 and absf(plz) <= float(sh["half_d"]) + 0.15:
+					is_shelf = true
+					break
+		var prop := _spawn_one(id, xz, yaw, sy, is_under, is_shelf)
 		spawned.append(prop)
 		if sy < 0.05:
 			occupied.append(Vector3(xz.x, xz.y, prop.collider_radius + (0.12 if is_under else 0.18)))
 
-	# 3. Dense Lived-In Zone-Scoped Clusters tuned for Sprint 5 pacing (12 -> 65 cm Quota, 95 cm S-Rank, 210s)
+	# 3. Studio '95 Zone-Scoped Clusters tuned for Sprint 6 pacing (12 -> 58 cm Quota, 88 cm S-Rank, 210s)
 	var zones := [
-		# Zone 1: Entryway & Gaming Study Island perimeter micro scatter (145 items)
-		[Vector4(-10.8, 0.6, 1.0, 10.6), [
-			["penny_coin", 12], ["paperclip_pile", 11], ["tamagotchi", 9], ["battery_pack", 9],
-			["sticky_note", 11], ["cassette_tape", 9], ["floppy_disk", 8], ["game_cartridge", 8],
-			["exposure_buck", 8], ["trial_cd", 7], ["mouse_ball", 7], ["coffee_mug", 6],
-			["stapler", 6], ["soda_can", 6], ["ramen_cup", 5], ["magazine_pile", 5],
-			["desk_phone", 3], ["rent_bill", 4], ["donut_box", 4], ["vhs_tape", 4],
-			["desk_lamp", 2], ["sneaker", 2],
+		# Zone 1: South Hardwood Living Lounge
+		[Vector4(-9.8, 9.8, 2.8, 9.8), [
+			["penny_coin", 14], ["tamagotchi", 11], ["battery_pack", 11], ["cassette_tape", 11],
+			["floppy_disk", 10], ["game_cartridge", 10], ["trial_cd", 9], ["mouse_ball", 8],
+			["coffee_mug", 8], ["soda_can", 8], ["ramen_cup", 8], ["magazine_pile", 6],
+			["rent_bill", 6], ["donut_box", 5], ["vhs_tape", 6], ["desk_lamp", 3],
+			["sneaker", 4], ["textbook", 4], ["lava_lamp", 4], ["keyboard_90s", 3],
+			["playdebt_console", 3], ["pizza_box", 3],
 		]],
-		# Zone 2: Galley Kitchenette scatter (68 items)
-		[Vector4(2.4, 10.4, 1.4, 10.4), [
-			["penny_coin", 5], ["paperclip_pile", 5], ["cassette_tape", 4], ["soda_can", 7],
-			["ramen_cup", 7], ["coffee_mug", 6], ["donut_box", 5], ["magazine_pile", 5],
-			["rent_bill", 4], ["shopping_basket", 4], ["pizza_box", 3], ["trash_bin", 3],
-			["cardboard_box", 3], ["printer_inkjet", 2], ["crt_monitor", 2], ["playdebt_console", 3],
+		# Zone 2: NE Galley Kitchenette
+		[Vector4(3.2, 9.8, -9.6, 1.2), [
+			["penny_coin", 6], ["cassette_tape", 5], ["soda_can", 8], ["ramen_cup", 8],
+			["coffee_mug", 7], ["donut_box", 6], ["magazine_pile", 5], ["rent_bill", 4],
+			["pizza_box", 5], ["trash_bin", 4], ["cardboard_box", 4], ["crt_monitor", 3],
+			["microwave", 3], ["playdebt_console", 3],
 		]],
-		# Zone 3: Loft Alcove & Lounge Sky-Loop
-		[Vector4(-10.4, 10.4, -10.4, -1.6), [
-			["tamagotchi", 4], ["cassette_tape", 4], ["game_cartridge", 4], ["magazine_pile", 5],
-			["vhs_tape", 5], ["soda_can", 4], ["donut_box", 4], ["desk_lamp", 3],
-			["lava_lamp", 4], ["pc_tower", 3], ["printer_inkjet", 3], ["pizza_box", 3],
-			["cardboard_box", 3], ["crt_monitor", 3], ["microwave", 4], ["boombox", 4],
-			["office_chair", 5], ["water_cooler", 2], ["crt_tv", 2], ["nightstand", 2],
+		# Zone 3: NW Carpeted Bedroom Loft
+		[Vector4(-9.8, 1.8, -9.6, 1.2), [
+			["tamagotchi", 5], ["cassette_tape", 5], ["game_cartridge", 5], ["magazine_pile", 5],
+			["vhs_tape", 6], ["soda_can", 5], ["donut_box", 4], ["desk_lamp", 4],
+			["lava_lamp", 5], ["pc_tower", 4], ["pizza_box", 4], ["cardboard_box", 4],
+			["crt_monitor", 4], ["microwave", 3], ["boombox", 4], ["crt_tv", 3],
+			["nightstand", 3],
 		]],
 	]
 	for z in zones:
@@ -1036,7 +1018,7 @@ func populate_props(seed_val: int = 1995) -> Array[PickupProp]:
 				for _a in range(36):
 					var p := Vector2(rng.randf_range(b.x, b.y), rng.randf_range(b.z, b.w))
 					if _is_spot_clear(p, rad + 0.10, occupied):
-						var prop := _spawn_one(id, p, rng.randf_range(0.0, TAU), 0.0)
+						var prop := _spawn_one(id, p, rng.randf_range(0.0, TAU), 0.0, false, false)
 						spawned.append(prop)
 						occupied.append(Vector3(p.x, p.y, rad + 0.10))
 						break
@@ -1086,12 +1068,25 @@ func _is_spot_clear(pos: Vector2, rad: float, occupied: Array[Vector3]) -> bool:
 	return true
 
 
-func _spawn_one(id: String, xz: Vector2, yaw: float, surface_y: float = 0.0, under_host: bool = false) -> PickupProp:
+func _spawn_one(
+	id: String,
+	xz: Vector2,
+	yaw: float,
+	surface_y: float = 0.0,
+	under_host: bool = false,
+	shelf_host: bool = false
+) -> PickupProp:
 	var prop := PickupProp.new()
 	prop.setup(id)
 	prop.position = Vector3(xz.x, surface_y + prop.y_offset, xz.y)
 	prop.rotation.y = yaw
+	prop.surface_y = surface_y
+	prop.under_host = under_host
+	prop.shelf_host = shelf_host
+	prop.wall_limit = ROOM_HALF - 0.65
 	if under_host:
 		prop.set_meta("under_host", true)
+	if shelf_host:
+		prop.set_meta("shelf_host", true)
 	props_root.add_child(prop)
 	return prop

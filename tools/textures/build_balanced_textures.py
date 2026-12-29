@@ -4491,6 +4491,747 @@ def make_mall_kiosk() -> Image.Image:
     return img
 
 
+def make_escalator() -> Image.Image:
+    """90s Mall architectural escalator 4-quadrant atlas (64x64, 2px bleed-safe margins).
+    TL (x=0..31, y=0..31): Ribbed brushed-steel step treads w/ bright 90s safety-yellow edge stripes.
+    TR (x=32..63, y=0..31): Smoked teal-tinted glass balustrade w/ diagonal skylight reflections & chrome clamping rails.
+    BL (x=0..31, y=32..63): Brushed stainless-steel side skirt/truss w/ seams, dark kick-plate & teal neon accent.
+    BR (x=32..63, y=32..63): Chunky matte-black molded rubber moving handrail w/ glossy center specular & ribbed edges.
+    """
+    img = Image.new("RGB", (64, 64), (156, 164, 174))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Ribbed brushed-steel step treads + unmistakable safety-yellow borders
+    for y in range(32):
+        for x in range(32):
+            rib = x % 3
+            sheen = int(math.sin((y / 31.0) * math.pi) * 8)
+            in_y_border = (y <= 4) or (y >= 27)
+            in_x_border = (x <= 3) or (x >= 28)
+            if in_y_border or in_x_border:
+                # 90s safety-yellow edge demarcation stripe (248, 208, 44) w/ subtle molded tread cleats
+                if (y in (4, 27) and 4 <= x <= 27) or (x in (3, 28) and 4 <= y <= 27):
+                    # Crisp dark paint-edge groove where yellow meets brushed steel
+                    px[x, y] = (176, 142, 26)
+                elif rib == 0:
+                    px[x, y] = (224, 184, 34)
+                elif rib == 2:
+                    px[x, y] = (255, 224, 76)
+                else:
+                    px[x, y] = (248, 208, 44)
+            else:
+                # Brushed-steel step grooves (116,124,136) / (156,164,174) / (196,204,214)
+                brush = ((x * 5 + y * 13) % 3 - 1) * 3
+                if y in (5, 26):
+                    # Subtle recessed edge shadow beside yellow strip
+                    base = (104, 112, 124) if rib == 0 else (136, 144, 154)
+                elif rib == 0:
+                    base = (116, 124, 136)
+                elif rib == 1:
+                    base = (156, 164, 174)
+                else:
+                    base = (196, 204, 214)
+                px[x, y] = (
+                    _clamp8(base[0] + sheen + brush),
+                    _clamp8(base[1] + sheen + brush),
+                    _clamp8(base[2] + sheen + brush),
+                )
+
+    # TR (x=32..63, y=0..31): Smoked teal-tinted glass balustrade + chrome top/bottom clamping rails
+    for y in range(32):
+        for x in range(32, 64):
+            lx = x - 32
+            if y <= 4:
+                # Top brushed chrome clamping rail (bleed-safe y=0..1)
+                brush = ((lx * 7 + y * 3) % 3 - 1) * 4
+                if y == 2:
+                    r, g, b = 216 + brush, 224 + brush, 232 + brush
+                elif y == 4:
+                    r, g, b = 94, 108, 118
+                else:
+                    r, g, b = 174 + brush, 184 + brush, 194 + brush
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+            elif y >= 27:
+                # Bottom brushed chrome clamping rail (bleed-safe y=30..31)
+                brush = ((lx * 7 + y * 3) % 3 - 1) * 4
+                if y == 27:
+                    r, g, b = 94, 108, 118
+                elif y == 28:
+                    r, g, b = 214 + brush, 222 + brush, 230 + brush
+                else:
+                    r, g, b = 174 + brush, 184 + brush, 194 + brush
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+            else:
+                # Smoked teal glass panel (66, 152, 162) w/ diagonal bright skylight reflections
+                grad = int(((26 - y) / 21.0) * 14) - 6
+                r, g, b = 66 + grad, 152 + grad, 162 + grad
+                diag = lx + y
+                if diag in (26, 27):
+                    r, g, b = 188, 248, 252
+                elif diag in (24, 25, 28, 29):
+                    r, g, b = 138, 224, 232
+                elif diag == 36:
+                    r, g, b = 174, 240, 246
+                elif diag in (35, 37):
+                    r, g, b = 128, 214, 224
+                elif diag == 14:
+                    r, g, b = 114, 198, 208
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BL (x=0..31, y=32..63): Brushed stainless-steel side skirt, seams, teal neon accent & dark kick-plate
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32):
+            if ly <= 21:
+                # Brushed stainless-steel truss & side skirt panel (166, 174, 182)
+                brush = ((x * 3 + ly * 19) % 5 - 2) * 3
+                sheen = int(math.sin((ly / 21.0) * math.pi) * 10)
+                r, g, b = 166 + brush + sheen, 174 + brush + sheen, 182 + brush + sheen
+                if ly == 11:
+                    r, g, b = 118, 126, 136
+                elif ly == 12:
+                    r, g, b = 198, 206, 214
+                elif x == 15:
+                    r, g, b = 122, 130, 140
+                elif x == 16:
+                    r, g, b = 196, 204, 212
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+            elif ly == 22:
+                # Soft teal under-skirt neon upper halo
+                px[x, y] = (78, 194, 198)
+            elif ly == 23:
+                # Bright thin teal neon under-skirt accent line
+                px[x, y] = (122, 246, 244)
+            elif ly == 24:
+                # Lower teal neon spill into kick-plate shadow
+                px[x, y] = (54, 152, 160)
+            else:
+                # Dark recessed mechanical kick-plate (bleed-safe y=62..63)
+                scuff = ((x * 11 + ly * 7) % 3 - 1) * 3
+                if ly == 25:
+                    r, g, b = 32, 36, 42
+                elif ly in (27, 28) and (x % 6 in (2, 3, 4)):
+                    # Subtle recessed kick-plate maintenance vents
+                    r, g, b = 36, 40, 48
+                else:
+                    r, g, b = 52 + scuff, 58 + scuff, 66 + scuff
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BR (x=32..63, y=32..63): Chunky matte-black molded rubber moving handrail
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32, 64):
+            lx = x - 32
+            if ly <= 7 or ly >= 24:
+                # Subtle ribbed rubber grip edges (bleed-safe y=32..33 & y=62..63)
+                rib = 5 if (lx % 3 == 0) else (-4 if (lx % 3 == 2) else 0)
+                if ly in (7, 24):
+                    # Molded grip shoulder groove
+                    r, g, b = 20, 23, 28
+                else:
+                    r, g, b = 30 + rib, 34 + rib, 40 + rib
+            else:
+                # Rounded rubber crown w/ crisp glossy specular highlight band along center
+                noise = ((lx * 7 + ly * 11) % 3 - 1) * 2
+                if ly == 15:
+                    r, g, b = 116 + noise, 126 + noise, 142 + noise
+                elif ly in (14, 16, 17):
+                    r, g, b = 88 + noise, 96 + noise, 110 + noise
+                elif ly in (13, 18):
+                    r, g, b = 56 + noise, 62 + noise, 72 + noise
+                elif ly in (11, 12, 19, 20):
+                    r, g, b = 38 + noise, 42 + noise, 50 + noise
+                else:
+                    r, g, b = 32 + noise, 36 + noise, 42 + noise
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    d = ImageDraw.Draw(img)
+    # BL: Recessed panel fastener rivets inset safely from borders
+    for bx, by in ((5, 37), (26, 37), (5, 48), (26, 48)):
+        d.point((bx, by), fill=(104, 112, 122))
+        d.point((bx + 1, by + 1), fill=(202, 210, 218))
+
+    return img
+
+
+def make_mall_balcony() -> Image.Image:
+    """90s Mall 2nd-floor balcony & mezzanine 4-quadrant atlas (64x64, 2px bleed-safe margins).
+    TL (x=0..31, y=0..31): Sunlit cream & mint terrazzo mezzanine deck tile w/ 16px brass inlay border.
+    TR (x=32..63, y=0..31): Pastel-teal & hot-coral neon mall fascia w/ art-deco chevron trim.
+    BL (x=0..31, y=32..63): Fluted sunlit cream-stone terrazzo column w/ pastel-teal collar & brass trim.
+    BR (x=32..63, y=32..63): Polished 1990s mall architectural brass railing & trim strip.
+    """
+    img = Image.new("RGB", (64, 64), (216, 210, 196))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Bright sunlit cream & mint terrazzo mezzanine deck tile (calm so props POP!)
+    for y in range(32):
+        for x in range(32):
+            h = (x * 43 + y * 71 + (x ^ y) * 17) % 41
+            if h == 3:
+                # Subtle mint-teal terrazzo stone chip
+                px[x, y] = (112, 178, 172)
+            elif h == 19:
+                # Soft coral terrazzo stone chip
+                px[x, y] = (214, 154, 146)
+            elif h in (11, 29):
+                # Sunlit warm ivory chip
+                px[x, y] = (232, 226, 214)
+            else:
+                n = ((x * 7 + y * 13) % 3 - 1) * 3
+                px[x, y] = (_clamp8(216 + n), _clamp8(210 + n), _clamp8(196 + n))
+
+    # TR (x=32..63, y=0..31): Clean cream/deep-teal mall fascia w/ pastel-teal & coral neon glow halos
+    for y in range(32):
+        for x in range(32, 64):
+            if y <= 5 or y >= 26:
+                # Clean sunlit cream architectural band (bleed-safe y=0..1 & y=30..31)
+                n = ((x * 5 + y * 11) % 3 - 1) * 2
+                if y == 5 or y == 26:
+                    r, g, b = 158, 154, 146
+                else:
+                    r, g, b = 216 + n, 210 + n, 196 + n
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+            else:
+                # Deep mall teal recessed neon channel w/ soft neon bloom
+                r, g, b = 30, 74, 88
+                dt = abs(y - 9.0)
+                if dt < 3.0:
+                    glow = (1.0 - dt / 3.0) * 0.58
+                    r = int(r * (1.0 - glow) + 74 * glow)
+                    g = int(g * (1.0 - glow) + 226 * glow)
+                    b = int(b * (1.0 - glow) + 220 * glow)
+                dc = abs(y - 22.0)
+                if dc < 3.0:
+                    glow = (1.0 - dc / 3.0) * 0.58
+                    r = int(r * (1.0 - glow) + 248 * glow)
+                    g = int(g * (1.0 - glow) + 102 * glow)
+                    b = int(b * (1.0 - glow) + 148 * glow)
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BL (x=0..31, y=32..63): Fluted sunlit cream-stone terrazzo column & coffered soffit
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32):
+            grain = ((x * 9 + ly * 17) % 3 - 1) * 3
+            if ly <= 2 or ly >= 28:
+                # Clean sunlit stone capital/plinth edges (bleed-safe y=32..33 & y=62..63)
+                r, g, b = 204 + grain, 198 + grain, 186 + grain
+            elif ly in (3, 4, 5, 6):
+                # Pastel-teal accent collar band
+                lit = 22 if ly == 4 else (-16 if ly == 6 else 0)
+                r, g, b = 86 + lit, 188 + lit, 184 + lit
+            elif ly in (7, 26):
+                # Subtle brass trim lines
+                r, g, b = 228, 186, 74
+            elif ly in (8, 27):
+                r, g, b = 158, 134, 82
+            else:
+                # Crisp vertical architectural fluting shadows across cream stone
+                flute = x % 4
+                if flute == 0:
+                    r, g, b = 152 + grain, 146 + grain, 136 + grain
+                elif flute == 1:
+                    r, g, b = 228 + grain, 222 + grain, 210 + grain
+                elif flute == 2:
+                    r, g, b = 204 + grain, 198 + grain, 186 + grain
+                else:
+                    r, g, b = 182 + grain, 176 + grain, 164 + grain
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BR (x=32..63, y=32..63): Polished 1990s mall architectural brass railing & trim strip
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32, 64):
+            lx = x - 32
+            polish = ((lx * 3 + ly * 13) % 3 - 1) * 3
+            if ly == 13:
+                # White-gold peak specular glint
+                r, g, b = 255, 248, 206
+            elif ly in (11, 12, 14, 15):
+                # Bright specular highlight stripe (254, 236, 152)
+                r, g, b = 254 + polish, 236 + polish, 152 + polish
+            elif ly in (22, 23, 24, 25, 26):
+                # Warm brass shadow band (164, 122, 34)
+                r, g, b = 164 + polish, 122 + polish, 34 + polish
+            elif ly in (0, 1, 2, 3, 28, 29, 30, 31):
+                # Bleed-safe warm gleaming brass outer strips
+                r, g, b = 204 + polish, 162 + polish, 58 + polish
+            else:
+                # Gleaming gold-brass base (228, 186, 74)
+                r, g, b = 228 + polish, 186 + polish, 74 + polish
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    d = ImageDraw.Draw(img)
+
+    # TL: Crisp 16px geometric brass/tile inlay border (inset 2px for bleed safety!)
+    d.rectangle([2, 2, 29, 29], outline=(196, 168, 98))
+    d.rectangle([3, 3, 28, 28], outline=(234, 226, 204))
+    # 16px sub-tile geometric seams + subtle mint-teal center inlay diamond
+    d.line([(15, 3), (15, 28)], fill=(184, 178, 166))
+    d.line([(3, 15), (28, 15)], fill=(184, 178, 166))
+    d.polygon([(15, 12), (18, 15), (15, 18), (12, 15)], fill=(112, 178, 172), outline=(214, 182, 92))
+
+    # TR: Glowing horizontal pastel-teal & hot-coral neon tubes + art-deco geometric chevron/stepped trim
+    # Pastel-teal neon tube (y=8..10)
+    d.rectangle([32, 8, 63, 10], fill=(74, 226, 220))
+    d.line([(32, 9), (63, 9)], fill=(202, 255, 252))
+    # Hot-coral neon tube (y=21..23)
+    d.rectangle([32, 21, 63, 23], fill=(248, 102, 148))
+    d.line([(32, 22), (63, 22)], fill=(255, 208, 226))
+    # Art-deco geometric chevron/stepped trim (y=13..18)
+    for cx in range(32, 64, 8):
+        d.line([(cx, 17), (cx + 4, 13), (min(63, cx + 8), 17)], fill=(232, 226, 210), width=1)
+        d.line([(cx, 18), (cx + 4, 14), (min(63, cx + 8), 18)], fill=(228, 186, 74), width=1)
+
+    return img
+
+
+def make_mall_planter() -> Image.Image:
+    """90s Mall terrazzo palm planter 4-quadrant atlas (64x64, 2px bleed-safe margins).
+    TL (x=0..31, y=0..31): Smooth sunlit cream-rose terrazzo seating rim top w/ beveled slab seams.
+    TR (x=32..63, y=0..31): Cream-rose terrazzo outer side walls w/ pastel-teal ceramic stripe & dark plinth.
+    BL (x=0..31, y=32..63): Rich dark organic mulch soil w/ peat & woodchip flecks.
+    BR (x=32..63, y=32..63): Bright retro 1990s mall palm green leaves w/ sunlit frond ribs & deep veins.
+    """
+    img = Image.new("RGB", (64, 64), (224, 206, 198))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Smooth sunlit cream-rose terrazzo planter seating rim top
+    for y in range(32):
+        for x in range(32):
+            h = (x * 37 + y * 67 + (x ^ y) * 23) % 39
+            if h in (2, 25):
+                px[x, y] = (224, 146, 154)   # subtle coral-pink chip
+            elif h == 13:
+                px[x, y] = (116, 184, 178)   # subtle mint stone chip
+            elif h in (8, 31):
+                px[x, y] = (242, 232, 224)   # cream highlight chip
+            else:
+                n = ((x * 5 + y * 11) % 3 - 1) * 3
+                px[x, y] = (_clamp8(224 + n), _clamp8(206 + n), _clamp8(198 + n))
+
+    # TR (x=32..63, y=0..31): Cream-rose terrazzo outer side walls + pastel-teal trim stripe + dark plinth
+    for y in range(32):
+        for x in range(32, 64):
+            lx = x - 32
+            if y <= 4:
+                # Upper cream-rose terrazzo lip (bleed-safe y=0..1)
+                n = ((lx * 5 + y * 9) % 3 - 1) * 3
+                px[x, y] = (_clamp8(224 + n), _clamp8(206 + n), _clamp8(198 + n))
+            elif y <= 8:
+                # Crisp pastel-teal ceramic mall trim stripe (78, 186, 182)
+                if y == 5:
+                    r, g, b = 128, 222, 218
+                elif y == 8:
+                    r, g, b = 52, 134, 132
+                elif lx % 8 == 0:
+                    r, g, b = 62, 154, 152
+                else:
+                    r, g, b = 78, 186, 182
+                px[x, y] = (r, g, b)
+            elif y <= 24:
+                # Cream-rose terrazzo planter side wall w/ stone chips
+                h = (lx * 41 + y * 73 + (lx ^ y) * 19) % 41
+                if h == 5:
+                    px[x, y] = (222, 146, 154)
+                elif h == 19:
+                    px[x, y] = (112, 180, 174)
+                elif h == 33:
+                    px[x, y] = (238, 224, 216)
+                else:
+                    n = ((lx * 7 + y * 11) % 3 - 1) * 3
+                    shade = -6 if y == 9 else (-4 if y == 24 else 0)
+                    px[x, y] = (_clamp8(216 + n + shade), _clamp8(198 + n + shade), _clamp8(190 + n + shade))
+            else:
+                # Dark plinth shadow band near bottom (bleed-safe y=30..31)
+                n = ((lx * 11 + y * 5) % 3 - 1) * 2
+                if y == 25:
+                    r, g, b = 92 + n, 82 + n, 84 + n
+                else:
+                    r, g, b = 64 + n, 56 + n, 60 + n
+                px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BL (x=0..31, y=32..63): Rich dark organic mulch soil (60, 42, 32) w/ peat & woodchip flecks
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32):
+            v = ((x + 11) * 374761393 + (ly + 19) * 668265263) & 0xFFFFFFFF
+            v = ((v ^ (v >> 13)) * 1274126177) & 0xFFFFFFFF
+            h = (v ^ (v >> 16)) & 31
+            mottle = int(math.sin(x * 0.45 + ly * 0.35) * 4)
+            if h < 6:
+                # Dark organic peat clump (42, 28, 20)
+                r, g, b = 42 + mottle, 28 + mottle, 20 + mottle
+            elif h < 11:
+                # Cedar woodchip fleck (92, 68, 50)
+                r, g, b = 92 + mottle, 68 + mottle, 50 + mottle
+            elif h < 15:
+                # Warm bark bit
+                r, g, b = 76 + mottle, 54 + mottle, 40 + mottle
+            else:
+                r, g, b = 60 + mottle, 42 + mottle, 32 + mottle
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # BR (x=32..63, y=32..63): Bright retro 1990s mall palm green leaves w/ sunlit frond ribs & feather veins
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32, 64):
+            lx = x - 32
+            dist = abs(lx - 15.5)
+            if dist < 1.2:
+                # Sunlit central palm frond spine / midrib
+                r, g, b = 98, 214, 108
+            else:
+                # Diagonal chevron feather-frond leaflets radiating from central spine
+                frond_phase = int(ly + dist * 1.15) % 5
+                sun = int((1.0 - dist / 16.0) * 12)
+                if frond_phase == 0:
+                    # Deep feather-frond vein striation (26, 108, 48)
+                    r, g, b = 26 + sun // 2, 108 + sun // 2, 48 + sun // 2
+                elif frond_phase == 1:
+                    # Sunlit frond rib (84, 204, 100)
+                    r, g, b = 84 + sun // 2, 204 + sun // 2, 100 + sun // 2
+                elif frond_phase == 2:
+                    r, g, b = 56 + sun // 2, 174 + sun // 2, 82 + sun // 2
+                else:
+                    # Vibrant palm green base (44, 154, 74)
+                    r, g, b = 44 + sun // 2, 154 + sun // 2, 74 + sun // 2
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    d = ImageDraw.Draw(img)
+
+    # TL: Clean beveled slab seams (inset 2px for bleed safety)
+    d.rectangle([2, 2, 29, 29], outline=(188, 170, 162))
+    d.line([(3, 3), (28, 3)], fill=(244, 232, 224))
+    d.line([(3, 3), (3, 28)], fill=(244, 232, 224))
+    d.line([(15, 3), (15, 28)], fill=(182, 164, 156))
+    d.line([(16, 3), (16, 28)], fill=(240, 226, 218))
+
+    # TR: Subtle vertical terrazzo slab joint on side wall
+    d.line([(47, 9), (47, 24)], fill=(182, 164, 156))
+    d.line([(48, 9), (48, 24)], fill=(236, 220, 212))
+
+    return img
+
+
+def make_storefront_neon() -> Image.Image:
+    """90s Mall storefront neon marquee & ceramic facade 4-quadrant atlas (64x64).
+    TL (x=0..31, y=0..31): Iconic 90s electric cyan / hot-pink / gold neon marquee signboard on midnight-violet.
+    TR (x=32..63, y=0..31): 3 exact horizontal pure neon tube glow bands (y=0..10 cyan, y=11..21 pink, y=22..31 gold).
+    BL (x=0..31, y=32..63): Retro 1990s mall storefront 4x4 glossy ceramic square tiles w/ teal grout & glints.
+    BR (x=32..63, y=32..63): Sleek dark slate-plum & brushed-chrome/gold marquee housing & cornice trim.
+    """
+    img = Image.new("RGB", (64, 64), (30, 22, 56))
+    px = img.load()
+
+    # TL (x=0..31, y=0..31): Deep midnight-violet signboard backing (30, 22, 56) w/ soft neon bloom
+    for y in range(32):
+        for x in range(32):
+            r, g, b = 30, 22, 56
+            # Subtle ambient marquee neon bloom inside inset frame (x=2..29, y=2..29)
+            if 2 <= x <= 29 and 2 <= y <= 29:
+                dp = abs(y - 8.0)
+                if dp < 3.0 and 5 <= x <= 26:
+                    glow = (1.0 - dp / 3.0) * 0.45
+                    r = int(r * (1.0 - glow) + 255 * glow)
+                    g = int(g * (1.0 - glow) + 62 * glow)
+                    b = int(b * (1.0 - glow) + 174 * glow)
+                dg = abs(y - 23.0)
+                if dg < 3.0 and 5 <= x <= 26:
+                    glow = (1.0 - dg / 3.0) * 0.45
+                    r = int(r * (1.0 - glow) + 255 * glow)
+                    g = int(g * (1.0 - glow) + 214 * glow)
+                    b = int(b * (1.0 - glow) + 56 * glow)
+            px[x, y] = (_clamp8(r), _clamp8(g), _clamp8(b))
+
+    # TR (x=32..63, y=0..31): EXACT 3 horizontal pure neon tube glow bands
+    #   Rows y=0..10:  electric cyan tube (54, 236, 250) w/ (210, 255, 255) hot core at y=4..6
+    #   Rows y=11..21: hot-pink tube (252, 64, 178) w/ (255, 208, 238) hot core at y=15..17
+    #   Rows y=22..31: warm gold tube (252, 212, 54) w/ (255, 248, 196) hot core at y=26..28
+    cyan_rows = {
+        0: (30, 198, 226),
+        1: (42, 218, 240),
+        2: (54, 236, 250),
+        3: (118, 246, 254),
+        4: (210, 255, 255),
+        5: (236, 255, 255),
+        6: (210, 255, 255),
+        7: (118, 246, 254),
+        8: (54, 236, 250),
+        9: (42, 218, 240),
+        10: (30, 198, 226),
+    }
+    pink_rows = {
+        11: (214, 38, 146),
+        12: (234, 52, 162),
+        13: (252, 64, 178),
+        14: (255, 134, 210),
+        15: (255, 208, 238),
+        16: (255, 232, 246),
+        17: (255, 208, 238),
+        18: (255, 134, 210),
+        19: (252, 64, 178),
+        20: (234, 52, 162),
+        21: (214, 38, 146),
+    }
+    gold_rows = {
+        22: (224, 174, 32),
+        23: (240, 194, 44),
+        24: (252, 212, 54),
+        25: (255, 232, 126),
+        26: (255, 248, 196),
+        27: (255, 252, 224),
+        28: (255, 248, 196),
+        29: (252, 212, 54),
+        30: (240, 194, 44),
+        31: (224, 174, 32),
+    }
+    for y in range(32):
+        if y <= 10:
+            br, bg, bb = cyan_rows[y]
+        elif y <= 21:
+            br, bg, bb = pink_rows[y]
+        else:
+            br, bg, bb = gold_rows[y]
+        for x in range(32, 64):
+            shimmer = int(math.sin((x - 32) * 0.4) * 3)
+            px[x, y] = (_clamp8(br + shimmer), _clamp8(bg + shimmer), _clamp8(bb + shimmer))
+
+    # BL (x=0..31, y=32..63): Retro 1990s mall storefront 4x4 glossy ceramic square tiles
+    for y in range(32, 64):
+        ly = y - 32
+        ty = ly % 8
+        row_idx = ly // 8
+        for x in range(32):
+            tx = x % 8
+            col_idx = x // 8
+            if tx == 7 or ty == 7:
+                # Crisp teal grout lines
+                px[x, y] = (88, 146, 154)
+            else:
+                is_cream = (row_idx + col_idx) % 2 == 0
+                if is_cream:
+                    r, g, b = 218, 222, 226
+                    if (tx == 1 and ty in (1, 2)) or (ty == 1 and tx == 2):
+                        r, g, b = 248, 250, 252
+                    elif tx == 6 or ty == 6:
+                        r, g, b = 192, 198, 204
+                else:
+                    r, g, b = 178, 214, 218
+                    if (tx == 1 and ty in (1, 2)) or (ty == 1 and tx == 2):
+                        r, g, b = 224, 248, 250
+                    elif tx == 6 or ty == 6:
+                        r, g, b = 148, 186, 192
+                px[x, y] = (r, g, b)
+
+    # BR (x=32..63, y=32..63): Sleek dark slate-plum & brushed-chrome/gold marquee housing & cornice
+    for y in range(32, 64):
+        ly = y - 32
+        for x in range(32, 64):
+            lx = x - 32
+            brush = ((lx * 7 + ly * 3) % 3 - 1) * 4
+            if ly <= 2:
+                # Top brushed-silver cornice molding (bleed-safe y=32..33)
+                lit = 26 if ly == 1 else 0
+                px[x, y] = (_clamp8(198 + lit + brush), _clamp8(206 + lit + brush), _clamp8(218 + lit + brush))
+            elif ly == 3:
+                # Gold cornice molding pinstripe
+                px[x, y] = (232, 194, 82)
+            elif ly == 4:
+                px[x, y] = (34, 32, 52)
+            elif ly <= 26:
+                # Sleek dark slate-plum marquee housing (54, 52, 78) w/ architectural ribs
+                rib = 8 if (ly % 5 == 0) else (-6 if (ly % 5 == 4) else 0)
+                px[x, y] = (_clamp8(54 + rib + brush // 2), _clamp8(52 + rib + brush // 2), _clamp8(78 + rib + brush // 2))
+            elif ly == 27:
+                px[x, y] = (34, 32, 52)
+            elif ly == 28:
+                # Lower gold cornice trim
+                px[x, y] = (232, 194, 82)
+            else:
+                # Bottom brushed-silver cornice lip (bleed-safe y=62..63)
+                lit = 24 if ly == 30 else 0
+                px[x, y] = (_clamp8(198 + lit + brush), _clamp8(206 + lit + brush), _clamp8(218 + lit + brush))
+
+    d = ImageDraw.Draw(img)
+
+    # TL: Bold glowing electric cyan frame, hot-pink & warm gold marquee stripes + retro 90s geometric bursts
+    # Bleed-safe 2px midnight-violet margin at 0..1 & 30..31; cyan frame at 3..28
+    d.rectangle([3, 3, 28, 28], outline=(54, 244, 250))
+    d.rectangle([4, 4, 27, 27], outline=(42, 120, 152))
+    # Hot-pink top neon marquee bar (y=7..9)
+    d.rectangle([6, 7, 25, 9], fill=(255, 62, 174))
+    d.line([(7, 8), (24, 8)], fill=(255, 196, 232))
+    # Warm gold bottom neon marquee bar (y=22..24)
+    d.rectangle([6, 22, 25, 24], fill=(255, 214, 56))
+    d.line([(7, 23), (24, 23)], fill=(255, 248, 196))
+    # Retro 90s geometric bursts & bold marquee emblem across center (y=11..20)
+    # Central electric cyan diamond burst
+    d.polygon([(15, 11), (20, 15), (15, 19), (10, 15)], fill=(54, 244, 250))
+    d.polygon([(15, 13), (18, 15), (15, 17), (12, 15)], fill=(255, 214, 56))
+    d.point((15, 15), fill=(255, 255, 255))
+    # Left & right retro 90s zigzag neon chevrons
+    d.line([(6, 13), (9, 15), (6, 18)], fill=(255, 214, 56), width=1)
+    d.line([(25, 13), (22, 15), (25, 18)], fill=(255, 62, 174), width=1)
+    # Tiny crisp sparkle pips
+    for sx, sy, col in ((8, 12, (54, 244, 250)), (23, 12, (255, 214, 56)), (8, 19, (255, 62, 174)), (23, 19, (54, 244, 250))):
+        d.point((sx, sy), fill=col)
+
+    return img
+
+
+def make_floor_asphalt_lot() -> Image.Image:
+    """Calm, seamlessly tileable weathered dark parking-lot asphalt (64x64, mean RGB ~(62, 66, 74)).
+    Subtle matte aggregate stone speckles (+/-5..9 variance) with ZERO bright clutter so vehicles & carts POP!
+    """
+    img = Image.new("RGB", (64, 64), (62, 66, 74))
+    px = img.load()
+    two_pi = 2.0 * math.pi
+    for y in range(64):
+        vy = (y / 64.0) * two_pi
+        for x in range(64):
+            vx = (x / 64.0) * two_pi
+            # Smooth periodic weathered tar macro-variation (+/-3)
+            macro = int(round(
+                math.sin(vx + vy) * 1.4
+                + math.cos(2.0 * vx - vy) * 1.1
+                + math.sin(vx - 2.0 * vy) * 0.9
+            ))
+            # Isotropic tile-periodic matte aggregate stone speckles (+/-5..9, zero striping)
+            v = ((x + 31) * 374761393 + (y + 53) * 668265263) & 0xFFFFFFFF
+            v = ((v ^ (v >> 13)) * 1274126177) & 0xFFFFFFFF
+            h = (v ^ (v >> 16)) & 255
+            if h < 28:
+                agg = -7
+            elif h < 76:
+                agg = -4
+            elif h > 228:
+                agg = 8
+            elif h > 180:
+                agg = 4
+            else:
+                agg = (h % 5) - 2
+            tint = 1 if (h & 7) == 0 else (-1 if (h & 7) == 5 else 0)
+            r = _clamp8(62 + macro + agg + tint)
+            g = _clamp8(66 + macro + agg)
+            b = _clamp8(74 + macro + agg - tint)
+            px[x, y] = (r, g, b)
+    return img
+
+
+def make_floor_arcade_neon() -> Image.Image:
+    """Calm, seamlessly tileable dark-indigo 1990s arcade blacklight carpet (64x64, mean RGB ~(36, 32, 62)).
+    Very subtle dark carpet weave + sparse tiny low-contrast retro geometric confetti flecks so cabinets POP!
+    """
+    img = Image.new("RGB", (64, 64), (35, 31, 61))
+    px = img.load()
+    two_pi = 2.0 * math.pi
+    for y in range(64):
+        vy = (y / 64.0) * two_pi
+        for x in range(64):
+            vx = (x / 64.0) * two_pi
+            # Seamless subtle woven dark-indigo carpet texture (+/-2..3)
+            weave = 2 if ((x + y) & 1) == 0 else -2
+            mottle = int(round(math.sin(vx * 2.0 + vy) * 1.3 + math.cos(vx - vy * 2.0) * 1.1))
+            r = _clamp8(35 + weave + mottle)
+            g = _clamp8(31 + weave + mottle)
+            b = _clamp8(61 + weave + mottle)
+            px[x, y] = (r, g, b)
+
+    # Sparse tiny low-contrast retro geometric flecks (muted cyan, muted magenta, muted gold)
+    # Modulo-wrapped coordinates guarantee seamless tiling across 64x64 boundaries
+    muted_cyan = (68, 148, 174)
+    muted_magenta = (152, 66, 136)
+    muted_gold = (168, 138, 64)
+
+    def _put(cx: int, cy: int, col: tuple[int, int, int]) -> None:
+        px[cx % 64, cy % 64] = col
+
+    # Tiny 3px retro triangles (3 sparse motifs)
+    for ox, oy, col in (
+        (10, 12, muted_cyan),
+        (44, 24, muted_magenta),
+        (26, 48, muted_gold),
+    ):
+        _put(ox, oy, col)
+        _put(ox + 1, oy, col)
+        _put(ox, oy + 1, col)
+
+    # Tiny 2px confetti dashes (6 sparse motifs)
+    for ox, oy, dx, dy, col in (
+        (28, 8, 1, 1, muted_gold),
+        (56, 10, 1, 0, muted_cyan),
+        (16, 32, 0, 1, muted_magenta),
+        (52, 44, 1, 1, muted_cyan),
+        (8, 54, 1, 0, muted_magenta),
+        (38, 58, 0, 1, muted_gold),
+    ):
+        _put(ox, oy, col)
+        _put(ox + dx, oy + dy, col)
+
+    # Tiny 1px retro micro-specks (9 sparse dots)
+    for ox, oy, col in (
+        (4, 22, muted_gold),
+        (20, 18, muted_magenta),
+        (36, 14, muted_cyan),
+        (60, 30, muted_gold),
+        (32, 34, muted_cyan),
+        (12, 42, muted_cyan),
+        (46, 36, muted_gold),
+        (22, 60, muted_magenta),
+        (58, 56, muted_magenta),
+    ):
+        _put(ox, oy, col)
+
+    return img
+
+
+def make_floor_hardwood_studio() -> Image.Image:
+    """Warm honey-oak 1990s apartment wooden floorboards (64x64, seamlessly tileable, mean RGB ~(156, 114, 72)).
+    4 horizontal staggered floorboards across 64px w/ soft plank seams & calm gentle woodgrain so micro-props POP!
+    """
+    img = Image.new("RGB", (64, 64), (156, 114, 72))
+    px = img.load()
+    two_pi = 2.0 * math.pi
+
+    # Two staggered vertical plank end-joints per 64px row (32px apart) so x=0 & x=63 share the same plank cleanly
+    joint_pairs = ((8, 40), (24, 56), (16, 48), (4, 36))
+    plank_tone = (-3, 3, -2, 4)
+    plank_phase = (0.0, 1.7, 3.1, 4.9)
+
+    for y in range(64):
+        row = y // 16
+        ly = y % 16
+        jx1, jx2 = joint_pairs[row]
+        tone = plank_tone[row]
+        phase = plank_phase[row]
+        for x in range(64):
+            vx = (x / 64.0) * two_pi
+            # Seamlessly tileable horizontal woodgrain streaks
+            grain = int(round(
+                math.sin(ly * 0.72 + math.sin(vx + phase) * 1.45 + phase) * 5.0
+                + math.sin(ly * 1.55 + vx * 2.0 + phase) * 2.0
+            ))
+            # Soft plank-to-plank shade shift between the two staggered boards (identical at x=0 and x=63!)
+            sub_shift = 3 if (jx1 < x < jx2) else -2
+            if ly == 0:
+                # Soft horizontal floorboard seam (118, 84, 52)
+                px[x, y] = (118, 84, 52)
+            elif x == jx1 or x == jx2:
+                # Soft staggered vertical plank butt-joint
+                px[x, y] = (122, 88, 56)
+            else:
+                bevel = 4 if (ly == 1 or x == jx1 + 1 or x == jx2 + 1) else (-3 if ly == 15 else 0)
+                delta = tone + sub_shift + grain + bevel
+                r = _clamp8(158 + delta)
+                g = _clamp8(116 + int(round(delta * 0.78)))
+                b = _clamp8(73 + int(round(delta * 0.54)))
+                px[x, y] = (r, g, b)
+
+    return img
+
+
 def main() -> None:
     textures = {
         # Re-balanced calm environment floors & walls
@@ -4564,6 +5305,14 @@ def main() -> None:
         "prop_loft_bed.png": make_loft_bed(),
         "prop_conference_table.png": make_conference_table(),
         "prop_mall_kiosk.png": make_mall_kiosk(),
+        # 7 Sprint 6 architectural mall atlases & seamlessly tileable floor textures
+        "prop_escalator.png": make_escalator(),
+        "prop_mall_balcony.png": make_mall_balcony(),
+        "prop_mall_planter.png": make_mall_planter(),
+        "prop_storefront_neon.png": make_storefront_neon(),
+        "floor_asphalt_lot.png": make_floor_asphalt_lot(),
+        "floor_arcade_neon.png": make_floor_arcade_neon(),
+        "floor_hardwood_studio.png": make_floor_hardwood_studio(),
     }
     for name, img in textures.items():
         save_both(name, img)
@@ -4572,3 +5321,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

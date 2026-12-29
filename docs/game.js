@@ -4,25 +4,23 @@ import { PROP_CATALOG, FURNITURE_CATALOG, CLIMB_CATALOG, MAPS } from "./maps.js"
 import { StudioAudio, inferMaterialTag } from "./audio.js";
 
 /**
- * Late-Stage Katamari '95 — Over-and-Under Exploration & Adaptive Audio Build (Sprint 5)
- * - Weighty Katamari momentum physics (mass-scaled acceleration ramp, silky coast,
- *   crisp counter-steer braking, pow(mag, 1.55) analog curve, nimble micro-scale speed).
- * - True Over-and-Under Furniture Physics: roll freely UNDERNEATH open-leg tables, study desks,
- *   loft beds, conference tables, worktables, and mall arch kiosks (`underClearance`) to discover
- *   hidden under-furniture stashes (`underHost`), with smooth camera ducking & deep-indigo HUD badge!
- * - Sculpted Natural Climb Paths & Multi-Tier Stepped Vertical Landmarks with Summit Celebrations,
- *   Dynamic Bump-to-Shake, adaptive StudioAudio layers, and relaxed +25s Zone Checkpoint overtime.
+ * Late-Stage Katamari '95 — Sprint 6 Scale Honesty, Crisp Driving & Distinct Stages Build
+ * - Unified PICKUP_RATIO = 1.02 (zero hidden 0.88 visual-size lies) + generous sphere/tabletop/shelf pickup.
+ * - Snappy, joyful weighted Katamari momentum physics (~1.2–1.5s build-up, pow(mag, 1.20) analog curve).
+ * - True Over-and-Under Furniture Physics + underHost Bump-Flush when too big to fit underneath.
+ * - Distinct per-map lighting/sky/floor textures & 1990s Mall Escalators, 2F Balconies, Planters & Neon Storefronts.
  */
 
 const MAX_RADIUS = 1.65; // 330 cm max diameter
-const BASE_MAX_SPEED = 4.35;
-const BASE_ACCEL = 2.05; // Scales smoothly down to 1.48 m/s² as the Katamari gets massive
-const MASS_ACCEL_DROP = 0.57;
-const DECEL = 1.45; // Silky natural rolling coast when releasing the stick
-const BRAKE_DECEL = 4.6; // Crisp counter-steer braking when pulling opposite travel direction
+const PICKUP_RATIO = 1.02; // Visual honesty: anything visually <= your Katamari rolls up cleanly!
+const BASE_MAX_SPEED = 5.10;
+const BASE_ACCEL = 4.20; // Snappy ~1.2–1.5s weighted build-up, scaling smoothly with Katamari mass
+const MASS_ACCEL_DROP = 0.90;
+const DECEL = 2.40; // Clean, controlled rolling coast when releasing the stick
+const BRAKE_DECEL = 7.20; // Crisp counter-steer braking when pulling opposite travel direction
 const GRAVITY = 18.0;
 const BRUSH_IMPACT_MAX = 2.2;
-const SLAM_IMPACT_MIN = 4.4;
+const SLAM_IMPACT_FLOOR = 5.8; // Dynamic slam threshold = Math.max(5.8, getMaxSpeed() * 1.18)
 const HITSTOP_DURATION = 0.045;
 const DASH_COOLDOWN = 3.0;
 const DASH_ACTIVE_DURATION = 0.38;
@@ -30,9 +28,9 @@ const MANUAL_CAM_TURN_SPEED = 2.15; // rad/s for Q/E, J/L & ⟲/⟳ buttons
 const AUTO_FOLLOW_YAW_RATE = 0.55; // Gentle passive follow, paused 1.2s after manual turn
 const MANUAL_CAM_PAUSE = 1.2;
 
-// Dynamic Furniture Bump-to-Shake configuration
-const SHAKE_IMPACT_MIN = 1.45;
-const SHAKE_COOLDOWN_SEC = 1.1;
+// Dynamic Furniture Bump-to-Shake & Under-Flush configuration
+const SHAKE_IMPACT_MIN = 1.15;
+const SHAKE_COOLDOWN_SEC = 1.05;
 const SHAKE_ANIM_DURATION = 0.26;
 const SHAKABLE_FURNITURE = new Set([
   "study_desk",
@@ -49,6 +47,8 @@ const SHAKABLE_FURNITURE = new Set([
   "conference_table",
   "mall_arch_kiosk",
   "drafting_table",
+  "mall_balcony",
+  "mall_planter",
 ]);
 
 const FURN_SHORT_LABELS = {
@@ -66,6 +66,9 @@ const FURN_SHORT_LABELS = {
   conference_table: "Boardroom Table",
   mall_arch_kiosk: "Mall Kiosk",
   drafting_table: "Worktable",
+  mall_balcony: "2F Mall Balcony",
+  mall_planter: "Mall Planter",
+  storefront_arch: "Storefront Arch",
 };
 
 // 3 Camera POV presets tuned for the tiny 12–14 cm starting Katamari!
@@ -281,6 +284,9 @@ async function preloadAllAssets() {
     ["cubicle_wall", "./assets/textures/wall_cubicle_90s.png", 5, 1],
     ["mall_floor", "./assets/textures/floor_mall_90s.png", 8, 8],
     ["mall_wall", "./assets/textures/wall_mall_90s.png", 6, 1],
+    ["asphalt_floor", "./assets/textures/floor_asphalt_lot.png", 8, 8],
+    ["arcade_floor", "./assets/textures/floor_arcade_neon.png", 6, 6],
+    ["hardwood_floor", "./assets/textures/floor_hardwood_studio.png", 6, 6],
     ["rug_accent", "./assets/textures/rug_90s_accent.png", 1, 1],
     ["core", "./assets/textures/katamari_core.png", 2, 2],
     ["poster_vhs", "./assets/textures/prop_vhs_sleeve_90s.png", 1, 1],
@@ -340,8 +346,16 @@ async function preloadAllAssets() {
       loadPs1Texture(spec.texture, 1, 1, false),
       loadGlbGeometries(spec.model),
     ]);
-    const furnEmissive = spec.emissive || (id === "floor_lamp" ? 0.24 : (id === "display_pyramid" || id === "mall_arch_kiosk" ? 0.14 : 0));
-    const furnEmissiveTint = id === "display_pyramid" ? 0xffefba : (id === "mall_arch_kiosk" ? 0xffd6f4 : 0xffe6b8);
+    const furnEmissive = spec.emissive || (
+      id === "storefront_arch" ? 0.35 :
+      id === "floor_lamp" ? 0.24 :
+      (id === "display_pyramid" || id === "mall_arch_kiosk" ? 0.14 :
+      (id === "mall_balcony" ? 0.10 : 0))
+    );
+    const furnEmissiveTint = id === "storefront_arch" ? 0xffffff :
+      (id === "display_pyramid" ? 0xffefba :
+      (id === "mall_arch_kiosk" ? 0xffd6f4 :
+      (id === "mall_balcony" ? 0xd8fff8 : 0xffe6b8)));
     furnitureMatCache.set(
       id,
       new THREE.MeshLambertMaterial({
@@ -363,11 +377,15 @@ async function preloadAllAssets() {
       loadPs1Texture(spec.texture, 1, 1, false),
       loadGlbGeometries(spec.model),
     ]);
+    const climbEmissive = spec.emissive || (id === "escalator" ? 0.14 : 0);
     climbMatCache.set(
       id,
       new THREE.MeshLambertMaterial({
         map: tex,
         flatShading: true,
+        emissive: climbEmissive > 0 ? new THREE.Color(0xdcf8ff) : new THREE.Color(0x000000),
+        emissiveMap: climbEmissive > 0 ? tex : null,
+        emissiveIntensity: climbEmissive,
       })
     );
     climbGeomCache.set(id, geoms);
@@ -643,6 +661,7 @@ let isGrounded = true;
 
 let bumpCooldown = 0;
 let softThudCooldown = 0;
+let tooBigHintCooldown = 0;
 let hitstopTimer = 0;
 let dashCooldown = 0;
 let dashActiveTimer = 0;
@@ -674,7 +693,11 @@ let runSeed = 1995;
 let tickerTimer = 0;
 
 function getMaxSpeed(r = currentRadius) {
-  return BASE_MAX_SPEED * (0.76 + r * 1.15);
+  return BASE_MAX_SPEED * (0.84 + r * 1.10);
+}
+
+function getSlamImpactMin(r = currentRadius) {
+  return Math.max(SLAM_IMPACT_FLOOR, getMaxSpeed(r) * 1.18);
 }
 
 function updateHudElevation() {
@@ -759,12 +782,13 @@ function updateHudTimer() {
 }
 
 function updateHudSpeedAndDash(speed, maxSpd) {
-  // Curved Momentum Ring around the Dash orb: cyan -> gold -> hot-pink RAM! at >= 4.4 m/s
-  const barCap = Math.max(5.5, maxSpd * 1.15);
+  // Curved Momentum Ring around the Dash orb: cyan -> gold -> hot-pink RAM! only at Dash slam speed
+  const slamMin = getSlamImpactMin();
+  const barCap = Math.max(slamMin * 1.12, maxSpd * 1.28);
   const speedRatio = Math.min(1, speed / barCap);
   setSvgProgress(speedRingFill, speedRatio);
 
-  const isRam = speed >= SLAM_IMPACT_MIN;
+  const isRam = speed >= slamMin;
   const isCruise = !isRam && speed >= BRUSH_IMPACT_MAX;
   if (speedRingFill) {
     speedRingFill.classList.toggle("ram", isRam);
@@ -856,8 +880,30 @@ function buildMapEnvironment(map) {
   clearGroup(envGroup);
   interiorColliders = [];
 
-  scene.background = new THREE.Color(map.skyColor);
-  scene.fog = new THREE.Fog(map.fogColor, map.fogNear, map.fogFar);
+  // Apply per-map distinct lighting, sky & fog (Sunset Studio, Fluorescent Office, Neon Skylight Mall!)
+  const lt = map.lighting || {};
+  const skyCol = lt.skyColor ?? map.skyColor ?? 0x221d2e;
+  const fogCol = lt.fogColor ?? map.fogColor ?? skyCol;
+  const fogNear = lt.fogNear ?? map.fogNear ?? 16;
+  const fogFar = lt.fogFar ?? map.fogFar ?? 44;
+  scene.background = new THREE.Color(skyCol);
+  scene.fog = new THREE.Fog(fogCol, fogNear, fogFar);
+
+  hemiLight.color.setHex(lt.hemiSky ?? lt.hemiColor ?? 0xfff8ee);
+  hemiLight.groundColor.setHex(lt.hemiGround ?? 0x3b445e);
+  hemiLight.intensity = lt.hemiIntensity ?? 1.08;
+
+  dirLight.color.setHex(lt.dirColor ?? 0xfff1dc);
+  dirLight.intensity = lt.dirIntensity ?? 1.38;
+  if (Array.isArray(lt.dirPos) && lt.dirPos.length >= 3) {
+    dirLight.position.set(lt.dirPos[0], lt.dirPos[1], lt.dirPos[2]);
+  } else if (map.id === "studio") {
+    dirLight.position.set(12, 13, 10); // Warm angled golden-hour sun
+  } else if (map.id === "office") {
+    dirLight.position.set(4, 22, 6); // Crisp overhead fluorescent
+  } else {
+    dirLight.position.set(8, 20, 10); // Bright Mall skylight
+  }
 
   const half = map.halfSize;
   const size = half * 2;
@@ -908,7 +954,7 @@ function buildMapEnvironment(map) {
 
   // Yellow Parking Lines in Mall Parking Lot
   if (map.id === "mall") {
-    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xdcc04c });
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe6c84e });
     for (let sx = -10; sx <= 10; sx += 4) {
       const line = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 4.4), stripeMat);
       line.rotation.x = -Math.PI / 2;
@@ -1051,13 +1097,29 @@ function buildFurnitureAndRamps(map) {
     node.rotation.y = yaw;
     furnitureGroup.add(node);
 
-    // Subtle grounded contact shadow beneath furniture
-    const sh = new THREE.Mesh(rectShadowGeo, propShadowMat);
-    sh.rotation.x = -Math.PI / 2;
-    sh.rotation.z = -yaw;
-    sh.position.set(f.x, 0.011, f.z);
-    sh.scale.set(spec.w * 1.04, spec.d * 1.04, 1);
-    shadowGroup.add(sh);
+    // Subtle grounded contact shadow beneath furniture (twin pillar shadows for open storefront_arch portals)
+    let sh;
+    if (f.type === "storefront_arch") {
+      sh = new THREE.Group();
+      const pOff = spec.w * 0.5 - 0.20;
+      for (const sgn of [-1, 1]) {
+        const pSh = new THREE.Mesh(rectShadowGeo, propShadowMat);
+        pSh.rotation.x = -Math.PI / 2;
+        pSh.position.set(sgn * pOff, 0, 0);
+        pSh.scale.set(0.48, spec.d * 1.15, 1);
+        sh.add(pSh);
+      }
+      sh.position.set(f.x, 0.011, f.z);
+      sh.rotation.y = yaw;
+      shadowGroup.add(sh);
+    } else {
+      sh = new THREE.Mesh(rectShadowGeo, propShadowMat);
+      sh.rotation.x = -Math.PI / 2;
+      sh.rotation.z = -yaw;
+      sh.position.set(f.x, 0.011, f.z);
+      sh.scale.set(spec.w * 1.04, spec.d * 1.04, 1);
+      shadowGroup.add(sh);
+    }
 
     const swapXZ = Math.abs(Math.sin(yaw)) > 0.5;
     const worldHalfW = (swapXZ ? spec.d : spec.w) / 2;
@@ -1372,19 +1434,19 @@ function populateMapProps(map, seed) {
     return true;
   };
 
-  // 1. Starter Micro-Trail right around Spawn (instant dopamine at 12–18 cm!)
+  // 1. Starter Micro-Trail right around Spawn (stage-authentic micro-props, instant dopamine at 12–18 cm!)
   const microIds = map.id === "mall"
-    ? ["arcade_token", "penny_coin", "floppy_disk", "sticky_note"]
+    ? ["arcade_token", "penny_coin", "tamagotchi", "trial_cd"]
     : map.id === "office"
-      ? ["sticky_note", "penny_coin", "battery_pack", "arcade_token"]
-      : ["penny_coin", "battery_pack", "sticky_note", "arcade_token"];
+      ? ["paperclip_pile", "sticky_note", "floppy_disk", "exposure_buck"]
+      : ["penny_coin", "battery_pack", "cassette_tape", "tamagotchi"];
   for (let i = 0; i < 14; i++) {
     const ang = (i / 14) * Math.PI * 2 + (rng() - 0.5) * 0.22;
     const dist = 0.62 + rng() * 1.15;
     const px = map.spawn.x + Math.cos(ang) * dist;
     const pz = map.spawn.z + Math.sin(ang) * dist;
     const id = microIds[i % microIds.length];
-    if (!overlapsWall(px, pz, 0.22) && !overlapsFurnitureOrRamp(px, pz, 0.16)) {
+    if (PROP_CATALOG[id] && !overlapsWall(px, pz, 0.22) && !overlapsFurnitureOrRamp(px, pz, 0.16)) {
       const p = createPropNode(id, px, pz, rng() * Math.PI * 2, 0);
       worldProps.push(p);
       occupied.push({ x: px, z: pz, r: p.spec.colliderRadius + 0.06 });
@@ -1396,7 +1458,22 @@ function populateMapProps(map, seed) {
     if (!PROP_CATALOG[fp.id]) continue;
     const isUnder = Boolean(fp.underHost);
     const sy = isUnder ? 0 : (fp.surfaceY || 0);
-    const p = createPropNode(fp.id, fp.x, fp.z, fp.yaw || 0, sy, Boolean(fp.shelfHost), isUnder);
+    let isShelf = Boolean(fp.shelfHost);
+    // Auto-detect shelfHost if a fixed prop is placed inside a bookshelf or vhs_shelf footprint!
+    if (!isShelf && !isUnder && sy > 0.05) {
+      for (const f of activeFurniture) {
+        if (!f.shelfHost) continue;
+        const pdx = fp.x - f.x;
+        const pdz = fp.z - f.z;
+        const plx = pdx * f.cosY - pdz * f.sinY;
+        const plz = pdx * f.sinY + pdz * f.cosY;
+        if (Math.abs(plx) <= f.halfW + 0.15 && Math.abs(plz) <= f.halfD + 0.15) {
+          isShelf = true;
+          break;
+        }
+      }
+    }
+    const p = createPropNode(fp.id, fp.x, fp.z, fp.yaw || 0, sy, isShelf, isUnder);
     worldProps.push(p);
     // Floor fixed props block random floor scatter (underHost props sit safely under furniture;
     // tabletop/shelf props sit elevated above floor)
@@ -1458,6 +1535,7 @@ function resetRun() {
 
   bumpCooldown = 0;
   softThudCooldown = 0;
+  tooBigHintCooldown = 0;
   hitstopTimer = 0;
   dashCooldown = 0;
   dashActiveTimer = 0;
@@ -1849,6 +1927,7 @@ const _surfaceInfo = { kind: "floor", label: "", ramp: null, furniture: null };
 function getClimbSurfaceLabel(visual, isBridge) {
   if (isBridge) return visual === "ruler" ? "RULER BRIDGE" : "SKY-BRIDGE";
   switch (visual) {
+    case "escalator": return "MALL ESCALATOR";
     case "skateboard": return "SKATEBOARD CLIMB";
     case "book_steps": return "BOOK STEPS";
     case "binder": return "BINDER RAMP";
@@ -1864,6 +1943,9 @@ function getFurnitureSurfaceLabel(type, height = 0) {
     if (height >= 0.64) return "PYRAMID TIER 2";
     return "PYRAMID TIER 1";
   }
+  if (type === "mall_balcony") return "2F MALL BALCONY";
+  if (type === "mall_planter") return "MALL PLANTER";
+  if (type === "storefront_arch") return "STOREFRONT ARCH";
   if (type === "loft_bed") return "LOFT BED";
   if (type === "conference_table") return "BOARDROOM TABLE";
   if (type === "mall_arch_kiosk") return "MALL KIOSK ROOF";
@@ -1880,6 +1962,7 @@ function getFurnitureSurfaceLabel(type, height = 0) {
 
 function getUnderFurnitureLabel(f) {
   switch (f.type) {
+    case "mall_balcony": return "2F MALL BALCONY";
     case "loft_bed": return "LOFT BED";
     case "conference_table": return "BOARDROOM TABLE";
     case "mall_arch_kiosk": return "MALL KIOSK";
@@ -1899,13 +1982,15 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
   let hitRamp = null;
   let hitFurniture = null;
   const ballTopEst = ballBottom + currentRadius * 2;
+  // Scale natural step-up margin with ball size so giant Katamaris smoothly roll onto ankle-high furniture!
+  const climbMargin = Math.max(0.24, currentRadius * 0.86);
 
-  // 1. Natural Sculpted Climbs & Horizontal Wooden Yardstick Sky-Bridges
+  // 1. Natural Sculpted Climbs, Escalators & Horizontal Wooden Yardstick Sky-Bridges
   for (const r of activeRamps) {
     if (r.isBridge) {
       if (Math.abs(x - r.x) <= r.halfW + 0.08 && Math.abs(z - r.z) <= r.halfD + 0.08) {
         // Support only when near/above bridge deck so players roll freely UNDERNEATH on the floor!
-        if (ballBottom >= r.lowY - 0.20 && r.lowY > gy) {
+        if (ballBottom >= r.lowY - 0.22 && r.lowY > gy) {
           gy = r.lowY;
           kind = "bridge";
           label = getClimbSurfaceLabel(r.visual, true);
@@ -1924,7 +2009,7 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
       else t = (x - (r.x - r.halfW)) / r.w;
       t = Math.max(0, Math.min(1, t));
       const ry = r.lowY + t * (r.highY - r.lowY);
-      if (ballBottom >= ry - 0.24 && ry > gy) {
+      if (ballBottom >= ry - Math.max(0.24, currentRadius * 0.55) && ry > gy) {
         gy = ry;
         kind = "ramp";
         label = getClimbSurfaceLabel(r.visual, false);
@@ -1953,7 +2038,7 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
         const edgeDist = Math.max(Math.abs(lx) - tier.halfW, Math.abs(lz) - tier.halfD);
         if (edgeDist <= 0.06) {
           const prevH = ti > 0 ? f.steppedTiers[ti - 1].h : 0;
-          const minRequiredY = ti === 0 ? tier.h - 0.24 : Math.min(tier.h - 0.24, prevH - 0.10);
+          const minRequiredY = ti === 0 ? tier.h - climbMargin : Math.min(tier.h - climbMargin, prevH - 0.10);
           if (ballBottom >= minRequiredY && tier.h >= gy) {
             gy = tier.h;
             kind = "furniture";
@@ -1982,7 +2067,7 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
     }
 
     if (Math.abs(lx) <= f.halfW + 0.08 && Math.abs(lz) <= f.halfD + 0.08) {
-      if (ballBottom >= f.topY - 0.24 && f.topY >= gy) {
+      if (ballBottom >= f.topY - climbMargin && f.topY >= gy) {
         gy = f.topY;
         kind = "furniture";
         label = getFurnitureSurfaceLabel(f.type, f.topY);
@@ -2001,7 +2086,7 @@ function getGroundY(x, z, ballBottom, surfaceOut = null) {
   return gy;
 }
 
-// Smart Normal-Velocity Impact Handler (0 loss on brushes & medium bumps; forgiving scatter on head-on rams!)
+// Smart Normal-Velocity Impact Handler (0 loss on cruising bumps & too-big props; scatter ONLY on Dash slams & Patrol Bots!)
 function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = null, customQuip = null, maxScatter = 1) {
   if (impactInto <= 0.02) return;
 
@@ -2009,6 +2094,7 @@ function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = 
   const tz = horizVel.z + nz * impactInto;
   const contactX = ballRoot.position.x - nx * currentRadius;
   const contactZ = ballRoot.position.z - nz * currentRadius;
+  const slamMin = getSlamImpactMin();
 
   // Tier 1: Slow / glancing brush (< 2.2 m/s into surface) -> buttery slide, ZERO loss!
   if (impactInto < BRUSH_IMPACT_MAX) {
@@ -2020,23 +2106,26 @@ function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = 
     return;
   }
 
-  // Tier 2: Medium bump (2.2 .. 4.4 m/s) -> crisp elastic bounce + camera thump, ZERO loss!
-  if (impactInto < SLAM_IMPACT_MIN) {
+  // Tier 2: Cruising bump (< slamMin) OR soft rubbery nudge (!canScatter on too-big props) -> ZERO scatter!
+  if (!canScatter || impactInto < slamMin) {
     if (bumpCooldown > 0) {
       horizVel.set(tx, 0, tz);
       return;
     }
-    bumpCooldown = 0.26;
-    const bounce = Math.min(3.3, Math.max(1.35, impactInto * 0.56));
-    horizVel.set(nx * bounce + tx * 0.54, 0, nz * bounce + tz * 0.54);
-    camShake = Math.min(1, camShake + 0.20);
-    if (navigator.vibrate) navigator.vibrate(16);
+    bumpCooldown = 0.24;
+    const bounce = Math.min(3.4, Math.max(1.35, impactInto * 0.52));
+    horizVel.set(nx * bounce + tx * 0.58, 0, nz * bounce + tz * 0.58);
+    camShake = Math.min(1, camShake + 0.18);
+    if (navigator.vibrate) navigator.vibrate(14);
     sfx.playBump("medium");
     spawnBurst(contactX, ballRoot.position.y, contactZ, 6, "dust", Math.max(0.75, currentRadius * 1.8));
+    if (customTitle) {
+      showTicker(customTitle, customQuip || "Grow bigger to roll it up!", "#ffeb40");
+    }
     return;
   }
 
-  // Tier 3: High-speed head-on slam (>= 4.4 m/s) -> 45ms hitstop + sparks + 1 item scatter (1-2 for patrol bots)!
+  // Tier 3: Full-speed Dash slam (>= slamMin) or Patrol Bot hit -> 45ms hitstop + sparks + 1 item scatter (1-2 for bots)!
   if (bumpCooldown > 0) {
     horizVel.set(tx, 0, tz);
     return;
@@ -2050,7 +2139,7 @@ function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = 
   spawnBurst(contactX, ballRoot.position.y, contactZ, 14, "spark", Math.max(0.85, currentRadius * 2.0));
 
   if (canScatter && attachedProps.length > 0) {
-    const dropCount = (maxScatter >= 2 && impactInto >= 5.2 && attachedProps.length >= 2) ? 2 : 1;
+    const dropCount = (maxScatter >= 2 && impactInto >= slamMin + 0.7 && attachedProps.length >= 2) ? 2 : 1;
     let popped = 0;
     for (let i = 0; i < dropCount && attachedProps.length > 0; i++) {
       const loose = attachedProps.pop();
@@ -2083,7 +2172,7 @@ function handleSmartImpact(nx, nz, impactInto, canScatter = true, customTitle = 
     const plural = popped > 1 ? "ITEMS" : "ITEM";
     showTicker(
       customTitle || `CRUNCH! -${popped} ${plural} KNOCKED LOOSE!`,
-      customQuip || "Slow down around huge obstacles — grazing slides safely!",
+      customQuip || "Watch out for full-speed Dash slams & Patrol Bots!",
       "#ff4769"
     );
     updateHudSize();
@@ -2167,22 +2256,29 @@ function absorbFurniture(f) {
   f.node.position.copy(dir.multiplyScalar(currentRadius * 0.72));
   f.popScaleAnim = 1.0;
 
-  // Any unattached props that were resting on top of or hosted on this furniture drop cleanly to floor!
+  // Release any unattached props resting on top, hosted on shelves, or hidden underneath this furniture!
   for (const p of worldProps) {
-    if (p.attached || p.flying || (p.surfaceY < 0.05 && !p.shelfHost)) continue;
+    if (p.attached || p.flying) continue;
+    const isTopOrShelf = p.surfaceY >= 0.05 || p.shelfHost;
+    if (!isTopOrShelf && !p.underHost) continue;
     const pdx = p.node.position.x - f.x;
     const pdz = p.node.position.z - f.z;
     const plx = pdx * f.cosY - pdz * f.sinY;
     const plz = pdx * f.sinY + pdz * f.cosY;
     if (Math.abs(plx) <= f.halfW + 0.25 && Math.abs(plz) <= f.halfD + 0.25) {
-      p.flying = true;
-      p.shakenDrop = true;
-      p.shakenHost = null;
-      p.shelfHost = false;
-      p.surfaceY = 0;
-      if (p.shadowMesh) p.shadowMesh.visible = false;
-      p.flyVel.set((Math.random() - 0.5) * 1.2, 0.8, (Math.random() - 0.5) * 1.2);
-      p.flySpin.set((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+      if (p.underHost) {
+        p.underHost = false;
+      }
+      if (isTopOrShelf) {
+        p.flying = true;
+        p.shakenDrop = true;
+        p.shakenHost = null;
+        p.shelfHost = false;
+        p.surfaceY = 0;
+        if (p.shadowMesh) p.shadowMesh.visible = false;
+        p.flyVel.set((Math.random() - 0.5) * 1.2, 0.8, (Math.random() - 0.5) * 1.2);
+        p.flySpin.set((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+      }
     }
   }
 
@@ -2208,7 +2304,8 @@ function getShortFurnLabel(f) {
   return FURN_SHORT_LABELS[f.type] || f.name;
 }
 
-// Dynamic Furniture Bump-to-Shake: jolt furniture & launch hosted tabletop/shelf items toward the floor!
+// Dynamic Furniture Bump-to-Shake & Under-Stash Flush: jolt furniture, drop tabletop/shelf loot,
+// AND flush 2-4 hidden underHost props out onto the open floor when too big to crawl underneath!
 function shakeFurniture(f, nx, nz, impactInto, isDashing) {
   f.shakeCooldown = SHAKE_COOLDOWN_SEC;
   f.shakeTimer = SHAKE_ANIM_DURATION;
@@ -2230,12 +2327,19 @@ function shakeFurniture(f, nx, nz, impactInto, isDashing) {
   camShake = Math.min(1, camShake + (isDashing ? 0.22 : 0.14));
   if (navigator.vibrate) navigator.vibrate(isDashing ? 22 : 14);
 
-  // Gather unattached, non-flying props resting ON TOP OF or HOSTED ON this furniture piece
-  const candidates = [];
+  const diam = currentRadius * 2;
+  const tooBigForUnder = f.underClearance > 0 && diam > f.underClearance;
+
+  // Gather unattached, non-flying props resting ON TOP / ON SHELVES, plus trapped underHost stashes when too big!
+  const topCandidates = [];
+  const underCandidates = [];
   for (let i = 0, len = worldProps.length; i < len; i++) {
     const p = worldProps[i];
     if (p.attached || p.flying) continue;
-    if (p.surfaceY <= 0.1 && !p.shelfHost) continue;
+    const isTopOrShelf = p.surfaceY > 0.1 || p.shelfHost;
+    const isTrappedUnder = tooBigForUnder && p.underHost;
+    if (!isTopOrShelf && !isTrappedUnder) continue;
+
     const pdx = p.node.position.x - f.x;
     const pdz = p.node.position.z - f.z;
     const plx = pdx * f.cosY - pdz * f.sinY;
@@ -2243,27 +2347,31 @@ function shakeFurniture(f, nx, nz, impactInto, isDashing) {
     if (Math.abs(plx) <= f.halfW + 0.25 && Math.abs(plz) <= f.halfD + 0.25) {
       const bdx = p.node.position.x - ballRoot.position.x;
       const bdz = p.node.position.z - ballRoot.position.z;
-      candidates.push({ p, plx, plz, distSq: bdx * bdx + bdz * bdz });
+      const entry = { p, plx, plz, distSq: bdx * bdx + bdz * bdz };
+      if (isTopOrShelf) topCandidates.push(entry);
+      else underCandidates.push(entry);
     }
   }
 
-  const maxLaunch = isDashing ? 4 : (impactInto >= 2.5 ? 3 : (impactInto >= 1.85 ? 2 : 1));
-  const launchCount = Math.min(candidates.length, maxLaunch);
+  const maxTopLaunch = isDashing ? 4 : (impactInto >= 2.5 ? 3 : (impactInto >= 1.85 ? 2 : 1));
+  const topLaunchCount = Math.min(topCandidates.length, maxTopLaunch);
+  const maxUnderFlush = isDashing ? 4 : (impactInto >= 2.2 ? 3 : 2);
+  const underFlushCount = Math.min(underCandidates.length, maxUnderFlush);
+  const totalLaunched = topLaunchCount + underFlushCount;
 
   if (typeof sfx.playFurnitureShake === "function") {
-    sfx.playFurnitureShake(launchCount);
+    sfx.playFurnitureShake(totalLaunched);
   } else {
     sfx.playBump("medium");
   }
 
-  if (launchCount === 0) return 0;
+  if (totalLaunched === 0) return 0;
 
-  // Closest props to the side the player bumped tumble off first!
-  candidates.sort((a, b) => a.distSq - b.distSq);
+  // Closest props to the side the player bumped tumble / flush out first!
+  topCandidates.sort((a, b) => a.distSq - b.distSq);
+  underCandidates.sort((a, b) => a.distSq - b.distSq);
 
-  for (let k = 0; k < launchCount; k++) {
-    const { p, plx, plz } = candidates[k];
-
+  const launchProp = ({ p, plx, plz }, k, groupCount, isUnderFlush) => {
     // Blend outward furniture normal toward the player + subtle fan spread so items scatter cleanly
     const toPx = ballRoot.position.x - p.node.position.x;
     const toPz = ballRoot.position.z - p.node.position.z;
@@ -2274,7 +2382,7 @@ function shakeFurniture(f, nx, nz, impactInto, isDashing) {
     dx /= dLen;
     dz /= dLen;
 
-    const fanAng = (k - (launchCount - 1) * 0.5) * 0.34 + (Math.random() - 0.5) * 0.14;
+    const fanAng = (k - (groupCount - 1) * 0.5) * 0.34 + (Math.random() - 0.5) * 0.14;
     const cosF = Math.cos(fanAng);
     const sinF = Math.sin(fanAng);
     const ux = dx * cosF - dz * sinF;
@@ -2289,41 +2397,64 @@ function shakeFurniture(f, nx, nz, impactInto, isDashing) {
     const rawEdge = Math.min(txEdge > 0 ? txEdge : 99, tzEdge > 0 ? tzEdge : 99);
     if (rawEdge < 5.0) distToEdge = Math.max(0.10, rawEdge);
 
-    // Parabolic trajectory: clear edge + land cleanly on floor near player
-    const vy = 2.45 + Math.random() * 1.15;
-    const y0 = Math.max(0.15, p.node.position.y - p.spec.yOffset);
+    // Parabolic trajectory: clear edge + land cleanly on open floor near player
+    const vy = isUnderFlush ? (1.70 + Math.random() * 0.65) : (2.45 + Math.random() * 1.15);
+    const y0 = isUnderFlush ? 0.04 : Math.max(0.15, p.node.position.y - p.spec.yOffset);
     const tFlight = (vy + Math.sqrt(vy * vy + 2 * 16.5 * y0)) / 16.5;
-    const desiredDist = distToEdge + 0.48 + Math.random() * 0.42 + p.spec.colliderRadius;
-    const hSpd = Math.min(4.6, Math.max(1.55, desiredDist / Math.max(0.24, tFlight)));
+    const extraClear = isUnderFlush ? 0.62 : 0.48;
+    const desiredDist = distToEdge + extraClear + Math.random() * 0.42 + p.spec.colliderRadius;
+    const hSpd = Math.min(5.2, Math.max(1.75, desiredDist / Math.max(0.22, tFlight)));
 
     p.flying = true;
     p.shakenDrop = true;
     p.shakenHost = f;
     p.shelfHost = false;
+    p.underHost = false;
     p.surfaceY = 0;
-    p.popCooldown = 0.16;
+    p.popCooldown = 0.12;
     if (p.shadowMesh) p.shadowMesh.visible = false;
     p.flyVel.set(ux * hSpd, vy, uz * hSpd);
     p.flySpin.set((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
 
-    spawnBurst(p.node.position.x, p.node.position.y, p.node.position.z, 3, "pickup", 0.72);
+    spawnBurst(p.node.position.x, p.node.position.y + 0.06, p.node.position.z, isUnderFlush ? 4 : 3, isUnderFlush ? "gold" : "pickup", 0.78);
+  };
+
+  for (let k = 0; k < topLaunchCount; k++) {
+    launchProp(topCandidates[k], k, topLaunchCount, false);
+  }
+  for (let k = 0; k < underFlushCount; k++) {
+    launchProp(underCandidates[k], k, underFlushCount, true);
   }
 
   const label = getShortFurnLabel(f);
-  const noun = launchCount === 1 ? "item" : "items";
-  showTicker(
-    `SHAKEN! -${launchCount} ${noun} tumbled off ${label}!`,
-    isDashing ? "MEGA SHAKE! Sweep 'em up off the floor!" : "Roll 'em up! Dash into furniture to shake up to 4 items loose!",
-    "#ffeb40"
-  );
-  return launchCount;
+  const noun = totalLaunched === 1 ? "item" : "items";
+  if (underFlushCount > 0 && topLaunchCount === 0) {
+    showTicker(
+      `FLUSHED! ${underFlushCount} hidden ${underFlushCount === 1 ? "stash" : "stashes"} slid from under ${label}!`,
+      "Too big to crawl under? Bumping tables flushes hidden floor loot right out!",
+      "#ffeb40"
+    );
+  } else if (underFlushCount > 0) {
+    showTicker(
+      `SHAKEN & FLUSHED! ${totalLaunched} ${noun} popped out of ${label}!`,
+      "Top loot dropped AND hidden under-stashes flushed onto the floor!",
+      "#ffeb40"
+    );
+  } else {
+    showTicker(
+      `SHAKEN! -${topLaunchCount} ${noun} tumbled off ${label}!`,
+      isDashing ? "MEGA SHAKE! Sweep 'em up off the floor!" : "Roll 'em up! Dash into furniture to shake up to 4 items loose!",
+      "#ffeb40"
+    );
+  }
+  return totalLaunched;
 }
 
 // Ensure a shaken prop landing on the floor never ends up trapped underneath its furniture footprint
 function pushPropClearOfFurniture(p, wallLim) {
   const rad = p.spec.colliderRadius + 0.14;
   for (const f of activeFurniture) {
-    if (f.attached || f.topY < 0.25) continue;
+    if (f.attached || f.topY < 0.25 || f.type === "storefront_arch") continue;
     const dx = p.node.position.x - f.x;
     const dz = p.node.position.z - f.z;
     const lx = dx * f.cosY - dz * f.sinY;
@@ -2354,10 +2485,10 @@ function isOnRampToSurface(x, z, r, targetTopY, ballBottom) {
 }
 
 function resolveFurnitureCollisions(dt) {
-  const r = currentRadius;
-  const diam = r * 2;
-  const ballBottom = ballRoot.position.y - r;
-  const ballTop = ballRoot.position.y + r;
+  let r = currentRadius;
+  let diam = r * 2;
+  let ballBottom = ballRoot.position.y - r;
+  let ballTop = ballRoot.position.y + r;
   let underFurn = null;
 
   for (const f of activeFurniture) {
@@ -2397,19 +2528,58 @@ function resolveFurnitureCollisions(dt) {
     const lx = dx * f.cosY - dz * f.sinY;
     const lz = dx * f.sinY + dz * f.cosY;
 
-    // Late-game giant Katamari can roll up climbable/stepped furniture even when cruising near/over its footprint!
-    if (roundActive && diam * 0.88 >= f.rollableSize && ballBottom < f.topY + 0.35) {
+    // Visually honest furniture roll-up (PICKUP_RATIO = 1.02 + generous +0.08 reach for skinny lamps/plants/cabinets!)
+    if (roundActive && diam * PICKUP_RATIO >= f.rollableSize && ballBottom < f.topY + 0.35) {
       const cX = Math.max(-f.halfW, Math.min(lx, f.halfW));
       const cZ = Math.max(-f.halfD, Math.min(lz, f.halfD));
-      if ((lx - cX) * (lx - cX) + (lz - cZ) * (lz - cZ) < r * r) {
+      const eatR = r + 0.08;
+      if ((lx - cX) * (lx - cX) + (lz - cZ) * (lz - cZ) < eatR * eatR) {
         absorbFurniture(f);
+        r = currentRadius;
+        diam = r * 2;
+        ballBottom = ballRoot.position.y - r;
+        ballTop = ballRoot.position.y + r;
         continue;
       }
     }
 
-    // TRUE OVER-AND-UNDER: Roll FREELY UNDERNEATH tables, desks, loft beds, conference tables & mall kiosks!
     const uc = f.spec.underClearance || 0;
-    if (uc > 0 && ballTop <= uc + 0.02 && ballBottom < 0.14) {
+
+    // OPEN MALL STOREFRONT PORTAL (storefront_arch): breeze freely through the wide 2.6m shop doorway
+    // with ZERO camera duck; collide only with the twin outer tiled side pillars!
+    if (f.type === "storefront_arch" && uc > 0 && ballTop <= uc + 0.05 && ballBottom < 0.35) {
+      const pillarHalfW = 0.20;
+      const pillarHalfD = f.halfD;
+      const pillarCenter = lx >= 0 ? (f.halfW - pillarHalfW) : -(f.halfW - pillarHalfW);
+      const plx = lx - pillarCenter;
+      const cpx = Math.max(-pillarHalfW, Math.min(plx, pillarHalfW));
+      const cpz = Math.max(-pillarHalfD, Math.min(lz, pillarHalfD));
+      const pdx = plx - cpx;
+      const pdz = lz - cpz;
+      const pDistSq = pdx * pdx + pdz * pdz;
+      if (pDistSq < r * r) {
+        let lnx = 0, lnz = 0, pen = 0;
+        if (pDistSq > 1e-6) {
+          const dist = Math.sqrt(pDistSq);
+          lnx = pdx / dist;
+          lnz = pdz / dist;
+          pen = r - dist;
+        } else {
+          lnx = plx >= 0 ? 1 : -1;
+          pen = pillarHalfW - Math.abs(plx) + r;
+        }
+        const nx = lnx * f.cosY + lnz * f.sinY;
+        const nz = -lnx * f.sinY + lnz * f.cosY;
+        ballRoot.position.x += nx * (pen + 0.005);
+        ballRoot.position.z += nz * (pen + 0.005);
+        const into = -(horizVel.x * nx + horizVel.z * nz);
+        if (into > 0) handleSmartImpact(nx, nz, into, true);
+      }
+      continue;
+    }
+
+    // TRUE OVER-AND-UNDER: Roll FREELY UNDERNEATH tables, desks, loft beds, conference tables, mall kiosks & 2F balconies!
+    if (uc > 0 && uc < 1.8 && ballTop <= uc + 0.02 && ballBottom < 0.14) {
       if (Math.abs(lx) <= f.halfW + 0.02 && Math.abs(lz) <= f.halfD + 0.02) {
         if (!underFurn || uc < (underFurn.spec.underClearance || Infinity)) {
           underFurn = f;
@@ -2422,10 +2592,11 @@ function resolveFurnitureCollisions(dt) {
     let colHalfD = f.halfD;
 
     // Vertical clearance check: stepped multi-tier landmarks & climbable furniture!
+    // Scale step-up margin with ball radius so giant Katamaris smoothly roll onto ankle-high tables!
     if (f.steppedTiers && f.steppedTiers.length > 0) {
       const tier0 = f.steppedTiers[0];
       const rampAssist = isOnRampToSurface(ballRoot.position.x, ballRoot.position.z, r, tier0.h, ballBottom);
-      const stepTol0 = rampAssist ? Math.max(0.28, r * 0.72) : 0.24;
+      const stepTol0 = Math.max(rampAssist ? 0.28 : 0.24, r * 0.86);
       let blockingTier = null;
       if (ballBottom < tier0.h - stepTol0) {
         blockingTier = tier0;
@@ -2434,7 +2605,7 @@ function resolveFurnitureCollisions(dt) {
           const prevTier = f.steppedTiers[ti - 1];
           const tier = f.steppedTiers[ti];
           // Once on Tier i-1, never snag against Tier i so Tier 1 -> Tier 2 -> Tier 3 climbs effortlessly!
-          if (ballBottom < prevTier.h - 0.12 && ballBottom < tier.h - 0.24) {
+          if (ballBottom < prevTier.h - 0.12 && ballBottom < tier.h - Math.max(0.24, r * 0.86)) {
             blockingTier = tier;
             break;
           }
@@ -2445,7 +2616,7 @@ function resolveFurnitureCollisions(dt) {
       colHalfD = blockingTier.halfD;
     } else if (f.climbable) {
       const rampAssist = isOnRampToSurface(ballRoot.position.x, ballRoot.position.z, r, f.topY, ballBottom);
-      const climbMargin = rampAssist ? Math.max(0.28, r * 0.72) : 0.24;
+      const climbMargin = Math.max(rampAssist ? 0.28 : 0.24, r * 0.86);
       if (ballBottom >= f.topY - climbMargin) {
         continue;
       }
@@ -2461,8 +2632,12 @@ function resolveFurnitureCollisions(dt) {
 
     if (distSq < r * r) {
       // Can we roll up the entire piece of furniture?!
-      if (roundActive && diam * 0.88 >= f.rollableSize && ballBottom < f.topY + 0.35) {
+      if (roundActive && diam * PICKUP_RATIO >= f.rollableSize && ballBottom < f.topY + 0.35) {
         absorbFurniture(f);
+        r = currentRadius;
+        diam = r * 2;
+        ballBottom = ballRoot.position.y - r;
+        ballTop = ballRoot.position.y + r;
         continue;
       }
 
@@ -2502,10 +2677,11 @@ function resolveFurnitureCollisions(dt) {
       const isDashing = dashActiveTimer > 0;
       let shookLoot = 0;
       let shookAny = false;
+      const canShake = SHAKABLE_FURNITURE.has(f.type) || f.underClearance > 0 || f.shelfHost;
 
       if (
         roundActive &&
-        SHAKABLE_FURNITURE.has(f.type) &&
+        canShake &&
         f.shakeCooldown <= 0 &&
         (into >= SHAKE_IMPACT_MIN || (isDashing && into >= 0.25))
       ) {
@@ -2515,7 +2691,7 @@ function resolveFurnitureCollisions(dt) {
 
       if (into > 0) {
         if (shookLoot > 0) {
-          // Rewarding tactile bounce with ZERO self-scatter when intentionally shaking loot off furniture!
+          // Rewarding tactile bounce with ZERO self-scatter when intentionally shaking/flushing loot from furniture!
           const tx = horizVel.x + nx * into;
           const tz = horizVel.z + nz * into;
           const bounce = Math.min(2.8, Math.max(1.25, into * 0.52));
@@ -2579,8 +2755,8 @@ function absorbHazard(h) {
 }
 
 function updateHazards(dt, nowSec) {
-  const diam = currentRadius * 2;
-  const ballBottom = ballRoot.position.y - currentRadius;
+  let diam = currentRadius * 2;
+  let ballBottom = ballRoot.position.y - currentRadius;
 
   for (const h of activeHazards) {
     if (h.popScaleAnim > 0) {
@@ -2591,7 +2767,7 @@ function updateHazards(dt, nowSec) {
 
     // Spin alert beacon & pulse warning ring
     h.beaconSpinner.rotation.y += dt * 7.5;
-    const canEat = diam * 0.88 >= h.rollableSize;
+    const canEat = diam * PICKUP_RATIO >= h.rollableSize;
     h.ringMat.color.setHex(canEat ? 0x52ff8f : 0xff2e55);
     h.beaconCapMat.color.setHex(canEat ? 0x52ff8f : (Math.sin(nowSec * 14) > 0 ? 0xff2846 : 0xffaa00));
     h.ring.scale.setScalar((h.colliderRadius / 0.44) * (1.0 + Math.sin(nowSec * 6.0) * 0.10));
@@ -2628,6 +2804,8 @@ function updateHazards(dt, nowSec) {
     if (distSq <= reach * reach && ballBottom < 0.55) {
       if (canEat) {
         absorbHazard(h);
+        diam = currentRadius * 2;
+        ballBottom = ballRoot.position.y - currentRadius;
       } else {
         const dist = Math.sqrt(distSq) || 0.001;
         const nx = dx / dist;
@@ -2635,11 +2813,11 @@ function updateHazards(dt, nowSec) {
         const push = reach - dist + 0.04;
         ballRoot.position.x += nx * push;
         ballRoot.position.z += nz * push;
-        const neededCm = Math.ceil((h.rollableSize / 0.88) * 100);
-        // Active hazard strike counts as a heavy hit (1-2 items scatter while small)!
+        const neededCm = Math.ceil((h.rollableSize / PICKUP_RATIO) * 100);
+        // Active hazard strike ALWAYS counts as a heavy hit (1-2 items scatter while small)!
         handleSmartImpact(
           nx, nz,
-          Math.max(4.6, horizVel.length() + 1.8),
+          Math.max(getSlamImpactMin() + 0.2, horizVel.length() + 2.2),
           true,
           `${h.name.toUpperCase()} BUSTED YOU!`,
           `${h.quip} (Grow to ${neededCm} cm to roll it up!)`,
@@ -2812,6 +2990,7 @@ function animate(now) {
   }
   if (bumpCooldown > 0) bumpCooldown = Math.max(0, bumpCooldown - dt);
   if (softThudCooldown > 0) softThudCooldown = Math.max(0, softThudCooldown - dt);
+  if (tooBigHintCooldown > 0) tooBigHintCooldown = Math.max(0, tooBigHintCooldown - dt);
   if (dashCooldown > 0) dashCooldown = Math.max(0, dashCooldown - dt);
   if (dashActiveTimer > 0) dashActiveTimer = Math.max(0, dashActiveTimer - dt);
   if (skidDustTimer > 0) skidDustTimer = Math.max(0, skidDustTimer - dt);
@@ -2855,7 +3034,7 @@ function animate(now) {
     }
   }
 
-  // 1. Slower, Weightier True Katamari Momentum Physics (~2.4-2.8s build-up, silky coast, crisp braking!)
+  // 1. Snappy, Joyful Weighted Katamari Momentum Physics (~1.2–1.5s build-up, clean coast, crisp braking!)
   const steer = getSteerInput();
   const rawMag = Math.min(1, Math.hypot(steer.x, steer.y));
   const maxSpd = getMaxSpeed();
@@ -2863,8 +3042,8 @@ function animate(now) {
   const curSpd = horizVel.length();
 
   if (rawMag > 0.02) {
-    // Finer analog thumbstick curve pow(mag, 1.55) for delicate maneuvering around furniture!
-    const curvedMag = Math.pow(rawMag, 1.55);
+    // Responsive analog thumbstick curve pow(mag, 1.20) for immediate tactile control on mobile & desktop!
+    const curvedMag = Math.pow(rawMag, 1.20);
     const fwdX = -Math.sin(camYaw);
     const fwdZ = -Math.cos(camYaw);
     const rgtX = Math.cos(camYaw);
@@ -2878,11 +3057,11 @@ function animate(now) {
     const vAlong = horizVel.dot(_wishDir);
     _perpVel.copy(horizVel).addScaledVector(_wishDir, -vAlong);
 
-    // Progressive heavy rolling build-up: 2.05 -> 1.48 m/s² scaling down with size,
-    // starting deliberately weighty from standstill (0.68 + 0.32 * ratio), ~2.4–2.8s to cruising speed!
+    // Snappy weighted build-up: 4.20 -> 3.30 m/s² scaling with mass,
+    // crisp launch off the line (0.80 + 0.20 * ratio), ~1.2–1.5s to cruising speed!
     const speedRatio = Math.min(1, Math.max(0, vAlong / Math.max(0.1, maxSpd)));
     const massAccel = BASE_ACCEL - sizeT * MASS_ACCEL_DROP;
-    const effAccel = massAccel * (0.68 + 0.32 * speedRatio);
+    const effAccel = massAccel * (0.80 + 0.20 * speedRatio);
 
     let nextAlong = vAlong;
     if (vAlong < targetSpd) {
@@ -2909,21 +3088,21 @@ function animate(now) {
         }
       }
     } else if (vAlong > targetSpd && dashActiveTimer <= 0) {
-      // Silky coast down from dash or eased thumbstick
+      // Smooth coast down from dash or eased thumbstick
       nextAlong = Math.max(targetSpd, vAlong - DECEL * dt);
     }
 
-    // Smooth weighty carving inertia when arcing turns at speed
+    // Crisp, playful carving inertia when arcing turns at speed
     const perpLen = _perpVel.length();
     if (perpLen > 0.001) {
-      const carveDecel = (3.4 - sizeT * 0.55) * dt;
+      const carveDecel = (4.6 - sizeT * 0.75) * dt;
       if (perpLen <= carveDecel) _perpVel.set(0, 0, 0);
       else _perpVel.multiplyScalar((perpLen - carveDecel) / perpLen);
     }
 
     horizVel.copy(_perpVel).addScaledVector(_wishDir, nextAlong);
   } else if (curSpd > 0.001) {
-    // Silky natural rolling coast when releasing the stick (genuine rolling weight!)
+    // Clean, controlled rolling coast when releasing the stick
     const coastLoss = (DECEL + curSpd * 0.08) * dt;
     if (curSpd <= coastLoss) horizVel.set(0, 0, 0);
     else horizVel.multiplyScalar((curSpd - coastLoss) / curSpd);
@@ -2946,9 +3125,8 @@ function animate(now) {
     }
   }
 
-  // 2. Gentle Bridge / Ramp Centering Assist + Horizontal Move + Pre-Lift + Collisions
-  // When rolling along a narrow elevated yardstick bridge or sloped climb, gently guide (~0.65 m/s)
-  // toward the centerline so portrait thumbstick rolling stays breezy without fighting deliberate turns!
+  // 2. Gentle Bridge / Escalator / Ramp Centering Assist + Horizontal Move + Pre-Lift + Collisions
+  // Keeps portrait thumbstick rolling breezy across wide sky-bridges & mall escalators without fighting deliberate turns!
   if (roundActive && isGrounded && currentSurfaceRamp) {
     const rmp = currentSurfaceRamp;
     const alongX = rmp.isBridge ? (rmp.w >= rmp.d) : (rmp.axis === "-x" || rmp.axis === "+x");
@@ -2962,9 +3140,9 @@ function animate(now) {
         const off = alongX ? (ballRoot.position.z - rmp.z) : (ballRoot.position.x - rmp.x);
         const halfLat = Math.max(0.18, (alongX ? rmp.halfD : rmp.halfW) * 0.72);
         const normOff = Math.max(-1, Math.min(1, off / halfLat));
-        const guideSpd = rmp.isBridge ? 0.68 : 0.54;
+        const guideSpd = rmp.isBridge ? 0.95 : 0.65;
         const nudge = -normOff * guideSpd * dt;
-        const latDamp = Math.max(0, 1 - 2.2 * dt);
+        const latDamp = Math.max(0, 1 - 2.4 * dt);
         if (alongX) {
           ballRoot.position.z += nudge;
           if (off * horizVel.z > 0) horizVel.z *= latDamp;
@@ -2981,7 +3159,7 @@ function animate(now) {
   ballRoot.position.x += horizVel.x * dt;
   ballRoot.position.z += horizVel.z * dt;
 
-  // Lift smoothly when climbing a ramp/bridge BEFORE furniture side-checks so mounting desks is 100% buttery
+  // Lift smoothly when climbing a ramp/escalator/bridge BEFORE furniture side-checks so mounting decks is 100% buttery
   const preSupportY = getGroundY(ballRoot.position.x, ballRoot.position.z, ballRoot.position.y - currentRadius);
   if (preSupportY + currentRadius > ballRoot.position.y) {
     ballRoot.position.y = preSupportY + currentRadius;
@@ -2992,7 +3170,7 @@ function animate(now) {
   resolveInteriorWalls();
   resolveFurnitureCollisions(dt);
 
-  // 3. Elevated Surfaces, Natural Climbs, Yardstick Bridges & Smooth Gravity (-18 m/s²)
+  // 3. Elevated Surfaces, Natural Climbs, Escalators, Yardstick Bridges & Smooth Gravity (-18 m/s²)
   const ballBottom = ballRoot.position.y - currentRadius;
   currentSupportY = getGroundY(ballRoot.position.x, ballRoot.position.z, ballBottom, _surfaceInfo);
   currentSurfaceKind = _surfaceInfo.kind;
@@ -3061,12 +3239,14 @@ function animate(now) {
   // 4. Patrolling Moving Hazards
   updateHazards(dt, now * 0.001);
 
-  // 5. Lean 60 FPS Props Sweep (handles 320–360+ props smoothly with fast early-outs!)
-  const diam = currentRadius * 2;
+  // 5. Lean 60 FPS Props Sweep (visually honest PICKUP_RATIO = 1.02, zero tabletop ghosting, fresh live bounds!)
+  let diam = currentRadius * 2;
   const wallLim = activeMap.halfSize - 0.65;
-  const ballX = ballRoot.position.x;
-  const ballY = ballRoot.position.y;
-  const ballZ = ballRoot.position.z;
+  let ballX = ballRoot.position.x;
+  let ballY = ballRoot.position.y;
+  let ballZ = ballRoot.position.z;
+  let ballBottomY = ballY - currentRadius;
+  let ballTopY = ballY + currentRadius;
   for (let i = 0, len = worldProps.length; i < len; i++) {
     const p = worldProps[i];
     if (p.popScaleAnim > 0) {
@@ -3113,33 +3293,89 @@ function animate(now) {
 
     if (!roundActive) continue;
 
-    // Fast AABB broad-phase rejection before computing 3D distance
     const pos = p.node.position;
     const rad = p.spec.colliderRadius;
-    const reach = currentRadius + rad * 0.85;
-    const dx = ballX - pos.x;
-    if (dx > reach || dx < -reach) continue;
-    const dz = ballZ - pos.z;
-    if (dz > reach || dz < -reach) continue;
+    const canEat = p.popCooldown <= 0 && p.spec.itemSize <= diam * PICKUP_RATIO;
 
-    // 3D vertical separation check so props on high desks can't be vacuumed from underneath!
-    const dy = ballY - pos.y;
-    const maxDy = currentRadius + rad + 0.13;
-    if (dy > maxDy || dy < -maxDy) continue;
+    // Tabletop barrier: NEVER bounce off or vacuum props sitting ON TOP of a solid wood tabletop from underneath!
+    if (isUnderFurniture && p.surfaceY >= Math.max(0.25, underFurnitureClearance - 0.05)) continue;
+    if (p.surfaceY > 0.1 && !p.shelfHost && ballTopY <= p.surfaceY - 0.04) continue;
+
+    // Generous edible pickup reach (lumpy visual silhouette + bookshelf/VHS side sweep + low tabletop sweep!)
+    let eatReach = currentRadius * 1.12 + Math.max(rad, 0.08);
+    if (p.shelfHost && ballTopY >= pos.y - 0.15) {
+      eatReach += 0.28;
+    } else if (p.surfaceY > 0.1 && ballTopY >= p.surfaceY + 0.05 && currentRadius >= p.surfaceY * 0.55) {
+      eatReach += 0.16;
+    }
+    const solidReach = currentRadius + rad * 0.85;
+    const broadReach = canEat ? (eatReach + 0.09) : solidReach;
+
+    // Fast AABB broad-phase rejection
+    const dx = ballX - pos.x;
+    if (dx > broadReach || dx < -broadReach) continue;
+    const dz = ballZ - pos.z;
+    if (dz > broadReach || dz < -broadReach) continue;
+
+    // True sphere vertical envelope against prop bottom..top
+    const propBottom = pos.y - p.spec.yOffset;
+    const propTop = pos.y + Math.max(rad, p.spec.yOffset);
+    if (canEat) {
+      if (p.shelfHost) {
+        if (ballTopY < pos.y - 0.15 || ballBottomY - 0.14 > propTop) continue;
+      } else {
+        if (ballBottomY - 0.14 > propTop || ballTopY + 0.14 < propBottom) continue;
+      }
+    } else {
+      // Shelf props sit inside shelf OBB (which already handles solid bounce & Bump-to-Shake!)
+      if (p.shelfHost) continue;
+      if (ballBottomY > propTop + 0.04 || ballTopY < propBottom - 0.04) continue;
+    }
 
     const distSq = dx * dx + dz * dz;
-    if (distSq <= reach * reach) {
-      const canEat = p.popCooldown <= 0 && p.spec.itemSize <= diam * 0.88;
-      if (canEat) {
+    if (canEat) {
+      if (distSq <= eatReach * eatReach) {
         absorbProp(p);
-      } else if (p.popCooldown <= 0) {
-        const dist = Math.sqrt(distSq) || 0.001;
-        const nx = dx / dist, nz = dz / dist;
-        const push = reach - dist + 0.015;
-        ballRoot.position.x += nx * push;
-        ballRoot.position.z += nz * push;
-        const into = -(horizVel.x * nx + horizVel.z * nz);
-        if (into > 0) handleSmartImpact(nx, nz, into, true);
+        // Refresh ball size & bounds immediately after growth!
+        diam = currentRadius * 2;
+        ballX = ballRoot.position.x;
+        ballY = ballRoot.position.y;
+        ballZ = ballRoot.position.z;
+        ballBottomY = ballY - currentRadius;
+        ballTopY = ballY + currentRadius;
+      } else if (
+        Math.abs(currentSupportY - p.surfaceY) < 0.16 &&
+        distSq <= (eatReach + 0.09) * (eatReach + 0.09)
+      ) {
+        // Snappy magnetic pull-in when rolling right next to an edible prop on the same surface!
+        const pull = Math.min(0.65, dt * 11.0);
+        pos.x += dx * pull;
+        pos.z += dz * pull;
+        if (p.shadowMesh) {
+          p.shadowMesh.position.x = pos.x;
+          p.shadowMesh.position.z = pos.z;
+        }
+      }
+    } else if (p.popCooldown <= 0 && distSq <= solidReach * solidReach) {
+      // Soft rubbery nudge on too-big props (NO rage-inducing scatter!)
+      const dist = Math.sqrt(distSq) || 0.001;
+      const nx = dx / dist, nz = dz / dist;
+      const push = solidReach - dist + 0.015;
+      ballRoot.position.x += nx * push;
+      ballRoot.position.z += nz * push;
+      ballX = ballRoot.position.x;
+      ballZ = ballRoot.position.z;
+      const into = -(horizVel.x * nx + horizVel.z * nz);
+      if (into > 0) {
+        let hintTitle = null;
+        let hintQuip = null;
+        if (into >= 2.1 && tooBigHintCooldown <= 0) {
+          tooBigHintCooldown = 3.2;
+          const neededCm = Math.ceil((p.spec.itemSize / PICKUP_RATIO) * 100);
+          hintTitle = `TOO BIG! ${p.spec.name.toUpperCase()} (${neededCm} cm)`;
+          hintQuip = `Roll smaller clutter first — grow to ${neededCm} cm to gobble it up!`;
+        }
+        handleSmartImpact(nx, nz, into, false, hintTitle, hintQuip);
       }
     }
   }
