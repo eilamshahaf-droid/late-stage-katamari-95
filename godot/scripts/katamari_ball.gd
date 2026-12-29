@@ -1,18 +1,18 @@
 class_name KatamariBall
 extends CharacterBody3D
-## Weighted Katamari sphere controller synced with Sprint 6 docs/game.js:
+## Weighted Katamari sphere controller synced with Sprint 7 docs/game.js:
 ## - 12 cm tiny starting diameter (start_radius = 0.06) with cubic volume growth
 ##   and unified visually honest PICKUP_RATIO = 1.02 across props, furniture & hazards.
-## - Snappy, joyful weighted driving feel (base_max_speed = 5.10, 0.84 + r * 1.10,
-##   base_accel = 4.20, mass_accel_drop = 0.90, standstill floor 0.80 + 0.20 * ratio,
-##   decel = 2.40, brake_decel = 7.20, pow(mag, 1.20) analog curve, 4.6 - size_t * 0.75
-##   carving inertia, 0.95/0.65 bridge/ramp centering assist, and DASH boost).
+## - Weighted Katamari momentum feel (base_max_speed = 4.88, 0.80 + r * 1.18,
+##   base_accel = 3.10, mass_accel_drop = 0.78, launch floor 0.68 + 0.32 * ratio,
+##   decel = 1.90, brake_decel = 5.90, pow(mag, 1.38) analog curve, 4.0 - size_t * 0.65
+##   carving inertia, 0.72/0.50 bridge/ramp centering assist, and DASH boost).
 ## - True Over-and-Under Clearance Tracking: roll freely underneath desks, tables,
 ##   loft beds, mall kiosks & 2F balconies (ignoring tall storefront_arch portals >= 1.8m).
-## - Dynamic Furniture Bump-to-Shake & Under-Flush: bump (>= 1.15 m/s) or dash into
+## - Dynamic Furniture Bump-to-Shake & Under-Flush: bump (>= 1.30 m/s) or dash into
 ##   furniture to drop tabletop/shelf loot AND flush 2-4 trapped under_host stashes out
 ##   onto the open floor when too big to fit underneath, with ZERO self-scatter.
-## - All 8 Sprint 6 pickup & collision fixes: dynamic get_slam_impact_min() floor,
+## - All 8 QA pickup & collision fixes: dynamic get_slam_impact_min() floor,
 ##   soft rubbery nudge (0 scatter) on oversized props, generous sphere/shelf/tabletop
 ##   pickup reach, tabletop barrier preventing ghost bounces/vacuums from below,
 ##   dynamic climb_margin = maxf(0.24, r * 0.86), live diam/bounds refresh after growth,
@@ -27,7 +27,7 @@ signal under_furniture_changed(is_under: bool, furniture_name: String, clearance
 
 const PICKUP_RATIO := 1.02
 const OPEN_PORTAL_CLEARANCE_MIN := 1.8
-const SPAWN_XZ := Vector2(-8.0, 8.6)
+const SPAWN_XZ := Vector2(-10.5, 11.4)
 const CHECKPOINT_OVERTIME_BONUS_SEC := 25.0
 const SHAKABLE_FURNITURE_TYPES := [
 	"study_desk",
@@ -84,7 +84,7 @@ const FURN_SHORT_LABELS: Dictionary = {
 @export var shake_cooldown_sec: float = 1.05
 @export var shake_anim_duration: float = 0.26
 @export var checkpoint_overtime_bonus_sec: float = CHECKPOINT_OVERTIME_BONUS_SEC
-@export var room_half_size: float = 10.5
+@export var room_half_size: float = 14.0
 
 var current_radius: float = 0.06
 var attached_props: Array[PickupProp] = []
@@ -157,7 +157,7 @@ func get_diameter() -> float:
 
 
 func get_max_speed() -> float:
-	return base_max_speed * (0.80 + current_radius * 1.12)
+	return base_max_speed * (0.80 + current_radius * 1.18)
 
 
 func get_slam_impact_min() -> float:

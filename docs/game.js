@@ -184,7 +184,7 @@ let crtEnabled = true;
 let camModeIdx = 0; // Default: LOW dramatic Katamari POV
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(CAM_MODES[0].fov, 9 / 16, 0.03, 95);
+const camera = new THREE.PerspectiveCamera(CAM_MODES[0].fov, 9 / 16, 0.03, 125);
 
 // Balanced 3-point-style Hemisphere + Warm Sun lighting for strong 3D face separation
 const hemiLight = new THREE.HemisphereLight(0xfff8ee, 0x3b445e, 1.08);
@@ -685,7 +685,7 @@ let currentFov = CAM_MODES[0].fov;
 let elevCamFactor = 0;
 let camUnderDuck = 0;
 
-let timeLeft = 165;
+let timeLeft = 155;
 let roundActive = false;
 let quotaReached = false;
 let currentCheckpointIdx = 0;
@@ -693,7 +693,7 @@ let runSeed = 1995;
 let tickerTimer = 0;
 
 function getMaxSpeed(r = currentRadius) {
-  return BASE_MAX_SPEED * (0.80 + r * 1.12);
+  return BASE_MAX_SPEED * (0.80 + r * 1.18);
 }
 
 function getSlamImpactMin(r = currentRadius) {
@@ -952,13 +952,14 @@ function buildMapEnvironment(map) {
     envGroup.add(mesh);
   }
 
-  // Yellow Parking Lines in Mall Parking Lot
+  // Yellow Parking Lines in Mall Parking Lot (framing the 4 retro sedans along the north asphalt row)
   if (map.id === "mall") {
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe6c84e });
-    for (let sx = -10; sx <= 10; sx += 4) {
-      const line = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 4.4), stripeMat);
+    const bayEdges = [-15.4, -11.0, -6.6, -2.2, 2.2, 6.6, 11.0, 15.4];
+    for (const sx of bayEdges) {
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 4.6), stripeMat);
       line.rotation.x = -Math.PI / 2;
-      line.position.set(sx, 0.011, -10.5);
+      line.position.set(sx, 0.011, -16.4);
       envGroup.add(line);
     }
   }
@@ -1421,8 +1422,10 @@ function populateMapProps(map, seed) {
   buildHazards(map);
 
   const rng = createRng(seed);
+  const outerLim = map.halfSize - 0.55;
   const occupied = [{ x: map.spawn.x, z: map.spawn.z, r: 0.56 }];
   const isClear = (x, z, r) => {
+    if (Math.abs(x) > outerLim - r || Math.abs(z) > outerLim - r) return false;
     if (overlapsWall(x, z, r + 0.14)) return false;
     if (overlapsFurnitureOrRamp(x, z, r + 0.12)) return false;
     for (const o of occupied) {
@@ -1434,26 +1437,8 @@ function populateMapProps(map, seed) {
     return true;
   };
 
-  // 1. Starter Micro-Trail right around Spawn (stage-authentic micro-props, instant dopamine at 12–18 cm!)
-  const microIds = map.id === "mall"
-    ? ["arcade_token", "penny_coin", "tamagotchi", "trial_cd"]
-    : map.id === "office"
-      ? ["paperclip_pile", "sticky_note", "floppy_disk", "exposure_buck"]
-      : ["penny_coin", "battery_pack", "cassette_tape", "tamagotchi"];
-  for (let i = 0; i < 14; i++) {
-    const ang = (i / 14) * Math.PI * 2 + (rng() - 0.5) * 0.22;
-    const dist = 0.62 + rng() * 1.15;
-    const px = map.spawn.x + Math.cos(ang) * dist;
-    const pz = map.spawn.z + Math.sin(ang) * dist;
-    const id = microIds[i % microIds.length];
-    if (PROP_CATALOG[id] && !overlapsWall(px, pz, 0.22) && !overlapsFurnitureOrRamp(px, pz, 0.16)) {
-      const p = createPropNode(id, px, pz, rng() * Math.PI * 2, 0);
-      worldProps.push(p);
-      occupied.push({ x: px, z: pz, r: p.spec.colliderRadius + 0.06 });
-    }
-  }
-
-  // 2. Hand-authored Clutter Vignettes, Tabletop/Shelf Loot, Under-Furniture Secret Stashes & Landmarks
+  // 1. Hand-authored Clutter Vignettes, Tabletop/Shelf Loot, Under-Furniture Secret Stashes & Landmarks
+  // Placed first so floor fixedProps register into `occupied` before starter micro-ring & zone scatter!
   for (const fp of (map.fixedProps || [])) {
     if (!PROP_CATALOG[fp.id]) continue;
     const isUnder = Boolean(fp.underHost);
@@ -1479,6 +1464,33 @@ function populateMapProps(map, seed) {
     // tabletop/shelf props sit elevated above floor)
     if (sy < 0.05) {
       occupied.push({ x: fp.x, z: fp.z, r: p.spec.colliderRadius + (isUnder ? 0.12 : 0.18) });
+    }
+  }
+
+  // 2. Starter Micro-Trail right around Spawn (stage-authentic micro-props, strictly collision-checked vs map.halfSize, walls, furniture/ramps & floor props!)
+  const microIds = map.id === "mall"
+    ? ["arcade_token", "penny_coin", "tamagotchi", "trial_cd"]
+    : map.id === "office"
+      ? ["paperclip_pile", "sticky_note", "floppy_disk", "exposure_buck"]
+      : ["penny_coin", "battery_pack", "cassette_tape", "tamagotchi"];
+  for (let i = 0; i < 14; i++) {
+    const id = microIds[i % microIds.length];
+    const spec = PROP_CATALOG[id];
+    if (!spec) continue;
+    const baseAng = (i / 14) * Math.PI * 2;
+    const checkR = Math.max(spec.colliderRadius, 0.08) + 0.08;
+    for (let attempt = 0; attempt < 28; attempt++) {
+      const spread = attempt === 0 ? 0.22 : (attempt < 12 ? Math.min(Math.PI * 0.75, 0.28 + attempt * 0.14) : Math.PI * 2);
+      const dist = 0.66 + rng() * (attempt < 6 ? 1.15 : (attempt < 16 ? 1.55 : 1.85));
+      const ang = baseAng + (rng() - 0.5) * spread;
+      const px = map.spawn.x + Math.cos(ang) * dist;
+      const pz = map.spawn.z + Math.sin(ang) * dist;
+      if (isClear(px, pz, checkR)) {
+        const p = createPropNode(id, px, pz, rng() * Math.PI * 2, 0);
+        worldProps.push(p);
+        occupied.push({ x: px, z: pz, r: spec.colliderRadius + 0.08 });
+        break;
+      }
     }
   }
 

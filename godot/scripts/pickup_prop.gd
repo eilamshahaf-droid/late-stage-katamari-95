@@ -20,7 +20,7 @@ var quips: Array = []
 var surface_y: float = 0.0
 var shelf_host: bool = false
 var under_host: bool = false
-var wall_limit: float = 9.85
+var wall_limit: float = 13.35
 
 var is_attached: bool = false
 var pop_cooldown: float = 0.0
@@ -84,7 +84,7 @@ func _process(delta: float) -> void:
 		global_position += _fly_velocity * delta
 		rotation += _fly_spin * delta
 
-		# Keep inside Studio '95 loft perimeter walls (-9.85 .. 9.85)
+		# Keep inside Studio '95 loft perimeter walls (-13.35 .. 13.35)
 		global_position.x = clampf(global_position.x, -wall_limit, wall_limit)
 		global_position.z = clampf(global_position.z, -wall_limit, wall_limit)
 

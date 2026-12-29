@@ -7,7 +7,7 @@ extends RefCounted
 ## true over-and-under under_clearance tunnels, shelf_host/shelf_heights, and bump-to-shake
 ## support), 7 sculpted natural climb & sky-bridge assets (incl. 90s Mall Escalator),
 ## patrolling hazard assets, and all 12 environment textures (79/79 .glb models, 85/85 .png
-## textures), synced verbatim with Sprint 6 docs/maps.js.
+## textures), synced verbatim with Sprint 7 (v10: Grand Strategic Worlds) docs/maps.js.
 
 const NEO_PS1_SHADER_PATH := "res://assets/shaders/neo_ps1_prop.gdshader"
 
@@ -585,9 +585,10 @@ const HAZARDS: Dictionary = {
 		"name": "Landlord Robo-Vac",
 		"model": "res://assets/models/patrol_hazard.glb",
 		"texture": "res://assets/textures/prop_patrol_bot.png",
+		"speed": 1.38,
 		"collider_radius": 0.34,
-		"rollable_size": 0.72,
-		"growth_volume": 0.014,
+		"rollable_size": 0.74,
+		"growth_volume": 0.016,
 		"emission": 0.12,
 		"quip": "SECURITY DEPOSIT VIOLATION DETECTED!",
 	},

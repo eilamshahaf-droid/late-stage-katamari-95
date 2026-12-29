@@ -21,6 +21,7 @@ const POV_MODES := [
 @export var manual_yaw_speed: float = 2.15
 @export var manual_turn_pause: float = 1.2
 @export var rmb_orbit_sensitivity: float = 0.0065
+@export var default_room_half_size: float = 14.0
 
 var target: KatamariBall = null
 var mode_index: int = 0
@@ -41,7 +42,7 @@ func _ready() -> void:
 	_current_fov = float(POV_MODES[mode_index]["fov"])
 	_camera.fov = _current_fov
 	_camera.near = 0.03
-	_camera.far = 95.0
+	_camera.far = 125.0
 	add_child(_camera)
 
 	if not target_path.is_empty():
@@ -182,7 +183,8 @@ func _process(delta: float) -> void:
 		_shake_trauma = maxf(0.0, _shake_trauma - delta * 2.6)
 
 	# Keep camera cleanly inside room perimeter walls while preserving crisp orbit responsiveness
-	var cam_bound := maxf(4.0, target.room_half_size - 0.50)
+	var room_half := target.room_half_size if target.room_half_size > 0.0 else default_room_half_size
+	var cam_bound := maxf(4.0, room_half - 0.50)
 	var desired_world := Vector3(
 		clampf(global_position.x + sin(rotation.y) * desired_dist + sx, -cam_bound, cam_bound),
 		global_position.y + desired_height + sy,
